@@ -1,6 +1,6 @@
-# Paquete local FB-CAT-1 — v0.2.1-pocket-test.1
+# Paquete local FB-CAT-1 — v0.2.1-pocket.1
 
-Compilación para probar en hardware la clasificación de Neo Geo/Pocket/CPS por su carpeta raíz. ZIP: `dist/releases/v0.2.1-pocket-test.1/RetroU-v0.2.1-pocket-test.1.zip`, acompañado de fuentes, manifiesto y SHA256SUMS. No es un release publicado ni sustituye v0.2.0 en GitHub. Contiene seis pares WUHB/RPX y la misma C-BIOS libre de MSX; no incluye juegos ni BIOS originales.
+Compilación para probar en hardware la clasificación de Neo Geo/Pocket/CPS por su carpeta raíz. ZIP: `dist/releases/v0.2.1-pocket.1/RetroU-v0.2.1-pocket.1.zip`, acompañado de fuentes, manifiesto y SHA256SUMS. No es un release publicado ni sustituye v0.2.0 en GitHub. Contiene seis pares WUHB/RPX y la misma C-BIOS libre de MSX; no incluye juegos ni BIOS originales.
 
 Para comprobar solo la corrección, actualizar `wiiu/apps/RetroFBNeoU/RetroFBNeoU.wuhb` (Aroma) o `RetroFBNeoU.rpx` (Tiramisu). Conservar ROMs/configuración/partidas. Rutas: `retrou/roms/neogeo/`, `pocket/`, `cps/`; no hacen falta subcarpetas ni renombrar romsets. Archivo incompatible/desconocido se omite con motivo en `retrou/retrou_fbneo.log`. El contenido de ZIP/BIOS sigue verificándose por el core al cargar; esta corrección no suministra el firmware Pocket faltante.
 
