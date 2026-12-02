@@ -25,19 +25,19 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | MSX-4 | SRAM/medios persistentes y cuatro estados con miniaturas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
 | MSX-5 | Carátulas y fondos de MSX/MSX2 | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
 | MSX-6 | Audio prolongado, HOME, reapertura y salida de aplicación | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| NEO-1 | AES/MVS y detección de romset/BIOS incorrectos | 🔧; Metal Slug carga sin archivos faltantes en Cemu/WUHB; color falla en FB-COLOR-1; resto pendiente |
+| NEO-1 | AES/MVS y detección de romset/BIOS incorrectos | 🔧; usuario confirma juegos Neo Geo y color en Cemu/WUHB; Wii U/RPX y diagnóstico de datos incorrectos pendientes |
 | NEO-2 | CD/CDZ, pistas y cambio de disco/formato habilitado | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; Mazy Mini correcto pero faltan BIOS ngp.zip (CRC 6232df8d/6eeb6f40). Pac-Man probado es el ZIP arcade, no la ROM Pocket 21e8cc15; clasificación incorrecta en FB-CAT-1 |
+| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; nueva detección local de diez cartuchos; ngp.zip propio ausente (6232df8d/6eeb6f40), Tennis CRC no compatible; ejecución Cemu/Wii U pendiente |
 | NEO-4 | Mandos y acciones según juego, orden y reconexión | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | NEO-5 | Assets y títulos sin renombrar ZIP/7z | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | NEO-6 | Guardados, estados, audio, HOME y reapertura | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-1 | CPS-1/2/3 desde carpeta cps con driver correcto | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-1 | CPS-1/2/3 desde carpeta cps con driver correcto | 🔧; usuario confirma CPS-1 y arranque CPS-3 en Cemu/WUHB; CPS-2 con romsets incompletos. avsp europeo/SFA2 reparados/preparados para repetir; Wii U/RPX pendiente |
 | CPS-2 | Seis botones y Start/moneda; puertos según juego | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | CPS-3 | Assets arcade y etiquetas de placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | CPS-4 | Estados/miniaturas y persistencia disponible del motor | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa | 🔧; usuario reporta audio y bajadas en CPS-3 Cemu. FB-AUD-1 preparado; repetir 30 min con métricas, HOME/reapertura y después Wii U |
 | FB-COLOR-1 | Colores XRGB8888 y miniaturas FBNeo en CPS/Neo Geo | 🔧; usuario confirma colores solucionados en Cemu/WUHB 2026-12-01; miniaturas nuevas y Wii U/RPX pendientes |
-| FB-CAT-1 | Clasificación FBNeo limitada a la raíz neogeo/pocket/cps | 🔧; corrección autorizada 2026-12-02: alias ngp_ solo en pocket, catálogo exacto y familia acorde a raíz; archivos ajenos/desconocidos omitidos con log, sin moverlos. Seis suites host y seis pares WUHB/RPX compilados; versión local v0.2.1-pocket.1; Wii U/WUHB y RPX pendientes |
+| FB-CAT-1 | Clasificación FBNeo limitada a la raíz neogeo/pocket/cps | 🔧; familia por raíz y Pocket ZIP por CRC; escáner local 120 entradas (63/10/47), siete suites host y seis pares WUHB/RPX verificados en v0.2.1-fbneo.1; Wii U/WUHB y RPX pendientes |
 | FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir | 🔧; OK reportado en Cemu/WUHB 2026-12-01; vibración física y RPX pendientes |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
