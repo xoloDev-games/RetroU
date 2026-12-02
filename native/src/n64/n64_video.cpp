@@ -170,7 +170,7 @@ void menuOnGraphicsCore(void *argument)
         drawRoundRect(390, 150, 500, 420, 18, panel);
         text::drawText("MENU", 430, 200, 26, white);
         const char *items[] = {"Continuar", "Guardar estado", "Cargar estado",
-                               "Controles", "Salir del juego", "Cerrar aplicación"};
+                               "Este juego", "Salir del juego", "Cerrar aplicación"};
         for (int i = 0; i < 6; ++i)
             text::drawText(items[i], 430, 270 + i * 44, 20,
                            i == view.selected ? accent : muted);
@@ -180,13 +180,13 @@ void menuOnGraphicsCore(void *argument)
     } else {
         drawRoundRect(290, 110, 700, 500, 18, panel);
         const char *title = view.page == 1 ? "Guardar estado" :
-                            view.page == 2 ? "Cargar estado" : "Controles";
+                            view.page == 2 ? "Cargar estado" : view.page == 5 ? "Este juego" : "Controles";
         text::drawText(title, 330, 138, 26, white);
-        if (view.page == 3) {
+        if (view.page == 3 || view.page == 5) {
             const std::string heading = "Mando " + std::to_string(view.control_port + 1) +
                                         "    IZQ/DER  Cambiar mando";
-            text::drawText(heading.c_str(), 330, 190, 18, accent);
-            const int first = std::max(0, std::min(11, view.control_row - 3));
+            text::drawText(view.page == 5 ? view.rom_title : heading.c_str(), 330, 190, 18, accent);
+            const int first = view.page == 5 ? 0 : std::max(0, std::min(11, view.control_row - 3));
             for (int i = 0; i < 7; ++i) {
                 const int row = first + i;
                 const float y = 240 + i * 43;
@@ -207,6 +207,7 @@ void menuOnGraphicsCore(void *argument)
             }
         }
         text::drawText("A  Aceptar    B  Volver", 330, 570, 15, muted);
+        if (view.capture) text::drawText("Suelta botones y pulsa el nuevo boton", 330, 540, 17, accent);
         if (view.state_error)
             text::drawText("No se pudo guardar el estado", 330, 540, 18, accent);
     }

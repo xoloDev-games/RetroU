@@ -22,6 +22,8 @@ typedef struct {
 int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost *host);
 /* Safe to call from RetroU's UI/ProcUI thread. */
 void n64_engine_request_stop(void);
+/* Configure before startup or from the emulation thread at a VI boundary. */
+void n64_engine_set_rumble(int port, int allowed);
 
 #ifdef __cplusplus
 }

@@ -1,3 +1,25 @@
+# RetroU v0.2.0 — pre-release
+
+Salida local: `dist/releases/v0.2.0/RetroU-v0.2.0.zip`, acompañada de fuentes, manifiesto y SHA256SUMS. Contiene seis WUHB para Aroma, seis RPX para Homebrew Launcher/Tiramisu y **C-BIOS 0.23 libre integrada de fábrica** con Machines/Databases y avisos. No se suministra una descarga separada de C-BIOS. No contiene juegos ni BIOS originales de fabricantes.
+
+## Instalar en la SD
+
+1. Extraer el ZIP directamente en la raíz de la SD: deben quedar `wiiu/` y `retrou/`, sin carpetas contenedoras Aroma/Tiramisu ni un nivel adicional RetroU.
+2. Los WUHB y RPX quedan juntos en `wiiu/apps/<app>/`; usar WUHB con Aroma y RPX con Homebrew Launcher/Tiramisu. Iconos y meta.xml acompañan los RPX.
+3. C-BIOS queda instalada en `retrou/config/msx/system/Machines/` y `Databases/`. En MSX usar Automático para cartuchos compatibles.
+4. Copiar juegos y BIOS propias siguiendo la [tabla de extensiones y rutas](expansion-usage.md). El ZIP crea carpetas de ROMs vacías, separando las familias FBNeo. Se recomienda instalar las BIOS MSX propias compatibles para juegos que necesiten funciones que C-BIOS no proporciona.
+5. Al actualizar, combinar carpetas y conservar configuración, juegos, saves y estados anteriores.
+
+El usuario autorizó rama, merge y tag de liberación bajo **xoloDev-games** el 2026-12-01. La distribución se prepara como **pre-release** en `https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.0`, conservando v0.1.0 como versión estable anterior. Los resultados son Cemu/WUHB de las apps probadas y color FBNeo; siguen pendientes las pruebas FBNeo restantes, descargas AS-10 e instalación/Wii U/RPX de [la suite](hardware-validation.md). LIC-1 documenta avisos/fuentes y ausencia de solicitudes de apoyo en el proyecto. Un tag no acredita validación física.
+
+## Reconstruir el paquete
+
+`python tools/package_release.py --version v0.2.0 --prerelease` (desde el commit limpio del tag; `--local-build` conserva el modo de snapshot sin publicar).
+
+El modo pre-release exige fuentes comiteadas y registra la revisión exacta; el modo local permite una instantánea modificada. Ninguno publica por sí solo ni afirma hardware validado. WUHB/RPX deben coincidir con staging. Se verifican ZIP/CRC y SHA-256. C-BIOS se toma exclusivamente de las tres máquinas libres de la revisión blueMSX fijada, con lista permitida de archivos y avisos completos; también se conserva en el ZIP de fuentes para reconstruir el paquete. Las otras BIOS upstream permanecen excluidas. La herramienta interna `package_msx_cbios.py` prepara archivos, sin generar otro ZIP de instalación.
+
+## Historial: release inicial
+
 # Distribución y reconstrucción
 
 El release inicial es `v0.1.0`. Lo publica xoloDev; sus archivos incluyen:

@@ -1,3 +1,186 @@
+# Suite de pruebas — MSX/FBNeo y ajustes por ROM (2026-12-01)
+
+**Esta compilación está pendiente de Wii U física.** Las marcas OK de v0.1.0 más abajo son históricas y no validan esta tanda. Paquete actual: `v0.2.0`, con C-BIOS integrada; binarios de la ronda anterior, sin cambios de motor. Preparado para pre-release autorizado bajo xoloDev-games; no representa validación física.
+
+## Resultado comunicado de la ronda anterior — 2026-12-01
+
+El usuario confirma **AS-9/MSX-8 y CFG-ROM-5 OK** y aclara que probó **solo Cemu con WUHB**. El OK de las demás pruebas no incluye juegos de FBNeo. Se levanta el bloqueo por descargas, pero **NEO-1..6, CPS-1..5 y FB-NAV-1 siguen pendientes**, además de la configuración/regresión aplicada a FBNeo. Arranque BOOT-4 confirmado anteriormente no equivale a ejecutar su biblioteca.
+
+La ronda completa sigue pendiente de Wii U física y RPX; la vibración física N64 no se da por validada en Cemu. REL-4 es parcial y LIC-1 registra por separado la revisión documental de licencias y ausencia de solicitudes de apoyo. No se solicita repetir en Cemu las pruebas ya aprobadas de las otras apps.
+
+Cobertura mínima pendiente de FBNeo (un juego de cada fila; AES/MVS se comprueban como modos y CD/CDZ como modelos):
+
+| Familia | Carpeta bajo `retrou/roms/` | Ejemplo del catálogo de esta compilación |
+|---|---|---|
+| Neo Geo AES/MVS | `neogeo/` | Metal Slug (`mslug.zip`), probar ambos modos cuando estén disponibles |
+| Neo Geo CD/CDZ | `neogeo/` | Un juego en edición CD, inicialmente CUE/BIN; requiere firmware CD compatible |
+| Neo Geo Pocket monocromo | `pocket/` | King of Fighters R-1 (`ngp_kofr1.zip`) |
+| Neo Geo Pocket Color | `pocket/` | Sonic Pocket Adventure (`ngp_sonic.zip`) |
+| CPS-1 | `cps/` | Street Fighter II (`sf2.zip`) |
+| CPS-2 | `cps/` | Street Fighter Alpha 3 (`sfa3.zip`) |
+| CPS-3 | `cps/` | Street Fighter III 3rd Strike (`sfiii3.zip`) |
+
+Los nombres son drivers de esta revisión, no instrucciones para renombrar un dump diferente. Verificar contenido con el DAT correspondiente; Pocket usa romsets FBNeo, no un NGP/NGC suelto renombrado a ZIP. Esta compilación filtra el registro a las familias de la tabla, aunque FBNeo upstream tenga más sistemas. Las categorías visibles agrupan Neo Geo, Pocket y CPS, más Todos.
+
+Instalación DOC-3 pendiente: extraer el ZIP en una SD de prueba y comprobar `wiiu/apps/`, `retrou/config/msx/system/Machines/` y `Databases/`, iniciar un cartucho con Automático y conservar los datos anteriores al actualizar. No hace falta descargar otro ZIP de C-BIOS.
+
+El procedimiento de abajo conserva la secuencia histórica del bloqueo ya superado; no constituye una solicitud de repetir pruebas aprobadas.
+
+## Incidencias FBNeo posteriores — 2026-12-01
+
+**FB-COLOR-1:** usuario muestra CPS y Metal Slug con colores cian. La conversión XRGB8888 de renderer y miniaturas toma los primeros tres bytes como R/G/B; Libretro define el entero en endian nativo y PowerPC almacena X/R/G/B. Comprobación local: blanco 0x00ffffff termina como (0,255,255). Corregir y verificar patrones primarios/blanco, RGB565, miniaturas y regresión de las apps antes de darlo por resuelto. El usuario autorizó la corrección: imagen y miniaturas usan `frame_pixel.hpp` para leer el entero nativo mediante memcpy y extraer R/G/B; X se ignora y alpha es 255. RGB565 conserva exactamente sus ramas anteriores. Hay una prueba host nueva con 4.096 colores, datos desalineados y filas con relleno. Las seis suites host pasaron y las seis apps WUHB/RPX compilaron. Las ramas RGB565 se compararon con el paquete previo y permanecen idénticas. El usuario confirmó después que los colores quedaron solucionados en Cemu/WUHB. Miniaturas nuevas y Wii U/RPX siguen pendientes.
+
+Pruebas tras instalar los nuevos WUHB/RPX del ZIP actualizado:
+
+| ID | Comprobación pendiente | Resultado esperado |
+|---|---|---|
+| FB-COLOR-1 | Abrir Metal Slug y el CPS que mostraba el tinte; revisar blancos, rojo/verde/azul y pantalla de error del core si aparece. | Colores normales, sin tinte cian ni canales desplazados. |
+| FB-COLOR-1 / CPS-4 / NEO-6 | Crear un estado nuevo en cada juego y revisar su miniatura; cargarlo, cerrar y reabrir. | Miniatura con el mismo color que el juego y estado recuperado. Las miniaturas antiguas no se regeneran hasta volver a guardar el slot. |
+| REL-4 | Abrir una ROM en NES, SNES, GBA y MSX; revisar colores y una miniatura nueva. N64 conserva su captura propia. | Sin regresiones del render y guardado ya probados. Validar WUHB y RPX en sus entornos, sin confundir Cemu con Wii U. |
+| NEO-3 | Instalar el ngp.zip propio compatible y probar un Pocket monocromo y uno Color. | El core ya no informa que faltan BIOS; juego y colores correctos. |
+
+**NEO-3:** Mazy Mini tiene el CRC correcto f7180631, pero el log no encuentra el set BIOS ngp en ninguna ruta. La carpeta recomendada es `sd:/retrou/config/fbneo/system/fbneo/ngp.zip`, con las BIOS Pocket de 65536 bytes cada una y CRC 6232df8d (monocromo) / 6eeb6f40 (Color). El nombre interno del driver BIOS ngp_ngp no cambia la búsqueda externa de ngp.zip. Los ZIP de juegos no sustituyen firmware. Repetir Pocket/Color cuando el usuario aporte el set compatible.
+
+Paquete local con C-BIOS ya verificado por extracción simulada, hashes de doce ejecutables, manifiesto/licencias y nueve ROM C-BIOS; no acredita juegos FBNeo ni instalación en Wii U.
+
+## Descargas FBNeo — AS-10
+
+El usuario reportó fallo total de imágenes. Los logs muestran HTTP404 de los índices antiguos y peticiones a metadatos inexistentes. Se sustituyen por los índices GitHub por carpeta `Named_Boxarts` y `Named_Snaps` de cada familia; CPS-1/2/3 comparten origen y se consultan una sola vez por lote. La consulta recursiva del árbol arcade completo falló, mientras los subárboles de 6.482 portadas y 12.268 capturas respondieron sin truncado. Se verificaron diez PNG reales, portada/captura para Neo Geo, CD, Pocket, Color y arcade, y seis suites locales.
+
+| ID | Prueba pendiente | Resultado esperado |
+|---|---|---|
+| AS-10 / NEO-5 / CPS-3 | Descargar portadas y fondos automáticamente y después manualmente en FBNeo. Probar Metal Slug, el CPS habitual y títulos de Pocket/Color/CD presentes en sus catálogos. | Recursos válidos en su familia, sin fallo global de índices. BIOS faltante no impide probar assets de biblioteca. |
+| AS-10 | Navegar/cambiar vista y entrar/salir de ajustes durante el lote; dejarlo terminar. Usar Solo faltantes y probar Reemplazar sobre una imagen existente. | UI/progreso siguen respondiendo. Un fallo de red conserva las imágenes anteriores. |
+| AS-10 | Comprobar año arcade (Metal Slug: 1996) y datos disponibles de un Pocket comercial; incluir un homebrew sin recurso. | Año del DAT FBNeo, campos Pocket de su fuente. Una ausencia individual no se interpreta como conexión caída. No se inventa desarrollador a partir del editor. |
+
+La fuente arcade no publica DATs individuales de desarrollador/género; se descarga el año del DAT conjunto. Pocket/Color conservan sus DATs de desarrollador, género y año. No hay fuente por esos campos para Neo Geo CD en las rutas verificadas; no se solicitan URLs inexistentes ni se reutilizan datos arcade para CD. Alias de metadata solo normalizan puntuación y etiquetas del mismo título; valores regionales contradictorios quedan sin asignar.
+
+Aclaración Pocket posterior: pacman.zip contiene los archivos del arcade original, no Pac-Man Pocket (CRC 21e8cc15). El frontend lo clasifica como ngp_pacman por coincidencia de nombre (FB-CAT-1), asunto separado de AS-10. También sigue sin encontrarse ngp.zip. Los dos requisitos (ROM Pocket y BIOS compatibles) deben satisfacerse para probar NEO-3; mover/comprimir/renombrar el arcade no lo convierte. Color confirmado OK por el usuario en Cemu.
+
+## Procedimiento de la corrección anterior: bloqueo previo por AS-9
+
+El usuario informa que CFG-ROM-5 parece funcional en Cemu, pero **test.3 sigue congelándose con descargas automáticas y manuales**. Las demás pruebas quedan bloqueadas hasta superar AS-9; no repetirlas todavía ni marcar hardware OK.
+
+Los registros independientes localizan GBA en frame 200 y MSX en frame 2314, ambos en `artwork`, mientras el trabajador sigue descargando. GBA incluso termina 164 recursos sin que la UI avance. Esto acota la espera al procesamiento de imágenes; no identifica por sí solo la llamada concreta ni permite afirmar que es solo pérdida de input.
+
+Test.4 elimina la condición de espera del cargador de imágenes: el trabajador comprueba su cola con reposos de 10 ms cuando está inactivo y la UI usa intentos sin espera para solicitar/recibir imágenes. Las solicitudes ocupadas se reintentan en el próximo frame. Se conserva la cola de dos resultados y la decodificación fuera del render. El observador distingue `artwork_request`, `artwork_receive`, `artwork_upload` y `artwork_evict` para separar sincronización, subida y liberación de texturas si persiste el fallo. Es una corrección candidata, aún sin validar en Cemu/Wii U.
+
+Instalar las apps conservando `retrou/`; no borrar configuración, partidas ni imágenes. No se operó Cemu ni se escribió en su SD para preparar esta tanda.
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| AS-9 / MSX-8 — primero | En GBA, SNES y MSX, activar auto-descarga en Solo faltantes y reiniciar la app. Durante el lote navegar, cambiar vista y entrar/salir de Ajustes. Dejar terminar y solicitar también descarga manual de portadas y fondos. Si ya no quedan archivos pendientes, usar Reemplazar para generar trabajo real, conservando imágenes previas si falla la red. | UI, sonidos, mando y progreso siguen respondiendo durante y después del lote automático y manual. Una ausencia individual de portada no congela la app. Conservar logs al primer fallo; no continuar la suite si se congela. |
+| CFG-ROM-5 | Ya reportado como aparentemente funcional por el usuario. Completar persistencia/restablecer en Wii U cuando AS-9 pase. | Persisten las excepciones; conserva mapas, saves y estados anteriores. |
+| Resto de la suite | Bloqueado hasta superar AS-9/MSX-8. Incluye Mazy/MSX-6, CFG-ROM restantes, MSX/Neo Geo/CPS, N64-15 y REL-4. | Reanudar solo tras confirmar descargas estables. |
+
+Si se congela, conservar `retrou/retrou_ui_<app>.log`, `retrou_<app>.log`, `retrou_rpx.log` (y rotaciones) y log Cemu antes de abrir otra app. El observador independiente registra frame, etapa, error VPAD, botones/eventos de mando y contadores de descarga; emite también por OSReport. `UI stalled` significa que no detectó avance de frames en tres segundos: puede ser una operación larga y no prueba por sí solo un deadlock. Tiene límites de registro, no reinicia la app y no cambia input/GPU. N64 conserva su diagnóstico propio. No pedir el menú del sistema Wii U en Cemu.
+
+Pruebas locales: las cinco suites pasan, incluida una nueva prueba del cargador con 3.000 consultas/cambios de navegación y escrituras simultáneas en otro hilo, cancelación y lectura posterior. No reproduce CafeOS ni valida GX2. Las consultas reales previas de GitHub/PNG pasaron para MSX, GBA y SNES; no aseguran que cada título tenga assets ni validan TLS en Wii U.
+
+## Primera ronda para test.2
+
+El usuario comprobó NES/SNES/N64 en Cemu con test.1. GBA se cerró antes de terminar el escaneo y FBNeo no dejó `main_enter`. No son resultados de hardware ni se considera corregido un bloqueo solo por compilar.
+
+Resultados de test.2, usuario 2026-12-01, entorno Cemu según los logs compartidos: **BOOT-4, BOOT-5, UI-14 y UI-15 OK; NAV-12 OK a 60 FPS estables**. Siguen pendientes de Wii U. **MSX-7 falla** y se reporta bloqueo tras varios intentos. La inspección de la SD de Cemu confirma que aún no existen `retrou/config/msx/system/Machines` ni `Databases`; cada intento registrado devuelve «Falta Machines» antes de `RplCore loadGame`. Primero instalar el paquete libre separado y usar un cartucho con Auto. El log conservado no permite identificar la causa del bloqueo; no hay evidencia de que blueMSX ejecutara una ROM en esos intentos.
+
+Prueba posterior de Mazy, misma fecha: Machines/Databases ya instalados; `Mazy-cartucho.rom` carga con fallback de `MSX2+` a `MSX2+ - C-BIOS`, seguido de `retro_load_game ok` y tres frames completos registrados. El usuario jugó y reportó congelamiento; no comprobó si HOME o audio seguían activos. El cartucho coincide por SHA-256 con el homebrew original de prueba (`57a7e1bfc8c23e59b59dc2fadc69cc710015d3ce335ace144efd7d0de52467f8`). No hay excepción/traza del fallo en los logs; solo se registran los primeros tres frames del core. Descargas de assets devuelven 404 en paralelo; esto no demuestra relación causal. Incidencia abierta en **MSX-6**, MSX-7 ya supera la carga inicial en Cemu y conserva pendiente de Wii U. Para acotar una repetición, anotar duración, acción, si la imagen/audio avanzan y respuesta de HOME; conservar logs antes de reiniciar. No exigir repetir un bloqueo sin datos nuevos de diagnóstico.
+
+Bloqueo posterior **en biblioteca sin abrir ninguna ROM**, confirmado por el usuario el 2026-12-01: arranque actual con 1.131 juegos y 2.262 recursos pendientes. El log no contiene `RplCore loadGame`; el hilo de descarga continúa solicitando recursos mientras la interfaz se reporta congelada. El índice MSX del servidor devuelve 404 y se siguen probando nombres por recurso. Evidencia en `native/build/msx-library-20261201/`. Registrar **MSX-8** por separado de Mazy/MSX-6 y **AS-9** por el fallo HTTP confirmado. No atribuir el bloqueo de biblioteca a una ROM o a C-BIOS ni asegurar que los 404 son su causa. El menú HOME del sistema Wii U no está disponible como comprobación en esta prueba de Cemu; no pedir esa prueba. El usuario comparará con otra app; observar animación/audio, respuesta a mando y touch si sucede otra vez ayuda a acotar entrada frente a bucle UI.
+
+Comparación con GBA, 2026-12-01: el usuario reporta 82/82 fallos de assets, congelamiento sin sonidos de menú y barra inmóvil tanto en GBA como en MSX. La copia `native/build/shared-library-freeze-20261201/` conserva el log GBA: el trabajador termina un lote con `fin gba fallos=82` aunque la interfaz se reportó congelada. Los fallos incluyen títulos sin coincidencia y recursos con HTTP404; no son 82 peticiones equivalentes con la misma causa. El log de aplicación GBA no contiene una carga de ROM y su último hito es `covers_refreshed`. Esto orienta a una ruta común de UI/descargas/presentación, pero no identifica aún la llamada que se detuvo ni prueba causalidad de la descarga. Conservar evidencias separadas por app al continuar la comparación.
+
+Comparación controlada posterior, 2026-12-01: el usuario desactivó descargas automáticas en **GBA, SNES y MSX** y pudo jugar sin bloqueos. Esto acota el desencadenante a las descargas de imágenes o su actualización en la UI compartida; el código sigue intentando metadata al arrancar incluso con auto-descarga desactivada. Aún no se conoce la llamada exacta ni se valida estabilidad prolongada en hardware. Mantener MSX-8 abierto hasta corregirlo y repetir con descargas activas.
+
+**CFG-ROM-5**, misma ronda: MSX muestra error al guardar ajustes por ROM; el log contiene `rom_controls_save_failed` antes de cargar Boomerang. `config/msx/rom-options/` no existe, mientras `auto.conf`/`view.conf` sí fueron guardados. La función compartida `makeDataDirectory` recorre desde los padres virtuales de `/vol/external01`; es una candidata al fallo que requiere diagnóstico de errno/etapa o corrección y prueba. Evidencia en `native/build/msx-rom-options-20261201/`. No declarar confirmado el errno ni cambiar firmware por este error. Al corregir, probar creación desde carpeta ausente, segundo guardado, reapertura/restablecimiento y conservación de archivos anteriores en las seis apps.
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| BOOT-4 | Abrir FBNeo actualizado con una biblioteca pequeña; esperar a biblioteca. Abrir/cerrar una ROM propia válida. | Llega a biblioteca y mantiene respuesta. Conservar `retrou/retrou_fbneo.log` y log de Cemu si falla. |
+| BOOT-5 | Abrir GBA actualizado con la biblioteca habitual (221 ROMs en el diagnóstico); recorrerla y ejecutar una ROM. Repetir arranque. | Completa `rom_scan_ready`, entra a biblioteca y no se cierra. Conservar `retrou/retrou_gba.log` si falla. |
+| MSX-7 | Extraer `RetroU-MSX-CBIOS-test.zip` en la raíz de la SD; probar cartucho con preset Auto. | Encuentra Machines/Databases y puede iniciar cartuchos compatibles con C-BIOS. DSK/CAS/turboR requieren otro firmware; no se validan con este paquete. |
+| MSX-8 | Tras diagnóstico/corrección, permanecer y navegar en biblioteca sin abrir ROM, comparando descarga automática activa y desactivada. | Biblioteca conserva respuesta; registrar si audio/imagen avanzan y si mando/touch responden. En Cemu no exigir abrir el menú del sistema Wii U. |
+| AS-9 | Tras corregir el origen de assets, descargar portadas/fondos MSX/MSX2 de títulos presentes en su catálogo. | Descargas válidas; ausencias individuales diferenciadas de servidor/índice caído, sin miles de peticiones a un origen que devuelve 404. |
+| UI-14 | Observar splash de TV en las seis WUHB. | Panel completo y centrado, sin borde derecho cortado. RPX no garantiza mostrar splash de WUHB. |
+| UI-15 | Revisar icono, splash TV/GamePad y Mapear botones en MSX/FBNeo. Recorrer acciones de FBNeo. | Yamaha MSX y arcade stick de ocho botones según referencias. Indicadores de FBNeo alineados con palanca/botones. Los botones de joystick MSX no se señalan falsamente como teclas físicas. |
+| NAV-12 | En las seis apps, recorrer rápidamente Cards/Lista/Carrusel con carátulas, cambiar letras/categoría y volver. Repetir con descargas activas y tras abrir/cerrar N64. | Mando responde durante las cargas, imágenes aparecen al terminar y corresponden al juego correcto; sin pausas cercanas a 4 FPS ni texturas corruptas. No arranca ROM al deslizar. |
+
+Después de estas seis pruebas, continuar con los IDs de configuración, motores, vibración y regresión listados abajo; siguen pendientes de hardware.
+
+## Preparación y orden
+
+1. Respaldar `sd:/retrou/config/`, `saves/`, `snap/` y `n64/`. Conservarlos al instalar los seis WUHB de `dist/wiiu/apps/`, o los RPX del ZIP para Tiramisu. No mezclar ejecutables de tandas distintas: comprobar `build-manifest.json` y `SHA256SUMS.txt`.
+2. Preparar juegos propios de prueba y firmware compatible según [rutas y uso](expansion-usage.md). MSX necesita Machines y Databases; FBNeo necesita los romsets de su revisión. No usar los archivos ficticios de las pruebas locales como juegos.
+3. Probar primero arranque y una ROM sencilla por app; después configuración/mandos, medios y guardados; al final audio prolongado y regresiones. Probar CPS-3 por separado: compilar el core no garantiza velocidad adecuada en Wii U.
+4. Repetir las pruebas de arranque, HOME, guardados y salida en **Aroma y Tiramisu**, registrando el entorno en cada resultado. Un OK en WUHB no valida RPX.
+5. Tras un fallo, copiar logs antes de volver a abrir la app: `retrou/retrou_<app>.log` (nes/snes/gba/n64/msx/fbneo) y `.1/.2/.3`; se conserva también `retrou_rpx.log`. Para N64 añadir `retrou/n64/retrou_n64.log`, `player-log.txt`, `gx2-log.txt`/`gx2-log-prev.txt` y `frame-check.txt` si existen. Incluir qué juego/driver y versión de romset se usaron. No hace falta compartir ROMs ni BIOS.
+
+Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu; mando(s); juego/driver; pasos; observado`. Si se bloquea, anotar última pantalla y tiempo esperado. Una capacidad que no ofrece un juego no se marca OK sin probarla en otro compatible.
+
+## Configuración por ROM — repetir en las seis apps
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| CFG-ROM-1 | En generales cambiar mapa/imagen. En ROM A crear una excepción; abrir ROM B sin excepción, volver a A. Cambiar luego el ajuste general. | A conserva solo sus excepciones; B hereda el cambio. No quedan opciones de la ROM anterior. En N64 usar vibración/mapas; en MSX añadir preset. |
+| CFG-ROM-2 | Seleccionar A, + → Este juego; salir, seleccionar B y repetir. Abrir desde las tres vistas. | Título/contexto correctos; los generales siguen accesibles desde biblioteca. La edición no ejecuta la ROM. |
+| CFG-ROM-3 | En partida HOME → Este juego → Controles; navegar, mapear y volver. Mantener A un instante al cerrar. | Juego pausado, ningún botón del menú llega al core; al soltar vuelve el control. Solo opciones de esa ROM, sin tema/biblioteca/frecuencia globales. |
+| CFG-ROM-4 | Cambiar una opción de máquina/core durante partida; usar Reiniciar y aplicar. Repetir desde biblioteca antes de cargar. | Se indica necesidad de reinicio; el reinicio carga el mismo juego con la opción guardada. No se ejecutan dos motores. N64 reinicia su sesión completa. |
+| CFG-ROM-5 | Guardar excepciones, cerrar app y volver. Restablecer ajustes del juego. Probar una ROM que ya tuviera rom-maps/ y un estado antiguo. | Persisten excepciones, «General» vuelve a heredar. Reset no borra SRAM/estados/favoritos/mapas históricos. Las acciones sin mapear siguen sin mapear. |
+
+## MSX
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| MSX-1 | Cartuchos MSX y MSX2 con Auto; probar juegos compatibles con presets MSX/MSX2/MSX2+/turboR. Probar sin carpeta Machines y después con una definición cuyo firmware falte. | Inicio con BIOS correctas; el preset se limita a esa ROM. El error vuelve a biblioteca sin bloqueo ni falso éxito; log identificable. Auto no promete detectar todos los dumps. |
+| MSX-2 | DSK, CAS y M3U de dos discos en subcarpeta. Cambiar Disco desde Este juego, continuar. Probar CUE/M3U con una referencia faltante. | Una entrada por conjunto; orden de medios conservado; expulsión/cambio/inserción real. Mensaje claro si falta un archivo. Las cintas que requieran comandos usan teclado, sin scripts automáticos ocultos. |
+| MSX-3 | Dos mandos en juego compatible. HOME → Este juego → Abrir teclado virtual; escribir/Enter y cerrar con Select. Asignar X a Espacio y Y a F1 en una ROM; mantener/soltar. | OSK navegable con mando, un solo teclado visible, joystick y teclas funcionan, no quedan teclas sostenidas al pausar/salir. Otra ROM hereda sin esos atajos. |
+| MSX-4 | En juego con SRAM guardar internamente; cerrar y reabrir. Guardar/cargar cuatro slots, revisar miniaturas; verificar progreso de disco cuando el motor lo soporte. | Datos/miniaturas recuperados y separados de otros juegos del mismo nombre en otra ruta. No anunciar escritura de medios si ese juego/core no la permite. |
+| MSX-5 | Descargar portadas/fondos de cartucho MSX y MX2 con nombre del catálogo. Cancelar/salir y volver. | Assets de MSX/MSX2 correctos; fallo individual visible sin dañar archivos anteriores. |
+| MSX-6 | Jugar 30 minutos; HOME varias veces; salir del juego, abrirlo de nuevo y luego otro. HOME en biblioteca/ajustes y Cerrar aplicación desde partida. | Audio continuo, sin basura visual, mandos activos, sin congelamiento y regreso correcto al sistema. |
+
+## FBNeo: biblioteca y Neo Geo
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| FB-NAV-1 | Instalar al menos un Neo Geo, Pocket y cada CPS. En Cards recorrer L/R y ZL/ZR; en Lista/Carrusel ZL/ZR y letras L/R. Entrar a barra con D-pad; probar touch, favoritos, búsqueda, cambio de vista, reinicio de app y categorías vacías. | Todos → Neo Geo → Pocket → CPS → Todos en ambos sentidos. Al cambiar sistema selección 0/letra All; vista conservada y categoría persistida. «Todos» mezcla las tres carpetas. Las etiquetas distinguen CPS-1/2/3 y Pocket/Color. Ningún cambio de categoría lanza una ROM. |
+| NEO-1 | ZIP/7z AES/MVS correcto; cambiar la opción BIOS/modo que ofrezca el core y reiniciar. Probar un clon sin padre, BIOS ausente y un set incompleto. | Carga válida en modo previsto; errores sin bloqueo, detalle del core en log. No se renombra ZIP ni se confunde BIOS con juego. |
+| NEO-2 | Neo Geo CD con CUE/BIN, CCD y CHD; CDZ con BIOS/modelo compatible. M3U multidisco cuando lo exponga el core. | Pistas no aparecen como juegos separados; audio CD y carga correctos. Si el core no expone cambio de disco, documentar la limitación, no simularlo. |
+| NEO-3 | Pocket y Pocket Color con ZIP/7z reconocidos dentro de pocket/. Probar imagen NGP/NGC suelta y set sin firmware requerido. | Subsistema ngp, título/plataforma correctos y un puerto. Los formatos sueltos no se muestran como soportados. |
+| NEO-4 | Neo Geo con dos jugadores y driver de 3/4 jugadores si se dispone; Pocket uno. Asignar orden, repetir A del mismo mando, desconectar y reconectar Pro/Classic. | Número de puertos correcto, sin robar asignaciones al repetir A; termina al asignar los mandos disponibles. A/B/C/D, Start y moneda funcionan según juego. |
+| NEO-5 | Assets para Neo Geo, CD, Pocket y Color. Comparar título legible con ZIP intacto; volver a abrir favoritos. | Catálogo/títulos y recursos por plataforma; no se mezclan portadas homónimas. BIOS no se ofrece en biblioteca. |
+| NEO-6 | SRAM/NVRAM cuando esté soportada, cuatro estados/miniaturas, 30 min de audio, HOME, salir/reabrir misma ROM y otra familia, Cerrar aplicación. | Persistencia disponible del core y separación entre juegos; sin bloqueo, input filtrado en menú y retorno al sistema. |
+
+## CPS en RetroU FBNeo
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| CPS-1 | Cargar un set conocido de CPS-1, CPS-2 y CPS-3 desde cps/. Repetir con clon/padre según el set. | Driver/placa reconocidos y ejecutados; una sola app/motor. Registrar rendimiento por placa y errores reales de romset. |
+| CPS-2 | Juego de lucha de seis botones y juego de 3/4 jugadores compatible. Mapear desde partida y probar cada acción, Start/moneda y orden. | Las seis acciones son distintas, descripciones reales del core, puertos por driver hasta cuatro; HOME nunca se envía al juego. |
+| CPS-3 | Portadas/fondos de cada placa; juego vertical si se dispone. Cambiar filtro/aspecto y reiniciar. | Recursos arcade y etiquetas CPS correctos; imagen vertical orientada y miniatura sin rotación incorrecta. |
+| CPS-4 | Guardar/cargar cuatro slots y revisar miniaturas; cerrar/reabrir para probar NVRAM admitida. Abrir título homónimo de otra plataforma. | Estados de la ROM correcta, sin colisión de rutas ni datos de otra plataforma. |
+| CPS-5 | Sesión de 30 min por placa, pausas HOME y tres ciclos de abrir/cerrar alternando Neo Geo/Pocket/CPS. | Audio estable, frames y controles correctos; sin fuga evidente ni bloqueo. Anotar bajadas de FPS especialmente CPS-3; no se declara rendimiento antes de medirlo. |
+
+## N64, regresión y paquetes
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| N64-15 | Juego con Rumble Pak; probar GamePad y Pro por puerto. General No/excepción Sí y viceversa; cambiar mando seleccionado. Activar vibración, abrir HOME, desconectar/reordenar, cerrar juego, reabrir y cargar un juego con Controller Pak. | Solo vibra el puerto permitido y seleccionado por el juego; se detiene al pausar/desconectar/salir. Preferencia persiste, herencia correcta y Mem Pak conservado. |
+| REL-4 | En cada app, Aroma y Tiramisu: arranque en frío, ROM, mapa, estado+miniatura, HOME durante partida, salir del juego, HOME en biblioteca/Ajustes, segunda ROM, Cerrar aplicación. | Los doce ejecutables pertenecen al manifiesto y completan el ciclo sin bloqueo. Repetir tres aperturas N64 y GBA 30 minutos; revisar transiciones sin píxeles corruptos. |
+| LIC-1 | Revisión documental del mantenedor, no prueba de juego. Revisar avisos/fuentes, ausencia del botón Sponsor en repo y resolver frase de apoyo antes de publicar. | Revisión documental: avisos/fuentes incluidos, sin Sponsor ni solicitud de apoyo al perfil en el proyecto; perfil personal intacto, sin invocar excepciones. |
+
+En REL-4 repetir también regresiones ya resueltas: selección al cambiar letra (NAV-9), portada N64 horizontal (UI-13), touch selecciona antes de ejecutar y swipe no lanza (NAV-10), páginas de cinco en Lista (NAV-11), controles y salida TV/GamePad. Los OK históricos no deben borrarse ni duplicarse como incidencias nuevas sin evidencia.
+
+## Verificación local realizada
+
+- Compilación devkitPro/WUT de seis WUHB y seis RPX y staging en dist.
+- Pruebas nativas de identidad, herencia, persistencia, recuperación, errores de escritura, opciones del core y liberación de teclas.
+- Fixtures sin juegos: catálogo de placas CPS, Pocket de un puerto, exclusión de firmware, CUE/M3U, recursos y favoritos.
+- Iconos MSX/FBNeo inspeccionados; ZIP y hashes verificados por herramienta de empaquetado.
+- Estas comprobaciones **no sustituyen** ninguna fila de hardware. Logs locales: `native/build/final-build4.log`, `settings-test-build.log`, `library-test-build.log` y manifiesto del paquete.
+
+---
+
+# Historial de validaciones anteriores
+
 # Validación en Wii U de la tanda GX2
 
 Esta guía cubre las rondas del 12 y 13 de noviembre de 2026. Las tres

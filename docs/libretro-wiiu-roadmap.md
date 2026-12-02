@@ -1,3 +1,7 @@
+# Actualización 2026-12-01
+
+Se integraron localmente blueMSX en RetroU MSX y FBNeo completo en RetroU FBNeo. La segunda agrupa Neo Geo AES/MVS/CD/CDZ, Pocket/Color y CPS-1/2/3, con categoría Todos. Geolith y RACE quedan fuera de esta ronda por decisión del usuario; no son dependencias de estas apps. Estado: compilado, pendiente de suite en Wii U. No se considera completado CORE-1 ni CORE-2: siguen pendientes los demás sistemas y motores alternativos por app, incluidos PS1 y las familias del inventario siguiente. El futuro selector de motores requiere aislar símbolos y estados; no se introdujo uno ficticio cuando solo hay un motor.
+
 # Hoja de ruta: todos los cores Libretro para Wii U
 
 Inventario consultado el **2026-11-23** en el [buildbot oficial](https://buildbot.libretro.com/nightly/nintendo/wiiu/latest/).

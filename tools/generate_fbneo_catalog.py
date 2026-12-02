@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Extract names/platform/players from the exact FBNeo driver revision we build.
+
+This contains no ROM data. FBNeo remains responsible for CRC/size validation.
+"""
+import argparse
+import ast
+import json
+from pathlib import Path
+import re
+
+def generate(source, output):
+    games = {}
+    for group in ("capcom", "cps3", "neogeo", "pst90s"):
+        paths = (source / "src/burn/drv" / group).glob("*.cpp")
+        for path in paths:
+            if group == "pst90s" and path.name != "d_ngp.cpp":
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for match in re.finditer(r"struct BurnDriver\w*\s+\w+\s*=\s*\{(.*?)\n\};", text, re.S):
+                body = match[1]
+                hardware = re.search(r"\b(BDF_[^,]+),\s*(\d+)\s*,\s*(HARDWARE_[^,]+)", body)
+                if not hardware or not 1 <= int(hardware[2]) <= 4:
+                    continue
+                hw = hardware[3]
+                platform = next((name for token, name in (
+                    ("HARDWARE_CAPCOM_CPS1", "cps1"), ("HARDWARE_CAPCOM_CPS2", "cps2"),
+                    ("HARDWARE_CAPCOM_CPS3", "cps3"), ("HARDWARE_SNK_NGPC", "pocketcolor"),
+                    ("HARDWARE_SNK_NGP", "pocket"), ("HARDWARE_SNK_NEOGEO", "neogeo")) if token in hw), None)
+                if not platform:
+                    continue
+                fields = re.split(r',(?=(?:[^"\\]*(?:\\.[^"\\]*)*"[^"\\]*(?:\\.[^"\\]*)*")*[^"\\]*(?:\\.[^"\\]*)*$)', body)
+                if len(fields) < 6:
+                    continue
+                try:
+                    name = ast.literal_eval(fields[0].strip())
+                    title = ast.literal_eval(fields[5].strip()).split("\0")[0]
+                except (SyntaxError, ValueError, AttributeError):
+                    continue
+                games[name] = (title, platform, 1 if platform in ("pocket", "pocketcolor") else int(hardware[2]))
+    if len(games) < 200:
+        raise SystemExit(f"Incomplete FBNeo catalog: {len(games)} drivers")
+    platforms = {game[1] for game in games.values()}
+    if not {"cps1", "cps2", "cps3", "neogeo", "pocket", "pocketcolor"} <= platforms:
+        raise SystemExit(f"Missing FBNeo systems: {platforms}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["// Generated from the pinned FBNeo sources. No ROM data.",
+             "struct FbnCatalogEntry { const char *name, *title, *platform; int players; };",
+             "static const FbnCatalogEntry kFbnCatalog[] = {"]
+    for name, (title, platform, players) in sorted(games.items()):
+        lines.append("    {" + ", ".join((json.dumps(name, ensure_ascii=False), json.dumps(title, ensure_ascii=False), json.dumps(platform), str(players))) + "},")
+    output.write_text("\n".join(lines + ["};", ""]), encoding="utf-8")
+    print(f"FBNeo catalog: {len(games)} drivers")
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    generate(args.source, args.output)

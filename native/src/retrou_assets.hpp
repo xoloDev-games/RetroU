@@ -3,8 +3,14 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <map>
 
 namespace retrou::assets {
+
+// Add exact normalized-title aliases once after loading metadata. Conflicting
+// regional values remain unresolved; this does not use fuzzy prefix matches.
+void addMetadataAliases(const std::vector<std::string> &titles,
+                        std::map<std::string, std::string> &values);
 
 // Maps an internal system id (nes/snes/gba) to the libretro-database folder name.
 std::string libretroSystemFolder(const std::string &system);
@@ -24,14 +30,16 @@ int pendingAssetCount(const std::string &sdRoot, const std::string &system,
                       const std::vector<std::string> &titles, bool covers,
                       bool backdrops, bool force);
 
-// Downloads the libretro-database metadata .dat files (developer/genre/year).
+// Downloads available Libretro metadata: Pocket developer/genre/year and shared
+// arcade years. Missing source categories are reported without blind 404s.
 void downloadMetadata(const std::string &sdRoot, const std::string &system,
                       std::atomic<int> *progress = nullptr,
                       const std::atomic<bool> *cancel = nullptr);
 
 // Downloads missing thumbnails/backdrops (or all when forced) plus metadata.
 // Progress counts image requests only, matching pendingAssetCount().
-void downloadAll(const std::string &sdRoot, const std::string &system,
+// Returns the number of cover files actually replaced (not failed attempts).
+int downloadAll(const std::string &sdRoot, const std::string &system,
                  const std::vector<std::string> &titles, bool covers, bool backdrops,
                  bool force, std::atomic<int> *progress = nullptr,
                  std::atomic<int> *failed = nullptr,

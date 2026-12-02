@@ -4,11 +4,14 @@
 #include <vpad/input.h>
 
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <iomanip>
+#include <sstream>
 #include <sys/stat.h>
 #include <vector>
 
@@ -58,11 +61,48 @@ void RplCore::log(const std::string &message) const
     if (out) {
         out << message << "\n";
     }
+#ifdef RETROU_CORE_SYSTEM
+    std::ofstream app("/vol/external01/retrou/retrou_" RETROU_CORE_SYSTEM ".log", std::ios::app);
+    if (app) app << message << "\n";
+#endif
+}
+
+void RplCore::coreLog(enum retro_log_level level, const char *format, ...)
+{
+    char buffer[2048]; va_list args; va_start(args, format);
+    std::vsnprintf(buffer, sizeof(buffer), format, args); va_end(args);
+    if (instance_) {
+        if (level >= RETRO_LOG_ERROR || (level >= RETRO_LOG_WARN && instance_->last_message_.empty())) instance_->last_message_ = buffer;
+        instance_->log(std::string("Core: ") + buffer);
+    }
+}
+
+bool RplCore::setDisk(unsigned index)
+{
+    if (!disk_.set_eject_state || !disk_.set_image_index || index >= diskCount()) return false;
+    if (!disk_.set_eject_state(true)) return false;
+    const bool changed = disk_.set_image_index(index);
+    const bool inserted = disk_.set_eject_state(false);
+    return changed && inserted;
+}
+
+void RplCore::setPortDevices(const std::array<int, 4> &devices, const std::array<int, 4> &channels)
+{
+    vpad_port_ = -1;
+    for (unsigned port = 0; port < 4; ++port) {
+        const int device = devices[port];
+        wpad_ports_[port] = device > 0 && device <= 4 ? channels[device - 1] : -1;
+        if (device == 0) vpad_port_ = static_cast<int>(port);
+    }
 }
 
 bool RplCore::environmentCallback(unsigned cmd, void *data)
 {
     switch (cmd) {
+        case RETRO_ENVIRONMENT_SET_ROTATION:
+            if (!instance_ || !data) return false;
+            instance_->rotation_ = *static_cast<unsigned *>(data) & 3;
+            return true;
         case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
             if (!data) {
                 return false;
@@ -85,7 +125,7 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
             if (data) {
-                *static_cast<const char **>(data) = kSystemDirectory;
+                *static_cast<const char **>(data) = instance_ ? instance_->system_directory_.c_str() : kSystemDirectory;
             }
             return true;
         case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
@@ -97,11 +137,61 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
             return true;
-        case RETRO_ENVIRONMENT_GET_VARIABLE:
-            return false;
+        case RETRO_ENVIRONMENT_GET_VARIABLE: {
+            if (!instance_ || !data) return false;
+            auto *variable = static_cast<retro_variable *>(data);
+            variable->value = variable->key ? instance_->core_options_.get(variable->key) : nullptr;
+            return variable->value != nullptr;
+        }
+        case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
+            if (!data) return false;
+            *static_cast<unsigned *>(data) = 2; return true;
+        case RETRO_ENVIRONMENT_SET_VARIABLES:
+            if (!instance_) return false;
+            instance_->core_options_.define(static_cast<const retro_variable *>(data)); return true;
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
+            if (!instance_) return false;
+            instance_->core_options_.define(static_cast<const retro_core_option_definition *>(data)); return true;
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL:
+            if (!instance_ || !data) return false;
+            instance_->core_options_.define(static_cast<const retro_core_options_intl *>(data)->us); return true;
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
+            if (!instance_ || !data) return false;
+            instance_->core_options_.define(static_cast<const retro_core_options_v2 *>(data)->definitions); return true;
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: {
+            if (!instance_ || !data) return false;
+            const auto *options = static_cast<const retro_core_options_v2_intl *>(data)->us;
+            if (options) instance_->core_options_.define(options->definitions);
+            return options != nullptr;
+        }
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY:
+            return true;
+        case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+            if (!data) return false;
+            static_cast<retro_log_callback *>(data)->log = coreLog; return true;
+        case RETRO_ENVIRONMENT_SET_MESSAGE:
+            if (instance_ && data && static_cast<retro_message *>(data)->msg) {
+                instance_->last_message_ = static_cast<retro_message *>(data)->msg;
+                instance_->log(instance_->last_message_);
+            }
+            return true;
+        case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
+            if (!instance_ || !data) return false;
+            for (auto s = static_cast<const retro_subsystem_info *>(data); s->ident; ++s)
+                instance_->subsystems_[s->ident] = s->id;
+            return true;
+        case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+            if (!instance_ || !data) return false;
+            instance_->disk_ = *static_cast<const retro_disk_control_callback *>(data); return true;
+        case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+            if (!data) return false;
+            *static_cast<unsigned *>(data) = 0; return true;
+        case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
+            if (!instance_ || !data) return false;
+            instance_->keyboard_event_ = static_cast<retro_keyboard_callback *>(data)->callback; return true;
         case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
             if (data) {
-                *static_cast<bool *>(data) = false;
+                *static_cast<bool *>(data) = instance_ && instance_->core_options_.takeUpdate();
             }
             return true;
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
@@ -122,6 +212,12 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             }
             return true;
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+            if (!instance_ || !data) return false;
+            instance_->input_actions_.clear();
+            for (auto d = static_cast<const retro_input_descriptor *>(data); d->description; ++d)
+                if (d->port < 4 && d->device == RETRO_DEVICE_JOYPAD)
+                    instance_->input_actions_.push_back({d->port, d->id, d->description});
+            return true;
         case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
             return true;
         default:
@@ -139,6 +235,23 @@ void RplCore::videoCallback(const void *data, unsigned width, unsigned height, s
     instance_->frame_width_ = width;
     instance_->frame_height_ = height;
     instance_->frame_pitch_ = pitch;
+    if (instance_->rotation_ && width && height) {
+        const unsigned turn = instance_->rotation_;
+        const size_t bytes = instance_->pixel_format_ == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
+        const unsigned outW = turn & 1 ? height : width;
+        const unsigned outH = turn & 1 ? width : height;
+        auto &pixels = instance_->rotated_frame_;
+        pixels.resize(static_cast<size_t>(outW) * outH * bytes);
+        for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x) {
+            const unsigned dx = turn == 1 ? y : turn == 2 ? width - 1 - x : height - 1 - y;
+            const unsigned dy = turn == 1 ? width - 1 - x : turn == 2 ? height - 1 - y : x;
+            std::memcpy(pixels.data() + (static_cast<size_t>(dy) * outW + dx) * bytes,
+                        static_cast<const uint8_t *>(data) + y * pitch + x * bytes, bytes);
+        }
+        instance_->frame_data_ = pixels.data();
+        instance_->frame_width_ = outW; instance_->frame_height_ = outH;
+        instance_->frame_pitch_ = outW * bytes;
+    }
     instance_->updateTexture(instance_->tv_, instance_->tv_texture_);
     instance_->updateTexture(instance_->drc_, instance_->drc_texture_);
 }
@@ -368,9 +481,9 @@ static uint32_t stickSourceBits(float lx, float ly, float rx, float ry)
 void RplCore::pollInput()
 {
     if (!input_enabled_) {
-        input_states_[0] = 0;
-        input_states_[1] = 0;
+        input_states_.fill(0);
         input_state_ = 0;
+        releaseKeys();
         return;
     }
     // Frontends that push samples (the GX2 app) are consumed here; the rest
@@ -381,7 +494,7 @@ void RplCore::pollInput()
     } else {
         wpad_input_poll();
     }
-    for (int port = 0; port < 2; ++port) {
+    for (int port = 0; port < 4; ++port) {
         uint16_t state = 0;
         SDL_GameController *controller = controllers_[port];
         if (controller) {
@@ -443,6 +556,10 @@ void RplCore::pollInput()
         } else if (port == vpad_port_) {
             last_vpad_error_ = static_cast<VPADReadError>(-100);
         }
+        if (port == 0) {
+            state |= pulse_buttons_; pulse_buttons_ = 0;
+            if (content_system_ == "msx" || content_system_ == "msx2") msx_keyboard_.update(state, keys_);
+        }
         input_states_[port] = state;
         if (port == 0) input_state_ = state;
     }
@@ -470,10 +587,12 @@ void RplCore::pollInput()
 int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     (void)index;
-    if (!instance_ || port >= 2) {
+    if (!instance_ || port >= 4 || !instance_->input_enabled_) {
         return 0;
     }
-    if (device != RETRO_DEVICE_JOYPAD) {
+    if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_KEYBOARD)
+        return id < instance_->keys_.size() && instance_->keys_[id];
+    if ((device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD) {
         return 0;
     }
     if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
@@ -588,6 +707,7 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     get_system_info_ = retro_get_system_info;
     get_av_info_ = retro_get_system_av_info;
     load_game_ = retro_load_game;
+    load_special_ = retro_load_game_special;
     unload_game_ = retro_unload_game;
     run_ = retro_run;
     reset_ = retro_reset;
@@ -617,6 +737,7 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     init_();
     initialized_ = true;
     log("RplCore after retro_init (static)");
+    initial_core_options_ = core_options_;
     return true;
 }
 #endif
@@ -627,6 +748,38 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
         error = "Core no cargado";
         return false;
     }
+    if (game_loaded_) unloadGame();
+    if (content_system_ == "msx" || content_system_ == "msx2" || content_system_ == "neocd") {
+        const auto dot = rom_path.find_last_of('.');
+        std::string extension = dot == std::string::npos ? "" : rom_path.substr(dot);
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (extension == ".m3u" || extension == ".cue") {
+            std::ifstream media(rom_path); std::string line; unsigned files = 0;
+            while (std::getline(media, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty() || line[0] == '#') continue;
+                if (extension == ".cue") {
+                    std::istringstream row(line); std::string command; row >> command;
+                    if (command != "FILE") continue;
+                    row >> std::quoted(line);
+                }
+                const auto path = rom_path.substr(0, rom_path.find_last_of('/')) + "/" + line;
+                std::ifstream file(path, std::ios::binary);
+                if (!file) { error = "Falta medio/pista: " + line; log(error); return false; }
+                ++files;
+            }
+            if (!files) { error = "Lista de medios vacia o ilegible"; return false; }
+        }
+    }
+    if (content_system_ == "msx" || content_system_ == "msx2") {
+        for (const char *folder : {"Machines", "Databases"}) {
+            struct stat status{};
+            if (stat((system_directory_ + "/" + folder).c_str(), &status) || !S_ISDIR(status.st_mode)) {
+                error = std::string("Falta ") + folder + " en retrou/config/msx/system";
+                log(error); return false;
+            }
+        }
+    }
     retro_game_info game{};
     rom_path_ = rom_path;
     audio_resample_position_ = 0.0;
@@ -636,9 +789,28 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
     game.data = nullptr;
     game.size = 0;
     game.meta = nullptr;
-
-    if (!load_game_(&game)) {
-        error = "retro_load_game devolvio false";
+    last_message_.clear(); releaseKeys(); pulse_buttons_ = 0;
+    retro_system_info info{}; get_system_info_(&info);
+    content_data_.clear();
+    if (!info.need_fullpath) {
+        std::ifstream in(rom_path_, std::ios::binary);
+        if (!in) { error = "No se pudo leer la ROM"; return false; }
+        content_data_.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        game.data = content_data_.data(); game.size = content_data_.size();
+    }
+    std::string subsystem;
+    if (content_system_ == "pocket" || content_system_ == "pocketcolor") subsystem = "ngp";
+    if (content_system_ == "neocd") subsystem = "neocd";
+    bool success = false;
+    if (!subsystem.empty()) {
+        const auto selected = subsystems_.find(subsystem);
+        if (!load_special_ || selected == subsystems_.end()) { error = "El core no expone el subsistema " + subsystem; return false; }
+        log("Loading subsystem " + subsystem);
+        success = load_special_(selected->second, &game, 1);
+    } else success = load_game_(&game);
+    if (!success) {
+        error = last_message_.empty() ? "No se pudo abrir el juego. Comprueba ROMset y BIOS en Configuracion." : last_message_;
+        content_data_.clear();
         log("retro_load_game failed");
         return false;
     }
@@ -662,6 +834,9 @@ void RplCore::unloadGame()
     }
     log("unloadGame: after unload_game_");
     game_loaded_ = false;
+    releaseKeys(); pulse_buttons_ = 0; content_data_.clear();
+    core_options_ = initial_core_options_;
+    input_actions_.clear(); rotation_ = 0; rotated_frame_.clear();
     frame_data_ = nullptr;
     frame_width_ = 0;
     frame_height_ = 0;

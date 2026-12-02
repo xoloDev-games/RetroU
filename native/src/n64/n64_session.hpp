@@ -7,6 +7,7 @@
 #include <coreinit/thread.h>
 #include <cstdint>
 #include <string>
+#include <mutex>
 
 // The RetroU frontend keeps ProcUI on its main thread while the N64 engine
 // owns GX2 on its graphics thread. Call start only after releasing RetroU GX2.
@@ -24,6 +25,10 @@ public:
     bool setMap(int type, const input_map &map);
     bool start(const std::string &romPath, const std::string &root);
     void requestStop();
+    uint32_t physicalSources(int port) const { return port >= 0 && port < 4 ? physical_[port].load() : 0; }
+    void setRumbleSettings(const std::array<bool, 4> &allowed) {
+        for (unsigned p = 0; p < 4; ++p) rumbleAllowed_[p].store(allowed[p]);
+    }
     int takeMenuRequest() { return menuRequest_.exchange(0); } // 0: none; 1..5: device
     uint32_t takeMenuButtons() { return menuButtons_.exchange(0); }
     bool menuPaused() const { return menuPaused_.load(); }
@@ -46,6 +51,14 @@ private:
     std::atomic<unsigned> startupStage_{0};
     int resumeCount_ = -1;
     N64InputBridge input_;
+    std::array<std::atomic<uint32_t>, 4> physical_{};
+    std::mutex mapMutex_;
+    std::array<input_map, INPUT_TYPES> pendingMaps_{};
+    unsigned pendingMapMask_ = 0;
+    void applyPendingMaps();
+    std::array<std::atomic<bool>, 4> rumbleAllowed_{};
+    std::array<int, 4> appliedRumble_{{-1, -1, -1, -1}};
+    void applyRumbleSettings();
     OSThread thread_{};
     alignas(16) uint8_t stack_[1024 * 1024]{};
     std::string romPath_;

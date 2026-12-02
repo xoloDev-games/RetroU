@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "wpad_input.hpp"
+#include "core_options.hpp"
+#include "msx_keyboard.hpp"
 #include <vpad/input.h>
 
 namespace retrou {
@@ -64,13 +66,30 @@ public:
     size_t framePitch() const { return frame_pitch_; }
     uint32_t pixelFormat() const { return pixel_format_; }
     void setSaveDirectory(const std::string &path) { save_directory_ = path; }
+    void setSystemDirectory(const std::string &path) { system_directory_ = path; }
+    void setContentSystem(const std::string &system) { content_system_ = system; }
+    CoreOptions &coreOptions() { return core_options_; }
+    const CoreOptions &coreOptions() const { return core_options_; }
+    bool resetGame() { if (!game_loaded_ || !reset_) return false; reset_(); return true; }
+    unsigned diskCount() const { return disk_.get_num_images ? disk_.get_num_images() : 0; }
+    unsigned diskIndex() const { return disk_.get_image_index ? disk_.get_image_index() : 0; }
+    bool setDisk(unsigned index);
+    void setKey(unsigned key, bool down) { if (key < keys_.size()) keys_[key] = down; }
+    void releaseKeys() { keys_.fill(false); }
+    void setKeyMapping(unsigned action, unsigned key) { msx_keyboard_.map(action, key); }
+    void setRumbleSettings(const std::array<bool, 4> &) {}
+    void pulseButton(unsigned id) { if (id < 16) pulse_buttons_ |= 1u << id; }
+    void setPortDevices(const std::array<int, 4> &devices, const std::array<int, 4> &channels);
+    const std::string &lastMessage() const { return last_message_; }
+    struct InputAction { unsigned port, id; std::string description; };
+    const std::vector<InputAction> &inputActions() const { return input_actions_; }
     void setController(SDL_GameController *controller) { controllers_[0] = controller; }
     void setControllers(SDL_GameController *first, SDL_GameController *second) {
         controllers_[0] = first;
         controllers_[1] = second;
     }
     void setControlProfile(int profile) { control_profile_ = profile; }
-    void setControlMaps(const std::array<std::array<int, 8>, 2> &maps) { control_maps_ = maps; }
+    void setControlMaps(const std::array<std::array<int, 8>, 2> &maps) { control_maps_[0] = maps[0]; control_maps_[1] = maps[1]; }
     void setWpadPorts(int first, int second) { wpad_ports_[0] = first; wpad_ports_[1] = second; }
     void setVpadEnabled(bool enabled) { vpad_enabled_ = enabled; }
     // Which core port (0/1) the GamePad feeds; -1 = GamePad not assigned.
@@ -130,6 +149,7 @@ private:
     using GetSystemInfoFn = void (*)(retro_system_info *);
     using GetAvInfoFn = void (*)(retro_system_av_info *);
     using LoadGameFn = bool (*)(const retro_game_info *);
+    using LoadSpecialFn = bool (*)(unsigned, const retro_game_info *, size_t);
     using UnloadGameFn = void (*)();
     using RunFn = void (*)();
     using ResetFn = void (*)();
@@ -164,6 +184,20 @@ private:
     std::string log_path_ = "/vol/external01/retrou/retrou_rpl.log";
     std::string name_;
     std::string rom_path_;
+    std::string system_directory_ = "/vol/external01/retrou/config/system";
+    std::string content_system_, last_message_;
+    CoreOptions core_options_;
+    CoreOptions initial_core_options_;
+    unsigned rotation_ = 0;
+    std::vector<uint8_t> rotated_frame_;
+    MsxKeyboard msx_keyboard_;
+    std::map<std::string, unsigned> subsystems_;
+    std::vector<InputAction> input_actions_;
+    retro_disk_control_callback disk_{};
+    retro_keyboard_event_t keyboard_event_ = nullptr;
+    std::array<bool, RETROK_LAST> keys_{};
+    unsigned pulse_buttons_ = 0;
+    std::vector<uint8_t> content_data_;
     std::string save_directory_ = "/vol/external01/retrou/saves/default/save";
 
     SDL_AudioDeviceID audio_device_ = 0;
@@ -178,7 +212,7 @@ private:
     int video_aspect_ = 0;
     int video_scale_ = 0;
     int video_filter_ = 0;
-    int wpad_ports_[2] = {-1, -1};
+    int wpad_ports_[4] = {-1, -1, -1, -1};
     bool vpad_enabled_ = false;
     int vpad_port_ = 0;
     bool input_enabled_ = true;
@@ -194,12 +228,12 @@ private:
     CoreActionMap wpad_map_;
     SDL_AudioDeviceID external_audio_ = 0;
     SDL_GameController *controller_ = nullptr;
-    std::array<SDL_GameController *, 2> controllers_ = {nullptr, nullptr};
+    std::array<SDL_GameController *, 4> controllers_ = {nullptr, nullptr, nullptr, nullptr};
     uint16_t input_state_ = 0;
-    std::array<uint16_t, 2> input_states_ = {0, 0};
+    std::array<uint16_t, 4> input_states_{};
     bool input_diag_pending_ = true;
     int control_profile_ = 0;
-    std::array<std::array<int, 8>, 2> control_maps_ = {{
+    std::array<std::array<int, 8>, 4> control_maps_ = {{
         {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X,
          SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
          SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_START,
@@ -222,12 +256,14 @@ private:
     GetSystemInfoFn get_system_info_ = nullptr;
     GetAvInfoFn get_av_info_ = nullptr;
     LoadGameFn load_game_ = nullptr;
+    LoadSpecialFn load_special_ = nullptr;
     UnloadGameFn unload_game_ = nullptr;
     RunFn run_ = nullptr;
     ResetFn reset_ = nullptr;
 
     static RplCore *instance_;
     static bool environmentCallback(unsigned cmd, void *data);
+    static void coreLog(enum retro_log_level level, const char *format, ...);
     static void videoCallback(const void *data, unsigned width, unsigned height, size_t pitch);
     static void audioCallback(int16_t left, int16_t right);
     static size_t audioBatchCallback(const int16_t *data, size_t frames);

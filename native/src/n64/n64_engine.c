@@ -49,6 +49,7 @@ static unsigned s_plugin_input_changes;
 static int s_plugin_input_seen;
 static volatile int s_running;
 static volatile int s_stop_requested;
+static int s_rumble_allowed[4] = {1, 1, 1, 1};
 static OSTime s_next_vi;
 static OSTime s_vi_period;
 
@@ -105,6 +106,13 @@ uint32_t input_keys(int port)
 void our64_rumble(int port, int enabled)
 {
     if (s_host.on_rumble) s_host.on_rumble(s_host.user, port, enabled);
+}
+
+void n64_engine_set_rumble(int port, int allowed)
+{
+    if (port < 0 || port >= 4) return;
+    s_rumble_allowed[port] = allowed ? 1 : 0;
+    if (s_running) player_set_pak(port, s_rumble_allowed[port]);
 }
 
 void new_vi(void)
@@ -218,6 +226,7 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     if (init_memory()) { result = -6; goto done; }
     memory_up = 1;
     player_plugins_init();
+    player_set_paks(s_rumble_allowed);
     count_per_op = 2;
     cpu_init();
     cpu_up = 1;

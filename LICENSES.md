@@ -16,6 +16,8 @@ se conservan las condiciones específicas de GLideN64 y demás archivos original
 | RetroU NES | FCEUmm/FCE Ultra | GPL v2 o posterior según los archivos; el binario combinado se distribuye conforme a GPL v2 |
 | RetroU SNES | Snes9x y su port Libretro | Licencia Snes9x: distribución y uso no comercial; no se concede permiso comercial sobre el motor |
 | RetroU GBA | mGBA | MPL 2.0; se entregan las fuentes de los archivos cubiertos y sus modificaciones |
+| RetroU MSX | blueMSX / openMSX y port Libretro | Avisos por archivo y licencia GPL v2 para el conjunto; fuentes correspondientes |
+| RetroU FBNeo | FinalBurn Neo/Final Burn/MAME y port Libretro | Licencia propia: no comercial, publicar cambios y no solicitar donaciones para trabajo en proyectos que usan su fuente |
 | RetroU N64 | Our64, Not64/Wii64/Mupen64, GLideN64, miniLZO | GPL v2, conservando las opciones de versiones posteriores donde existan |
 
 Las bibliotecas enlazadas mantienen sus licencias: Libretro API/libretro-common
@@ -28,12 +30,12 @@ Este producto utiliza FreeType, desarrollado por el FreeType Project
 NES/N64 y Apache-2.0 en SNES/GBA, según su licencia dual original.
 Las fuentes Lato conservan SIL Open Font License 1.1.
 La libmocha histórica del prototipo experimental conserva LGPL v3; no se
-enlaza en las cuatro apps actuales. Sus fuentes se incluyen en el paquete
+enlaza en las apps actuales. Sus fuentes se incluyen en el paquete
 correspondiente y su archivo compilado no forma parte del árbol actual.
 
 `licenses/` contiene copias de los avisos y textos obtenidos de las versiones
 utilizadas. El ZIP del release los acompaña; el ZIP de fuentes contiene el
-frontend, las fuentes exactas de los cuatro motores, sus subcomponentes,
+frontend, las fuentes exactas de los motores usados, sus subcomponentes,
 los parches y los scripts de construcción. El SDK precompilado CafeGLSL se
 incluye con sus avisos y hash. Las fuentes adicionales de Mbed TLS
 y FreeType acompañan ese ZIP. Las versiones del SDK y portlibs se registran
@@ -44,9 +46,11 @@ no solo el archivo automático «Source code» de GitHub, que omite `.cores/`.
 Véase [publicación y compilación](docs/release.md).
 
 Los juegos, BIOS, portadas descargadas, marcas y material de referencia tienen
-sus propios titulares. No se incluyen ROMs comerciales ni BIOS. Las portadas
+sus propios titulares. Se incluye exclusivamente C-BIOS 0.23 libre para MSX, con los avisos de sus autores y sus dos condiciones de redistribución en `licenses/C-BIOS.txt` y en cada `cbios.txt`. No se incluyen ROMs comerciales ni BIOS originales de fabricantes. Las portadas
 se consultan en los servicios de Libretro y no se relicencian como RetroU.
 
 La aplicación completa no debe describirse como íntegramente MIT ni como
 libre de restricciones comerciales: en particular, el motor Snes9x conserva
 su condición no comercial. Los avisos originales prevalecen en cada archivo.
+
+La ampliación MSX/FBNeo se detalla en [el inventario de procedencia](docs/expansion-licenses.md). Para MSX se elige GPL v2 en FreeType/Mbed TLS; para FBNeo, FreeType License y Apache-2.0. El paquete local de prueba contiene los textos completos. El código propio MIT no anula las restricciones de FBNeo. LIC-1 registra la revisión documental: no se incorpora una solicitud de apoyo al perfil ni un botón de patrocinio en el repositorio; no se invoca ninguna excepción a la licencia de FBNeo.

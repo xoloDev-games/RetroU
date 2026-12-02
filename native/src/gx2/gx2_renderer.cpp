@@ -1,4 +1,5 @@
 #include "gx2_renderer.hpp"
+#include "frame_pixel.hpp"
 
 #include <whb/gfx.h>
 #include <coreinit/cache.h>
@@ -532,12 +533,7 @@ Texture uploadFrame(Texture existing, const void *data, int width, int height,
                 dst[2] = static_cast<uint8_t>((b << 3) | (b >> 2));
                 dst[3] = 255;
             } else {
-                // XRGB8888: assume bytes are R,G,B,X (the common libretro layout
-                // for the static cores). Verified against hardware if needed.
-                dst[0] = row[x * 4 + 0];
-                dst[1] = row[x * 4 + 1];
-                dst[2] = row[x * 4 + 2];
-                dst[3] = 255;
+                xrgb8888ToRgba(row + static_cast<size_t>(x) * 4, dst);
             }
         }
     }

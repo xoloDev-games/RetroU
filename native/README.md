@@ -1,3 +1,37 @@
+# Ampliación de seis apps (prueba local)
+
+MSX/FBNeo y los cambios compartidos de esta tanda aún requieren Wii U. Se mantienen los binarios v0.1.0 publicados. Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
+
+```sh
+# Python 3 y Pillow en el host; en MSYS usar rutas POSIX
+export PYTHON=/c/Users/Lenovo/AppData/Local/Programs/Python/Python311/python.exe
+bash native/cores/build-static-cores.sh msx fbneo
+# Los motores NES/SNES/GBA y Our64 deben estar construidos como en la guía histórica
+/opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PYTHON"
+cmake --build native/build --target stage_apps -j4
+python tools/package_release.py --version v0.2.0 --prerelease  # requiere commit limpio
+```
+
+`stage_apps` genera/stagea los seis pares WUHB/RPX. Nuevos targets: `retrou_msx_gx2`, `retrou_fbneo_gx2`. CMake genera assets y catálogo de 1.854 títulos en `native/build/`. FBNeo enlaza `burn.cpp` original con un registro filtrado de 1.850 drivers de Neo Geo/CD/Pocket/CPS (incluidos BIOS/sistemas); conserva guardas y orden upstream y no incorpora los drivers de consolas ajenas. El archivo estático completo aporta las implementaciones; una sola instancia del motor. CHD sigue habilitado. El ejecutable ELF pasó de unos 114 a 19 MB; el arranque requiere validación del usuario. `SPLIT_UP_LINK` upstream no resuelve el límite Windows: el script usa response file para `ar`, sin modificar el motor. Los logs/hashes quedan en `native/build/logs/`.
+
+`assets/generated/` contiene las ilustraciones transparentes de MSX/FBNeo y los splash TV centrados, con prompts/procedencia en `prompts.json`; `generate_console_assets.py` exporta las dimensiones Wii U y el mismo dibujo del editor. La UI solicita solo arte visible a `image::AsyncLoader`; su hilo lee/decodifica/reduce a 512×640 como máximo, cola de dos resultados, y el hilo principal sube una textura por frame. Se cancela al cambiar biblioteca y se detiene antes de ceder GX2 a N64. Medidas de texto en caché y recorte lineal evitan consultas repetidas a FreeType.
+
+Los hitos de arranque y mensajes del core también se guardan en `retrou/retrou_<app>.log` con tres rotaciones, sin perder la evidencia al abrir otra app. El escaneo usa los metadatos de `readdir` de WUT en vez de repetir `stat`, registra directorios/progreso cada 64 entradas, y el audio permanece pausado hasta terminar el arranque. Son correcciones candidatas para BOOT-5, no una confirmación de su causa. `package_release.py` incorpora las tres máquinas C-BIOS libres y Databases directamente en el ZIP de distribución; `package_msx_cbios.py` prepara internamente esos archivos, sin otro ZIP. El ZIP se extrae en la raíz de la SD con `wiiu/` y `retrou/`.
+
+Test.3: `makeDataDirectory` busca primero el ancestro existente, sin intentar mkdir de padres virtuales del montaje Wii U. `RomSettings::save` conserva el formato y añade detalle opcional de etapa/ruta/errno. Descargas usan árbol JSON GitHub y PNG raw para N64/MSX/MSX2/GBA/SNES; un índice vacío/truncado no deriva en un URL por juego y un lote sin portadas reemplazadas no incrementa la generación de caché. Lectura de índices en bloque, `CURLOPT_NOSIGNAL` en el trabajador HTTP. `UiWatchdog` observa las apps Libretro con atómicos, sin GPU/input ni recuperación; registra cada 10 s (máximo 360) o espera de frames cada 5 s (máximo 64), en archivo separado y OSReport. N64 conserva sus hilos/diagnóstico existentes. Esto localiza la etapa de una espera; no prueba por sí solo su causa.
+
+Las pruebas nativas adicionales simulan un montaje cuyos padres no permiten mkdir y respuestas HTTP (catálogo válido, no disponible/truncado y reemplazo fallido). Los shims de curl/FS están solo en `native/tests/support`; no entran en los targets Wii U. Verificación real de API/PNG de MSX/GBA/SNES registrada en `native/build/test3-upstream/`. Esta evidencia no valida ejecución Cemu/Wii U.
+
+Pruebas locales Windows (Visual Studio C++): `native\tests\run-host-tests.cmd`. Los headers de `native/tests/windows` y `support` son shims exclusivamente de tests, no se enlazan en Wii U. Verifican persistencia/opciones/teclado y escáner con fixtures sin ROMs. No son una prueba de rendimiento o ejecución del emulador.
+
+`rom-options/<FNV64>.conf` usa pares quoted `v1`. Los mapas antiguos se leen hasta guardar diferencias, sin borrarlos. MSX/FBNeo separan SRAM en `saves/<app>/save/<plataforma>/<hash>/` y estados en `snap/<app>/<plataforma>-<hash>-n.state`. N64 mantiene su formato de motor y sus rutas anteriores. `core-options.conf` contiene la base opcional `core.<clave>`; las definiciones y defaults se obtienen por Libretro v0/v1/v2. Opciones específicas de un juego se retiran al descargarlo. Las nuevas configuraciones no incluyen tema, vista, frecuencia/búfer ni salida de pantalla.
+
+FB-COLOR-1: `frame_pixel.hpp` decodifica XRGB8888 como entero nativo con memcpy, ignorando X y extrayendo los canales por desplazamiento. Renderer y miniaturas comparten esta conversión. Las ramas RGB565 no cambian. `frame_pixel_test.cpp` cubre 4.096 colores, alpha opaco, acceso desalineado y pitch con relleno; se integra en `run-host-tests.cmd`. La compilación no sustituye la prueba de colores en Cemu/Wii U.
+
+AS-10: FBNeo consulta árboles GitHub por carpeta (`master%3ANamed_Boxarts` / `master%3ANamed_Snaps`), sin el árbol recursivo completo. Un contexto por lote comparte catálogos CPS y su DAT de años. La metadata Pocket usa los tres orígenes existentes; CD y campos arcade inexistentes se registran como no disponibles, sin peticiones 404 a ciegas. El lector acepta game/name y comment; los alias normalizados no resuelven conflictos de valores ni mezclan arcade/CD. Tests de transporte verifican las siete familias, deduplicación de fuentes, preservación de PNG/DAT y límites cuando no hay índice. Diagnóstico real: `native/build/fbneo-assets-diagnostic/`; no se ejecutó Cemu.
+
+## Referencia de las cuatro apps originales
+
 # App nativa Wii U — WUHB por consola
 
 NES/SNES/GBA usan **WUT + SDL2 + SDL2_ttf** y un core Libretro estático por
@@ -13,6 +47,8 @@ La interfaz del proyecto es nativa; su navegación se describe en
 | `RetroSNESU.wuhb` | snes9x | SNES |
 | `RetroGBAU.wuhb` | mgba | GBA |
 | `RetroN64U.wuhb` | Not64 + GLideN64 + AX | N64 |
+| `RetroMSXU.wuhb` | blueMSX | MSX/MSX2/MSX2+/turboR |
+| `RetroFBNeoU.wuhb` | FBNeo | Neo Geo/CD/Pocket/CPS |
 
 N64 se compila en este proyecto: el motor extraído de Our64 se enlaza al
 frontend compartido mediante `native/cores/build-n64-engine.sh` y CMake.

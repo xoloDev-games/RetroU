@@ -7,7 +7,11 @@ dark blue-grey background, translucent rounded glass panel, white controller.
 from __future__ import annotations
 
 import math
+import argparse
+import hashlib
+import json
 import os
+import shutil
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -18,6 +22,8 @@ FONT_BOLD = ROOT / "native" / "content" / "ui-bold.ttf"
 FONT_REGULAR = ROOT / "native" / "content" / "ui.ttf"
 
 CONSOLES = {
+    "msx": {"name": "MSX", "app": "RMSXU", "controller": "msx"},
+    "fbneo": {"name": "FBNeo", "app": "RFBNEOU", "controller": "fbneo"},
     "nes": {
         "name": "NES",
         "app": "RNESU",
@@ -117,7 +123,26 @@ def draw_controller(draw: ImageDraw.ImageDraw, kind: str, box: tuple[int, int, i
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     lw = max(2, h // 30)
 
-    if kind == "nes":
+    if kind == "msx":
+        draw.rounded_rectangle((x0, y0 + h * .18, x1, y1), radius=h * .08, fill=white)
+        for row in range(4):
+            for col in range(10):
+                xx, yy = x0 + w * (.05 + col * .09), y0 + h * (.3 + row * .14)
+                draw.rectangle((xx, yy, xx + w * .06, yy + h * .08), fill=dark)
+        draw.rounded_rectangle((x0 + w * .23, y0 + h * .88, x0 + w * .77, y0 + h * .95), radius=h * .02, fill=dark)
+    elif kind == "fbneo":
+        draw.rounded_rectangle((x0, y0 + h * .35, x1 - w * .14, y1), radius=h * .12, fill=white)
+        draw.line((x0 + w * .19, y0 + h * .61, x0 + w * .24, y0 + h * .1), fill=mid, width=max(2, int(h * .09)))
+        draw.ellipse((x0 + w * .14, y0, x0 + w * .34, y0 + h * .33), fill=white)
+        for row in range(2):
+            for col in range(3):
+                xx, yy = x0 + w * (.46 + col * .12), y0 + h * (.49 + row * .27)
+                rr = h * .085
+                draw.ellipse((xx-rr, yy-rr, xx+rr, yy+rr), fill=dark)
+        # Secondary handheld silhouette, not an official SNK logo.
+        draw.rounded_rectangle((x0 + w * .73, y0 + h * .04, x1, y0 + h * .48), radius=h * .06, fill=mid)
+        draw.rectangle((x0 + w * .79, y0 + h * .09, x0 + w * .94, y0 + h * .30), fill=white)
+    elif kind == "nes":
         body = (x0, y0 + h * 0.12, x1, y1 - h * 0.12)
         draw.rounded_rectangle(body, radius=h * 0.18, fill=white)
         # D-pad
@@ -221,6 +246,18 @@ def draw_controller(draw: ImageDraw.ImageDraw, kind: str, box: tuple[int, int, i
                                radius=sh / 2, fill=mid)
 
 
+def paste_controller(canvas: Image.Image, kind: str, box: tuple[int, int, int, int]):
+    if kind not in ("msx", "fbneo"):
+        draw_controller(ImageDraw.Draw(canvas), kind, box)
+        return
+    filename = "msx-computer.png" if kind == "msx" else "fbneo-controller.png"
+    with Image.open(ASSETS / "generated" / filename) as source:
+        art = source.convert("RGBA")
+    x0, y0, x1, y1 = box
+    art.thumbnail((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(art, ((x0 + x1 - art.width) // 2, (y0 + y1 - art.height) // 2))
+
+
 def make_icon(kind: str, out: Path):
     size = 128
     scale = 6
@@ -236,7 +273,7 @@ def make_icon(kind: str, out: Path):
     canvas = Image.new("RGBA", (size * scale, size * scale), (0, 0, 0, 0))
     canvas.alpha_composite(panel, (12 * scale, 12 * scale))
     draw = ImageDraw.Draw(canvas)
-    draw_controller(draw, kind, (24 * scale, 46 * scale, 104 * scale, 84 * scale))
+    paste_controller(canvas, kind, (19 * scale, 31 * scale, 109 * scale, 97 * scale))
     canvas = canvas.resize((size, size), Image.Resampling.LANCZOS)
     out.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out, optimize=True)
@@ -257,9 +294,13 @@ def make_tv(kind: str, name: str, out: Path):
     )
     canvas.alpha_composite(panel, (300 * scale, 180 * scale))
     draw = ImageDraw.Draw(canvas)
-    draw_controller(draw, kind, (390 * scale, 300 * scale, 520 * scale, 405 * scale))
-    draw.text((540 * scale, 292 * scale), "RetroU", font=font(96 * scale),
-              fill=(247, 248, 250, 255))
+    title_font = font(96 * scale)
+    text_width = draw.textlength("RetroU", font=title_font)
+    art_width, gap = 220 * scale, 35 * scale
+    start = round((size[0] * scale - art_width - gap - text_width) / 2)
+    paste_controller(canvas, kind, (start, 275 * scale, start + art_width, 410 * scale))
+    draw.text((start + art_width + gap, 335 * scale), "RetroU", font=title_font,
+              fill=(247, 248, 250, 255), anchor="lm")
     draw.text((640 * scale, 425 * scale), name, font=font(54 * scale),
               fill=(236, 239, 243, 255), anchor="mm")
     canvas = canvas.resize(size, Image.Resampling.LANCZOS)
@@ -282,7 +323,7 @@ def make_drc(kind: str, name: str, out: Path):
     )
     canvas.alpha_composite(panel, (298 * scale, 112 * scale))
     draw = ImageDraw.Draw(canvas)
-    draw_controller(draw, kind, (335 * scale, 150 * scale, 520 * scale, 220 * scale))
+    paste_controller(canvas, kind, (320 * scale, 135 * scale, 534 * scale, 235 * scale))
     draw.text((427 * scale, 250 * scale), "RetroU", font=font(58 * scale),
               fill=(247, 248, 250, 255), anchor="mm")
     draw.text((427 * scale, 315 * scale), name, font=font(34 * scale),
@@ -294,12 +335,34 @@ def make_drc(kind: str, name: str, out: Path):
 
 
 def main():
-    for kind, info in CONSOLES.items():
-        out = ASSETS / "console" / kind
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--systems", nargs="+", choices=CONSOLES, default=list(CONSOLES))
+    parser.add_argument("--output", type=Path, default=ASSETS / "console")
+    args = parser.parse_args()
+    manifest = {}
+    for kind in args.systems:
+        info = CONSOLES[kind]
+        out = args.output / kind
+        if kind not in ("msx", "fbneo"):
+            out.mkdir(parents=True, exist_ok=True)
+            for filename in ("icon.png", "drc-splash.png"):
+                shutil.copyfile(ASSETS / "console" / kind / filename, out / filename)
+            with Image.open(ASSETS / "generated" / f"{kind}-tv-centered.png") as source:
+                source.convert("RGB").resize((1280, 720), Image.Resampling.LANCZOS).save(out / "tv-splash.png")
+            manifest[kind] = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in out.glob("*.png")}
+            print(f"{kind}: {out}")
+            continue
         make_icon(info["controller"], out / "icon.png")
         make_tv(info["controller"], info["name"], out / "tv-splash.png")
         make_drc(info["controller"], info["name"], out / "drc-splash.png")
+        if kind in ("msx", "fbneo"):
+            # Mapping coordinates use the same 1536x1024 canvas as existing pads.
+            pad = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
+            paste_controller(pad, kind, (0, 0, 1536, 1024))
+            pad.save(out / f"{kind}.png")
+        manifest[kind] = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in out.glob("*.png")}
         print(f"{kind}: {out}")
+    (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
