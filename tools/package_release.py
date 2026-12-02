@@ -149,7 +149,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("hardware-validation.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md"):
+        for name in ("hardware-validation.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

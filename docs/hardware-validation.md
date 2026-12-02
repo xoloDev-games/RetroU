@@ -453,3 +453,16 @@ Corrección autorizada y preparada para prueba, no confirmada en hardware. No ob
 | FB-CAT-1 / NEO-1 / CPS-1 | Abrir un Neo Geo y un CPS válidos; cerrar y reabrir; probar un CD propio si está disponible. | Clasificación correcta y carga como antes; pistas/BIOS no se listan como juegos. |
 
 Registrar por separado Wii U/Aroma/WUHB y Wii U/Tiramisu/RPX, juego/build/resultado. No exigir repetir las demás pruebas ya aprobadas, ni declarar NEO-3 resuelto si faltan BIOS o contenido. Si un romset válido desaparece, compartir su nombre/ruta y líneas `rom_scan skipped`; no cambiar su extensión para forzar detección.
+
+## Ronda FBNeo 2026-12-02 — v0.2.1-fbneo.1
+
+Solo compilación y pruebas host; no hay OK nuevo de Wii U. Consultar [ROMsets y BIOS](fbneo-romsets.md) antes de probar.
+
+| ID | Procedimiento | Resultado esperado |
+|---|---|---|
+| FB-ZIP-1 / FB-CAT-1 | Reiniciar con la colección organizada, sin descarga de metadata; revisar categorías y cartuchos Pocket de nombre largo. | 120 entradas actuales: 63 Neo Geo, 10 Pocket, 47 CPS. Tennis incompatible omitido; BIOS fuera de lista. Nombres físicos, favoritos y opciones intactos. |
+| FB-LOAD-1 / NEO-3 | Intentar Pocket sin ngp.zip; instalar después las BIOS propias con CRC indicados y abrir Mazy y otro cartucho. Probar cierre/reapertura. | Sin BIOS: diagnóstico en biblioteca y lista completa en log, sin guardar estado erróneo. Con BIOS/romset compatibles: juego, controles y HOME; alias temporal limpiado. |
+| FB-LOAD-1 / CPS-1 | Abrir avsp europeo reparado y un CPS-1; intentar avspu/megaman2 todavía sin clave. | Juegos completos cargan; faltantes retornan a biblioteca, sin pantalla blanca permanente ni desactivar CRC. Probar de nuevo tras instalar romsets propios compatibles. |
+| FB-AUD-1 / CPS-5 | Reiniciar FBNeo en frecuencia Automática; jugar CPS-3 30 min y alternar HOME/cierre/segunda ROM. | Audio estable; comparar FPS y guardar logs FBNeo timing. No declarar velocidad completa sin medida Wii U. Repetir si se elige frecuencia manual. |
+| ROM-3 | Revisar arcade-systems.csv y respaldos de la auditoría local; abrir SFA2 europeo y Puzzle Bobble. | Ningún original perdido; 45 arcade ajenos conservados, fuera del registro reducido. Variante SFA2 antigua fuera de biblioteca. |
+| REG-FB-1 | Abrir MSX con C-BIOS, NES, SNES, GBA y N64; revisar audio/HOME, carga y ajustes por ROM. | Sin regresión; N64-15, AS-10, NEO-2/4/5/6, CPS-2/3/4 y REL-4 conservan sus verificaciones pendientes. |

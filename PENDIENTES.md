@@ -8,6 +8,11 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 
 | ID | Prueba | Estado |
 |---|---|---|
+| FB-ZIP-1 | Detectar cartuchos Pocket ZIP por CRC y conservar ruta de opciones/guardados | 🔧; implementado 2026-12-02, pruebas host OK; escáner real 120 (Neo Geo 63, Pocket 10, CPS 47). Tennis CRC distinto; BIOS propias ausentes; carga Cemu/Wii U pendiente |
+| FB-LOAD-1 | Faltantes CPS/Pocket con diagnóstico y retorno a biblioteca | 🔧; implementado, parser probado con logs reales; volver a biblioteca ante GUI de error sin guardar SRAM. Requiere prueba Cemu/Wii U con faltantes y juego válido consecutivo |
+| FB-AUD-1 | Audio y rendimiento CPS-3 | 🔧; salida auto FBNeo 48 kHz, deriva de reloj con fase racional, pruebas continuidad/volumen/reinicio OK; métricas por 300 frames. Rendimiento/audio prolongado Cemu/Wii U pendiente |
+| ROM-3 | Clasificar arcade y retirar únicamente duplicados demostrados | 🔧; auditoría local/SHA verificados 2026-12-02: 45 arcade ajenos preservados, ningún ZIP payload idéntico. avsp/avspu reparados por CRC; SFA2 completo activo/USA antiguo respaldado; pbobblen renombrado. Verificar juegos por usuario |
+| REG-FB-1 | Regresión de las seis apps tras ajustes FBNeo | 🔧; siete suites host OK; seis pares WUHB/RPX compilados. Pruebas de uso real pendientes; no modificar estado anterior de Wii U |
 | DOC-3 | Extensiones por sistema, rutas de BIOS y C-BIOS integrada en el ZIP | 🔧; documentación y empaquetador implementados; rutas/referencias C-BIOS comprobadas localmente; falta prueba de instalación y arranque en SD |
 | CFG-ROM-1 | Heredar generales, preset y excepciones sin contaminar otras ROMs | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
 | CFG-ROM-2 | Plus → Este juego en biblioteca, título/contexto correctos | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |

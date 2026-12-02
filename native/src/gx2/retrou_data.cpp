@@ -15,6 +15,7 @@
 #include <cstdio>
 #ifdef RETROU_FBNEO
 #include "fbneo_catalog.inc"
+#include "fbneo_content.hpp"
 #endif
 
 namespace retrou {
@@ -141,6 +142,19 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                 const auto *found = lookup(driver);
                 if (!found && platform == "pocket" && driver.compare(0, 4, "ngp_") != 0)
                     found = lookup("ngp_" + driver);
+                if (!found && platform == "pocket" && endsWithNoCase(name, ".zip")) {
+                    std::vector<ZipFingerprint> members;
+                    if (zipFingerprints(path, members)) {
+                        std::string matched;
+                        bool ambiguous = false;
+                        for (const auto &member : members) for (const auto &cart : kFbnPocketRoms) {
+                            if (member.size != cart.size || member.crc != cart.crc) continue;
+                            if (!matched.empty() && matched != cart.driver) ambiguous = true;
+                            matched = cart.driver;
+                        }
+                        if (!ambiguous && !matched.empty()) found = lookup(matched);
+                    }
+                }
                 if (!found) {
                     scanTrace(library, system, "skipped reason=unknown_driver expected=" + platform + " path=" + path);
                     continue;
@@ -155,6 +169,7 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                     continue;
                 }
                 rom.title = displayUtf8(found->title); rom.platform = detected; rom.players = found->players;
+                rom.content_driver = found->name;
 #endif
             }
         }

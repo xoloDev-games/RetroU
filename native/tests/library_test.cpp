@@ -1,4 +1,5 @@
 #include "gx2/retrou_data.hpp"
+#include "zip_fixture.hpp"
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
@@ -47,6 +48,10 @@ int main(int argc, char **argv) {
         std::filesystem::create_directories(std::filesystem::path(path).parent_path());
         std::ofstream(path) << body;
     };
+    // Remove only this test's generated CRC fixtures before repeating the base scan.
+    for (const char *name : {"pocket/Nombre largo con espacios.zip", "pocket/CRC desconocido.zip",
+             "pocket/ZIP truncado.zip", "neogeo/cartucho mal colocado.zip"})
+        std::filesystem::remove(families.sd_root + "/retrou/roms/" + name);
     for (const char *name : {"neogeo/mslug.zip", "neogeo/sub/MSLUG2.7Z",
              "pocket/kofr1.zip", "pocket/ngp_sonic.zip", "pocket/pacman.7z",
              "pocket/deep/MAZYM.ZIP", "cps/sf2.zip", "cps/ssf2.7z", "cps/sub/sfiii3.zip"})
@@ -87,5 +92,17 @@ int main(int argc, char **argv) {
         std::ofstream(path) << "fixture";
     }
     scanRoms(uppercase, "fbneo"); assert(uppercase.roms.size() == 3);
+    familyFile("pocket/Nombre largo con espacios.zip", zipMetadataFixture(524288, 0xf7180631));
+    familyFile("pocket/CRC desconocido.zip", zipMetadataFixture(524288, 0x89410850));
+    familyFile("pocket/ZIP truncado.zip", "PK\x03\x04");
+    familyFile("neogeo/cartucho mal colocado.zip", zipMetadataFixture(524288, 0xf7180631));
+    scanRoms(families, "fbneo"); assert(families.roms.size() == 11);
+    bool identified = false;
+    for (const auto &rom : families.roms) if (rom.driver == "nombre largo con espacios") {
+        assert(rom.content_driver == "ngp_mazym" && rom.platform == "pocketcolor");
+        assert(rom.path.find("Nombre largo con espacios.zip") != std::string::npos);
+        identified = true;
+    }
+    assert(identified);
     std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets and favorites\n";
 }

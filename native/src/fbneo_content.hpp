@@ -1,0 +1,90 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace retrou {
+struct ZipFingerprint { uint32_t size, crc; };
+// Read metadata only: no extraction, allocations bounded, endian-independent on Wii U.
+inline bool zipFingerprints(const std::string &path, std::vector<ZipFingerprint> &out)
+{
+    out.clear();
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return false;
+    const auto length = in.tellg();
+    if (length < 22) return false;
+    const uint64_t size = static_cast<uint64_t>(length);
+    const size_t tailSize = static_cast<size_t>(std::min<uint64_t>(size, 65557));
+    std::vector<unsigned char> tail(tailSize);
+    in.seekg(static_cast<std::streamoff>(size - tailSize));
+    if (!in.read(reinterpret_cast<char *>(tail.data()), tailSize)) return false;
+    const auto u16 = [](const unsigned char *p) -> uint32_t { return p[0] | (uint32_t(p[1]) << 8); };
+    const auto u32 = [&](const unsigned char *p) -> uint32_t { return u16(p) | (u16(p + 2) << 16); };
+    for (size_t pos = tailSize - 22;; --pos) {
+        const auto *e = tail.data() + pos;
+        if (u32(e) == 0x06054b50 && pos + 22 + u16(e + 20) == tailSize) {
+            const uint32_t entries = u16(e + 10), bytes = u32(e + 12), offset = u32(e + 16);
+            if (u16(e + 4) || u16(e + 6) || u16(e + 8) != entries ||
+                entries > 4096 || bytes > 16 * 1024 * 1024 || uint64_t(offset) + bytes != size - tailSize + pos) return false;
+            in.seekg(offset);
+            uint64_t consumed = 0;
+            for (uint32_t i = 0; i < entries; ++i) {
+                unsigned char h[46];
+                if (consumed + sizeof(h) > bytes || !in.read(reinterpret_cast<char *>(h), sizeof(h)) ||
+                    u32(h) != 0x02014b50 || (u16(h + 8) & 1) || u16(h + 34) ||
+                    u32(h + 24) == 0xffffffff || u32(h + 20) == 0xffffffff ||
+                    uint64_t(u32(h + 42)) + 30 > offset) return false;
+                const uint32_t skip = u16(h + 28) + u16(h + 30) + u16(h + 32);
+                consumed += sizeof(h) + skip;
+                if (consumed > bytes) return false;
+                out.push_back({u32(h + 24), u32(h + 16)});
+                in.seekg(skip, std::ios::cur);
+            }
+            return consumed == bytes;
+        }
+        if (!pos) break;
+    }
+    return false;
+}
+
+// A temporary canonical filename lets FBNeo select its driver while the original
+// path continues to identify favorites, settings and saves. No user ROM is renamed.
+inline bool copyPocketAlias(const std::string &source, const std::string &target)
+{
+    if (source == target) return false;
+    std::ifstream input(source, std::ios::binary | std::ios::ate);
+    if (!input || input.tellg() <= 0 || input.tellg() > 8 * 1024 * 1024) return false;
+    input.seekg(0);
+    const std::string temp = target + ".tmp";
+    std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    char buffer[32768];
+    while (input.read(buffer, sizeof(buffer)) || input.gcount()) output.write(buffer, input.gcount());
+    const bool readOk = input.eof() && !input.bad();
+    output.flush(); output.close();
+    if (!readOk || !output) { std::remove(temp.c_str()); return false; }
+    // Only the expendable alias is replaced, after a complete successful copy.
+    std::remove(target.c_str());
+    if (std::rename(temp.c_str(), target.c_str())) { std::remove(temp.c_str()); return false; }
+    return true;
+}
+
+struct FbneoLoadDiagnostics {
+    unsigned missing = 0;
+    std::string first;
+    void reset() { missing = 0; first.clear(); }
+    void consume(const std::string &line) {
+        const auto start = line.find(" with name "), end = line.find(" is required");
+        if (line.find("[FBNeo] ROM at index ") == std::string::npos || start == std::string::npos || end == std::string::npos || end <= start + 11) return;
+        ++missing;
+        if (first.empty()) first = line.substr(start + 11, end - start - 11);
+    }
+    std::string error() const {
+        return "ROMset incompleto: faltan " + std::to_string(missing) + " archivos. Primero: " + first +
+            ". Detalle en retrou_fbneo.log. BIOS Pocket: retrou/config/fbneo/system/fbneo/ngp.zip";
+    }
+};
+} // namespace retrou

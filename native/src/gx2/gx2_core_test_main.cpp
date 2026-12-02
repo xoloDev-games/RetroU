@@ -1189,7 +1189,8 @@ static bool g_sfxOn = true;
 
 static void initUiAudio(const AudioOutputSettings &settings)
 {
-    const int automaticRate = std::string(RETROU_CORE_SYSTEM) == "gba" ? 48000 : 32000;
+    const std::string audioSystem = RETROU_CORE_SYSTEM;
+    const int automaticRate = audioSystem == "gba" || audioSystem == "fbneo" ? 48000 : 32000;
     const int rate = settings.rateMode == 1 ? 32000 :
                      settings.rateMode == 2 ? 48000 : automaticRate;
     SDL_AudioSpec want{};
@@ -2031,6 +2032,9 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         loadRomMaps(index);
         core.setContentSystem(library.roms[index].platform);
+#ifdef RETROU_FBNEO
+        core.setContentDriver(library.roms[index].content_driver);
+#endif
         core.coreOptions().setValues(options.coreValues(generalCoreOptions));
         int a = 0, scale = 0, filter = 0, output = videoOutput;
         loadVideoOptions(library.sd_root, a, scale, filter, output);

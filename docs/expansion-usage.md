@@ -134,3 +134,7 @@ Todas estas funciones deben pasar la [suite de hardware](hardware-validation.md)
 MSX/MSX2/GBA/SNES consultan el catálogo y los PNG del repositorio oficial `libretro-thumbnails` de GitHub; N64 conserva esa ruta. Si no se dispone de un catálogo válido o cacheado, la app informa del fallo sin probar miles de nombres a ciegas. Un título sin coincidencia puede necesitar un nombre canónico o carecer de carátula: no todos los fallos son de conexión. Un reemplazo fallido conserva la imagen anterior y un lote sin portadas nuevas no provoca un refresco de caché. La metadata sigue actualizándose al inicio incluso con auto-descarga de imágenes desactivada.
 
 Si la UI deja de responder, conservar `sd:/retrou/retrou_ui_<app>.log`, el log por app y el compartido, además del log de Cemu si se usó. El observador independiente registra etapas/frame/input/descarga de manera acotada y no fuerza reinicios ni cambia el control del juego. En Cemu no se usa el menú del sistema Wii U como comprobación. El guardado por ROM crea solo los directorios ausentes a partir del ancestro existente más cercano; un fallo deja ruta, etapa y errno en el log. Mantener backups y datos anteriores al actualizar.
+
+## Diagnóstico de ROMsets FBNeo
+
+Ver [ROMsets FBNeo](fbneo-romsets.md) para nombres largos Pocket, BIOS exactas, claves CPS-2, otras placas arcade y audio CPS-3. La identificación Pocket ZIP no depende de metadata descargada. Un título visible no demuestra que estén presentes todas sus dependencias.

@@ -105,3 +105,7 @@ su procedencia y hash. Las licencias completas acompañan ambos formatos.
 Para reutilizar código o redistribuir binarios consultar [LICENSES.md](../LICENSES.md).
 El paquete de fuentes conserva también libmocha `50fefdf` por el prototipo
 histórico, aunque no se enlace en ninguna de las apps del release.
+
+## Correcciones locales v0.2.1-fbneo.1
+
+Seis WUHB y seis RPX con C-BIOS MSX de fábrica en el mismo ZIP. No incluye juegos ni BIOS originales. Pocket reconoce ZIP descriptivos por tamaño/CRC y conserva rutas de ajustes/guardados; los faltantes vuelven a la biblioteca con diagnóstico. FBNeo pasa a 48 kHz automático y remuestreo de deriva de reloj; reiniciar la app para aplicarlo. Ver `docs/fbneo-romsets.md` para las BIOS Pocket exactas, romsets CPS-2 y placas arcade no incluidas. Compilación local y pruebas host; no constituye validación de hardware ni nueva publicación GitHub.

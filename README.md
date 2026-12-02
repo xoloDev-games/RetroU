@@ -221,3 +221,5 @@ El usuario confirmó la ronda final de las cuatro WUHB (DOC-2) y los cuatro
 RPX en Tiramisu (REL-2) el 2026-11-23; véase [PENDIENTES.md](PENDIENTES.md).
 
 FB-CAT-1 limita la clasificación FBNeo a la carpeta raíz: `retrou/roms/neogeo/`, `pocket/` o `cps/`, sin subcarpetas obligatorias. El alias Pocket `ngp_` solo se busca en `pocket/`. Romsets de otra familia o desconocidos se omiten y se registran en el log; no se mueven ni renombran. El core conserva la comprobación del contenido y BIOS al cargar. Pendiente validar en Wii U.
+
+Pocket también identifica ZIP descriptivos por tamaño/CRC del cartucho, conservando el archivo original. Ver [ROMsets FBNeo, BIOS Pocket y diagnóstico](docs/fbneo-romsets.md). Paquete local de correcciones: `v0.2.1-fbneo.1`, con C-BIOS MSX integrada; no incluye BIOS originales ni juegos. Carga Pocket y rendimiento/audio CPS-3 pendientes de validar por el usuario.
