@@ -9,6 +9,13 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <set>
+#include <sstream>
+#include <iomanip>
+#include <cstdio>
+#ifdef RETROU_FBNEO
+#include "fbneo_catalog.inc"
+#endif
 
 namespace retrou {
 
@@ -37,8 +44,18 @@ bool endsWithNoCase(const std::string &value, const std::string &suffix)
     return tail == suffix;
 }
 
-bool isRomExtension(const std::string &name)
+bool isRomExtension(const std::string &name, const std::string &system)
 {
+    if (system == "msx") {
+        for (const char *ext : {".rom", ".ri", ".mx1", ".mx2", ".dsk", ".cas", ".m3u"})
+            if (endsWithNoCase(name, ext)) return true;
+        return false;
+    }
+    if (system == "fbneo") {
+        for (const char *ext : {".zip", ".7z", ".cue", ".ccd", ".chd", ".m3u"})
+            if (endsWithNoCase(name, ext)) return true;
+        return false;
+    }
     static const char *extensions[] = {
         ".nes", ".fds", ".unf", ".sfc", ".smc", ".fig", ".n64", ".z64",
         ".v64", ".md", ".gen", ".smd", ".32x", ".gba", ".gb", ".gbc",
@@ -49,6 +66,81 @@ bool isRomExtension(const std::string &name)
         }
     }
     return false;
+}
+
+std::string normalizedPath(const std::string &path)
+{
+    std::vector<std::string> parts; std::istringstream input(path); std::string part;
+    while (std::getline(input, part, '/')) {
+        if (part.empty() || part == ".") continue;
+        if (part == ".." && !parts.empty()) parts.pop_back();
+        else if (part != "..") parts.push_back(part);
+    }
+    std::string result = !path.empty() && path[0] == '/' ? "/" : "";
+    for (const auto &p : parts) { if (!result.empty() && result.back() != '/') result += '/'; result += p; }
+    return result;
+}
+
+std::string stripExtension(const std::string &name);
+
+void scanTrace(const Library &library, const std::string &system, const std::string &stage)
+{
+#if defined(__wiiu__)
+    const std::string path = library.sd_root + "/retrou/retrou_" + system + ".log";
+    if (FILE *out = std::fopen(path.c_str(), "a")) {
+        std::fprintf(out, "rom_scan %s count=%u\n", stage.c_str(), static_cast<unsigned>(library.roms.size()));
+        std::fclose(out);
+    }
+#else
+    (void)library; (void)system; (void)stage;
+#endif
+}
+
+void scanDirectory(Library &library, const std::string &root, const std::string &system,
+                   const std::string &platform, unsigned depth)
+{
+    if (depth > 8) return;
+    scanTrace(library, system, "directory_begin " + root);
+    DIR *dir = opendir(root.c_str()); if (!dir) return;
+    while (auto *entry = readdir(dir)) {
+        const std::string name = entry->d_name;
+        if (name.empty() || name[0] == '.') continue;
+        const std::string path = joinPath(root, name); struct stat info{};
+#ifdef _DIRENT_HAVE_D_STAT
+        // WUT already obtains this metadata in readdir; avoid another FSA round trip.
+        info = entry->d_stat;
+        if (!info.st_mode && stat(path.c_str(), &info)) continue;
+#else
+        if (stat(path.c_str(), &info)) continue;
+#endif
+        if (S_ISDIR(info.st_mode)) { scanDirectory(library, path, system, platform, depth + 1); continue; }
+        if (!S_ISREG(info.st_mode) || !isRomExtension(name, system)) continue;
+        const std::string stem = stripExtension(name);
+        std::string driver = stem; std::transform(driver.begin(), driver.end(), driver.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (system == "fbneo" && (driver == "neogeo" || driver == "aes" || driver == "neocdz" || driver == "neocd" || driver == "ngp" || driver == "ngp_ngp")) continue;
+        RomEntry rom; rom.title = displayUtf8(stem); rom.path = path;
+        rom.system = system; rom.platform = platform; rom.driver = driver;
+        if (system == "msx" && endsWithNoCase(name, ".mx2")) rom.platform = "msx2";
+        if (system == "fbneo") {
+            rom.players = platform == "pocket" ? 1 : 2;
+            if (endsWithNoCase(name, ".cue") || endsWithNoCase(name, ".ccd") || endsWithNoCase(name, ".chd") || endsWithNoCase(name, ".m3u")) rom.platform = "neocd";
+#ifdef RETROU_FBNEO
+            auto found = std::lower_bound(std::begin(kFbnCatalog), std::end(kFbnCatalog), driver,
+                [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
+            if (found == std::end(kFbnCatalog) || driver != found->name) {
+                const std::string ngp = "ngp_" + driver;
+                found = std::lower_bound(std::begin(kFbnCatalog), std::end(kFbnCatalog), ngp,
+                    [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
+                if (found != std::end(kFbnCatalog) && ngp != found->name) found = std::end(kFbnCatalog);
+            }
+            if (found != std::end(kFbnCatalog)) { rom.title = displayUtf8(found->title); rom.platform = found->platform; rom.players = found->players; }
+#endif
+        }
+        library.roms.push_back(std::move(rom));
+        if (library.roms.size() % 64 == 0) scanTrace(library, system, "progress " + path);
+    }
+    closedir(dir);
+    scanTrace(library, system, "directory_done " + root);
 }
 
 std::string stripExtension(const std::string &name)
@@ -77,34 +169,58 @@ std::string mountSd()
 void scanRoms(Library &library, const std::string &system)
 {
     library.roms.clear();
-    const std::string romRoot =
-        joinPath(joinPath(joinPath(library.sd_root, "retrou"), "roms"), system);
-
-    DIR *dir = opendir(romRoot.c_str());
-    if (!dir) {
-        return;
-    }
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != nullptr) {
-        std::string name = entry->d_name;
-        if (name.empty() || name[0] == '.') {
-            continue;
+    const std::string base = joinPath(joinPath(library.sd_root, "retrou"), "roms");
+    auto scan = [&](const std::string &folder, const std::string &platform) {
+        std::string root = joinPath(base, folder); struct stat info{};
+        if (stat(root.c_str(), &info)) { std::string upper = folder; for (char &c : upper) c = std::toupper(static_cast<unsigned char>(c)); root = joinPath(base, upper); }
+        scanDirectory(library, root, system, platform, 0);
+    };
+    if (system == "fbneo") { scan("neogeo", "neogeo"); scan("pocket", "pocket"); scan("cps", "cps"); }
+    else scan(system, system);
+    std::set<std::string> subordinate;
+    for (const auto &rom : library.roms) {
+        const bool playlist = endsWithNoCase(rom.path, ".m3u");
+        const bool cue = endsWithNoCase(rom.path, ".cue");
+        if (!playlist && !cue) continue;
+        std::ifstream input(rom.path); std::string line;
+        while (std::getline(input, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line[0] == '#' || line.size() > 4096) continue;
+            if (cue) { std::istringstream row(line); std::string command; row >> command;
+                if (command != "FILE") continue;
+                row >> std::quoted(line); }
+            if (line.empty()) continue;
+            const std::string parent = rom.path.substr(0, rom.path.find_last_of('/'));
+            subordinate.insert(normalizedPath(joinPath(parent, line)));
         }
-        if (!isRomExtension(name)) {
-            continue;
-        }
-        RomEntry rom;
-        rom.title = displayUtf8(stripExtension(name));
-        rom.path = joinPath(romRoot, name);
-        rom.system = system;
-        library.roms.push_back(rom);
     }
-    closedir(dir);
+    if (!subordinate.empty()) library.roms.erase(std::remove_if(library.roms.begin(), library.roms.end(), [&](const RomEntry &rom) {
+        return subordinate.count(normalizedPath(rom.path)) != 0;
+    }), library.roms.end());
 
     std::sort(library.roms.begin(), library.roms.end(),
               [](const RomEntry &a, const RomEntry &b) {
                   return a.title < b.title;
               });
+}
+
+const char *platformLabel(const std::string &platform)
+{
+    if (platform == "cps1") return "CPS-1";
+    if (platform == "cps2") return "CPS-2";
+    if (platform == "cps3") return "CPS-3";
+    if (platform == "cps") return "CPS";
+    if (platform == "neocd") return "Neo Geo CD";
+    if (platform == "pocketcolor") return "Pocket Color";
+    if (platform == "pocket") return "Pocket";
+    if (platform == "neogeo") return "Neo Geo";
+    if (platform == "msx2") return "MSX2";
+    return "MSX";
+}
+
+std::string romAssetTitle(const RomEntry &rom)
+{
+    return rom.system == "fbneo" || rom.system == "msx" ? rom.platform + "|" + rom.title : rom.title;
 }
 
 std::string coverPath(const std::string &sdRoot, const std::string &system,
@@ -113,9 +229,12 @@ std::string coverPath(const std::string &sdRoot, const std::string &system,
     if (sdRoot.empty()) {
         return {};
     }
-    const std::string safe = assetFileStem(title);
-    return joinPath(joinPath(joinPath(sdRoot, "retrou"), "thumbnails"), system) +
-           "/" + safe + ".png";
+    std::string resource = system, actual = title;
+    const size_t split = title.find('|');
+    if (system == "fbneo" && split != std::string::npos) { resource = "fb-" + title.substr(0, split); actual = title.substr(split + 1); }
+    if (system == "msx" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
+    const std::string safe = assetFileStem(actual);
+    return joinPath(joinPath(joinPath(sdRoot, "retrou"), "thumbnails"), resource) + "/" + safe + ".png";
 }
 
 std::string favoritesPath(const std::string &sdRoot, const std::string &system)

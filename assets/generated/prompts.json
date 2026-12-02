@@ -1,0 +1,17 @@
+{
+  "mode": "built-in image_gen",
+  "date": "2026-12-01",
+  "assets": {
+    "msx-computer.png": {
+      "reference": "Yamaha MSX computer photograph supplied by the user",
+      "prompt": "Use case: product-mockup. Asset type: reusable transparent illustration for RetroU MSX application icon, splash and keyboard/button mapping diagram. Use the attached Yamaha MSX computer photograph as the subject reference: preserve its distinctive wide dark gray wedge chassis, long top ventilation strip, upper-right three cartridge/expansion slot covers, full cream/khaki keyboard, dark modifier keys, arrow cluster on the right and very wide space bar. Clean polished semi-realistic 3D product illustration, camera slightly above and in front, nearly frontal so every key and arrow can be located precisely in a mapping interface. Entire computer fully visible and centered with generous transparent margin, no cable cut off at edge. Soft neutral studio lighting, crisp readable key shapes, visually consistent with a high-quality game controller illustration. No background, floor, cast ground shadow, extra objects, text overlays or added controls. Keep real key arrangement from reference; do not substitute a generic PC keyboard. Genuine alpha transparency. Landscape composition."
+    },
+    "fbneo-controller.png": {
+      "reference": "F700 arcade stick photograph supplied by the user",
+      "prompt": "Polished transparent product illustration matching the supplied F700 reference: dark graphite chassis, joystick on the left, exactly eight large buttons in two curved rows of four on the right, utility buttons above; full controller centered, no background, no floor shadow, no added text or brand overlays."
+    },
+    "*-tv-centered.png": {
+      "prompt": "Preserve the RetroU glass panel, existing controller, RetroU/system labels, separator and loading track. Reposition/scale the complete panel to equal margins and restore the cropped right edge; center the loading track. Opaque 16:9 composition."
+    }
+  }
+}

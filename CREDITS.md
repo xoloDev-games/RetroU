@@ -21,6 +21,8 @@ La IA no es autora de los motores de terceros ni sustituye sus atribuciones.
 | [Libretro](https://www.libretro.com/) | Libretro/RetroArch team y colaboradores: API, ports de cores, utilidades libretro-common e infraestructura |
 | [FCEUmm](https://github.com/libretro/libretro-fceumm) | CaH4e3, Xodnizel, BERO y demás autores de FCE/FCE Ultra/FCEUmm; port Libretro y colaboradores: motor NES |
 | [Snes9x](https://github.com/libretro/snes9x) | Gary Henderson, Jerremy Koot, Snes9x team y autores enumerados en su licencia; Hans-Kristian Arntzen, Daniel De Matteis y colaboradores del port Libretro: motor SNES |
+| [blueMSX](https://github.com/libretro/blueMSX-libretro) | Daniel Vik, blueMSX team, autores de componentes openMSX y colaboradores Libretro: MSX, máquinas, medios y teclado virtual; inventario íntegro en license.txt |
+| [FBNeo](https://github.com/libretro/FBNeo) | Team FB Neo, Dave/Final Burn, MAMEdev y autores de CPU, sonido y utilidades de src/license.txt: Neo Geo/CD/Pocket y CPS; catálogo de drivers derivado de esa revisión |
 | [mGBA](https://github.com/libretro/mgba) | endrift y colaboradores de mGBA/Libretro: motor GBA |
 | [Our64](https://github.com/Ch0nbo/Our64) | Ch0nbo y colaboradores: adaptación nativa de N64 a Wii U, integración de CPU, gráficos y AX; fuente del motor extraído y referencia del ciclo de pausa/cierre y controles |
 | [Not64](https://github.com/extremscorner/not64) | Extrems y colaboradores, sobre Wii64/Mupen64: CPU y recompilador PowerPC |
@@ -34,11 +36,15 @@ N64 **no usa Libretro**: RetroU enlaza Not64 + GLideN64 + AX extraídos de
 Our64 dentro de su propio frontend. El código fuente de Our64 acompaña el
 release para reconstruir el motor; sus menús originales no se compilan en RetroU.
 
-Los cores NES/SNES/GBA se compilan desde sus repositorios de fuentes como
+Los cores NES/SNES/GBA/MSX/FBNeo se compilan desde sus repositorios de fuentes como
 bibliotecas estáticas. No se extraen de los RPX del buildbot: esos RPX contienen
 RetroArch más un core completo. RetroArch se consultó como referencia técnica;
 la interfaz de RetroU es propia. Las utilidades libretro-common y `libretro.h`
 realmente incorporadas conservan sus avisos MIT.
+
+## Firmware libre incluido
+
+[C-BIOS](https://cbios.sourceforge.net/) 0.23, de BouKiCHi, Reikan y los demás autores enumerados en `cbios.txt`: reimplementación libre de BIOS MSX, suministrada sin modificar desde la revisión fijada de blueMSX. Se conservan sus avisos completos; no es firmware original de RetroU. El paquete incorpora únicamente las máquinas MSX/MSX2/MSX2+ C-BIOS y sus bases de datos, sin BIOS originales de fabricantes.
 
 ## Plataforma, bibliotecas y datos
 
@@ -62,3 +68,7 @@ realmente incorporadas conservan sus avisos MIT.
 
 Los autores adicionales y las dependencias vendorizadas se detallan en sus
 fuentes y en `licenses/`. Esta lista no reemplaza ni borra esos avisos.
+
+La ampliación 2026-12-01 conserva los avisos de blueMSX, FBNeo y componentes en `licenses/` y las fuentes fijadas en su paquete. La compilación no implica validación hardware; véase [licencias nuevas](docs/expansion-licenses.md). Las ilustraciones MSX/FBNeo se generaron con IA a partir de fotografías aportadas por el usuario de un ordenador Yamaha MSX y un arcade stick F700. Los nombres y marcas representados pertenecen a sus titulares; la composición RetroU y sus exportaciones se generan localmente. Prompts en `assets/generated/prompts.json`.
+
+El paquete libre opcional de máquinas MSX utiliza C-BIOS 0.23, obra de BouKiCHi, Reikan, Maarten ter Huurne, Albert Beevendorp, Patrick van Arkel, Manuel Bilderbeek, Joost Yervante Damad, Jussi Pitkänen y Eric Boon; cada máquina conserva `cbios.txt` con sus avisos y licencia de redistribución. No incluye firmware original de fabricantes.

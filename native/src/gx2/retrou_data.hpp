@@ -10,7 +10,13 @@ struct RomEntry {
     std::string path;
     std::string system;
     bool favorite = false;
+    std::string platform;
+    std::string driver;
+    int players = 2;
 };
+
+std::string romAssetTitle(const RomEntry &rom);
+const char *platformLabel(const std::string &platform);
 
 struct Library {
     std::string sd_root;

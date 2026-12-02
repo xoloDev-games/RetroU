@@ -43,6 +43,7 @@ struct Glyph {
 };
 
 std::map<GlyphKey, Glyph> g_glyphs;
+std::map<GlyphKey, int> g_advances;
 
 int g_lastSize = -1;
 void setSize(int size)
@@ -147,6 +148,21 @@ Glyph renderGlyph(uint32_t codepoint, int size)
     return g;
 }
 
+int glyphAdvance(uint32_t codepoint, int size)
+{
+    const GlyphKey key{codepoint, size};
+    const auto glyph = g_glyphs.find(key);
+    if (glyph != g_glyphs.end()) return glyph->second.advance;
+    const auto cached = g_advances.find(key);
+    if (cached != g_advances.end()) return cached->second;
+    setSize(size);
+    const FT_UInt index = FT_Get_Char_Index(g_face, codepoint);
+    const int advance = FT_Load_Glyph(g_face, index, FT_LOAD_DEFAULT) == 0
+        ? static_cast<int>(g_face->glyph->advance.x >> 6) : 0;
+    g_advances[key] = advance;
+    return advance;
+}
+
 } // namespace
 
 bool loadFont(const unsigned char *data, size_t size)
@@ -173,6 +189,7 @@ void unloadFont()
         g_atlas = -1;
     }
     g_glyphs.clear();
+    g_advances.clear();
     g_atlasPixels.clear();
     g_atlasDirty = false;
     g_cursorX = g_cursorY = g_rowHeight = 0;
@@ -190,17 +207,13 @@ void unloadFont()
 int measureText(const char *text, int pixelSize)
 {
     if (!text || !g_face) return 0;
-    setSize(pixelSize);
     int width = 0;
     const char *cursor = text;
     uint32_t codepoint = 0;
     int advance = 0;
     while (decodeUtf8(cursor, codepoint, advance)) {
         cursor += advance;
-        FT_UInt index = FT_Get_Char_Index(g_face, codepoint);
-        if (FT_Load_Glyph(g_face, index, FT_LOAD_DEFAULT) == 0) {
-            width += static_cast<int>(g_face->glyph->advance.x >> 6);
-        }
+        width += glyphAdvance(codepoint, pixelSize);
     }
     return width;
 }
@@ -209,15 +222,14 @@ std::string fitText(const char *text, int pixelSize, float maxWidth)
 {
     if (!text) return {};
     if (measureText(text, pixelSize) <= maxWidth) return text;
-    std::string result = text;
-    while (!result.empty() &&
-           measureText((result + "...").c_str(), pixelSize) > maxWidth) {
-        // Remove a whole UTF-8 codepoint so the next measurement stays valid.
-        while (!result.empty()) {
-            const unsigned char removed = static_cast<unsigned char>(result.back());
-            result.pop_back();
-            if ((removed & 0xC0) != 0x80) break;
-        }
+    std::string result;
+    int width = measureText("...", pixelSize);
+    const char *cursor = text;
+    uint32_t codepoint; int bytes;
+    while (decodeUtf8(cursor, codepoint, bytes)) {
+        const int next = glyphAdvance(codepoint, pixelSize);
+        if (width + next > maxWidth) break;
+        result.append(cursor, bytes); cursor += bytes; width += next;
     }
     return result + "...";
 }

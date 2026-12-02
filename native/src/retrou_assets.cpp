@@ -10,6 +10,8 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <sys/stat.h>
 
 namespace retrou::assets {
@@ -208,18 +210,42 @@ struct CatalogEntry {
     std::string key;
 };
 
+bool fbneoCatalog(const std::string &system)
+{
+    return system == "fbneo" || system.compare(0, 3, "fb-") == 0;
+}
+
+bool githubCatalog(const std::string &system)
+{
+    return system == "n64" || system == "msx" || system == "msx2" ||
+           system == "gba" || system == "snes" || fbneoCatalog(system);
+}
+
+std::string thumbnailRepository(const std::string &system)
+{
+    std::string repository = libretroSystemFolder(system);
+    std::replace(repository.begin(), repository.end(), ' ', '_');
+    return repository;
+}
+
 std::vector<CatalogEntry> loadCatalog(const std::string &sdRoot,
                                       const std::string &system, const char *type,
                                       const std::atomic<bool> *cancel, bool refresh)
 {
     const std::string dir = sdRoot + "/retrou/metadata";
     ensureDir(dir);
-    const bool github = system == "n64";
-    const std::string path = github ? dir + "/n64-libretro-tree.json" :
+    const bool github = githubCatalog(system);
+    const bool subtree = fbneoCatalog(system);
+    const std::string path = subtree ? dir + "/" + thumbnailRepository(system) + "-" + type + "-tree.json" :
+        github ? dir + "/" + system + "-libretro-tree.json" :
         dir + "/" + system + "-" + type + "-index.html";
     const std::string temporary = path + ".tmp";
-    const std::string url = github ?
-        "https://api.github.com/repos/libretro-thumbnails/Nintendo_-_Nintendo_64/git/trees/master?recursive=1" :
+    // The full recursive arcade tree can fail upstream. GitHub accepts a
+    // tree-ish path, giving one bounded, flat index per image category.
+    const std::string url = subtree ?
+        "https://api.github.com/repos/libretro-thumbnails/" + thumbnailRepository(system) +
+            "/git/trees/master%3A" + type : github ?
+        "https://api.github.com/repos/libretro-thumbnails/" + thumbnailRepository(system) + "/git/trees/master?recursive=1" :
         "https://thumbnails.libretro.com/" +
         urlEncode(libretroSystemFolder(system)) + "/" + type + "/";
     std::string error;
@@ -228,16 +254,24 @@ std::vector<CatalogEntry> loadCatalog(const std::string &sdRoot,
             if (!replaceDownloadedFile(temporary, path))
                 assetLog(sdRoot, "fallo guardar indice " + std::string(type));
         } else {
-            assetLog(sdRoot, "fallo indice " + std::string(type) + " " + error);
+            assetLog(sdRoot, "fallo indice " + system + " / " + type + " " + url + " " + error);
         }
     }
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) return {};
-    const std::string html((std::istreambuf_iterator<char>(in)),
-                           std::istreambuf_iterator<char>());
+    const auto length = in.tellg();
+    if (length <= 0 || length > 32 * 1024 * 1024) return {};
+    std::string html(static_cast<size_t>(length), '\0');
+    in.seekg(0); in.read(&html[0], html.size());
+    if (!in) return {};
     std::vector<CatalogEntry> entries;
     if (github) {
-        if (html.find("\"truncated\":true") != std::string::npos) {
+        size_t truncated = html.find("\"truncated\":");
+        if (truncated != std::string::npos) {
+            truncated += 12;
+            while (truncated < html.size() && std::isspace(static_cast<unsigned char>(html[truncated]))) ++truncated;
+        }
+        if (truncated != std::string::npos && html.compare(truncated, 4, "true") == 0) {
             assetLog(sdRoot, "indice GitHub incompleto");
             return {};
         }
@@ -247,7 +281,7 @@ std::vector<CatalogEntry> loadCatalog(const std::string &sdRoot,
             while (pos < html.size() && std::isspace(static_cast<unsigned char>(html[pos]))) ++pos;
             std::string entryPath;
             if (!readJsonString(html, pos, entryPath)) break;
-            const std::string prefix = std::string(type) + "/";
+            const std::string prefix = subtree ? "" : std::string(type) + "/";
             if (entryPath.compare(0, prefix.size(), prefix) != 0 ||
                 entryPath.size() < prefix.size() + 5 ||
                 entryPath.compare(entryPath.size() - 4, 4, ".png") != 0 ||
@@ -331,8 +365,34 @@ int curlCancelTransfer(void *userdata, curl_off_t, curl_off_t, curl_off_t, curl_
 
 } // namespace
 
+void addMetadataAliases(const std::vector<std::string> &titles,
+                        std::map<std::string, std::string> &values)
+{
+    std::map<std::string, std::string> normalized;
+    std::set<std::string> ambiguous;
+    for (const auto &entry : values) {
+        const std::string key = matchKey(entry.first, true);
+        if (key.size() < 4) continue;
+        const auto found = normalized.emplace(key, entry.second);
+        if (!found.second && found.first->second != entry.second) ambiguous.insert(key);
+    }
+    for (const auto &title : titles) {
+        if (values.count(title)) continue;
+        const std::string key = matchKey(title, true);
+        const auto found = normalized.find(key);
+        if (found != normalized.end() && !ambiguous.count(key)) values.emplace(title, found->second);
+    }
+}
+
 std::string libretroSystemFolder(const std::string &system)
 {
+    if (system == "msx") return "Microsoft - MSX";
+    if (system == "msx2") return "Microsoft - MSX2";
+    if (system == "fb-neogeo") return "SNK - Neo Geo";
+    if (system == "fb-neocd") return "SNK - Neo Geo CD";
+    if (system == "fb-pocket") return "SNK - Neo Geo Pocket";
+    if (system == "fb-pocketcolor") return "SNK - Neo Geo Pocket Color";
+    if (system == "fbneo" || system == "fb-cps" || system == "fb-cps1" || system == "fb-cps2" || system == "fb-cps3") return "FBNeo - Arcade Games";
     if (system == "nes") return "Nintendo - Nintendo Entertainment System";
     if (system == "snes") return "Nintendo - Super Nintendo Entertainment System";
     if (system == "gba") return "Nintendo - Game Boy Advance";
@@ -361,6 +421,7 @@ bool downloadToFile(const std::string &url, const std::string &path,
         curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curlWriteFile);
@@ -411,8 +472,8 @@ static bool downloadWithCatalog(const std::string &sdRoot, const std::string &sy
     const std::string temporary = dst + ".tmp";
 
     const char *type = std::string(kind) == "thumbnails" ? "Named_Boxarts" : "Named_Snaps";
-    const std::string base = system == "n64" ?
-        "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/" +
+    const std::string base = githubCatalog(system) ?
+        "https://raw.githubusercontent.com/libretro-thumbnails/" + thumbnailRepository(system) + "/master/" +
             std::string(type) + "/" :
         "https://thumbnails.libretro.com/" + urlEncode(folder) + "/" + type + "/";
     std::string error;
@@ -476,6 +537,11 @@ int pendingAssetCount(const std::string &sdRoot, const std::string &system,
     if (libretroSystemFolder(system).empty()) return 0;
     int pending = 0;
     for (const std::string &title : titles) {
+        const size_t split = title.find('|');
+        if ((system == "fbneo" || system == "msx") && split != std::string::npos) {
+            pending += pendingAssetCount(sdRoot, (system == "fbneo" ? "fb-" : "") + title.substr(0, split), {title.substr(split + 1)}, covers, backdrops, force);
+            continue;
+        }
         if (covers && (force || !assetExists(sdRoot, system, title, "thumbnails")))
             ++pending;
         if (backdrops && (force || !assetExists(sdRoot, system, title, "backdrops")))
@@ -484,15 +550,48 @@ int pendingAssetCount(const std::string &sdRoot, const std::string &system,
     return pending;
 }
 
-void downloadMetadata(const std::string &sdRoot, const std::string &system,
-                      std::atomic<int> *progress, const std::atomic<bool> *cancel)
+static void downloadMetadataCached(const std::string &sdRoot, const std::string &system,
+                      std::atomic<int> *progress, const std::atomic<bool> *cancel,
+                      std::set<std::string> &requested)
 {
+    if (cancel && cancel->load()) return;
     const std::string folder = libretroSystemFolder(system);
     if (folder.empty()) {
         return;
     }
     const std::string dir = sdRoot + "/retrou/metadata";
     ensureDir(dir);
+    if (system == "fbneo" || system == "fb-neogeo" || system.compare(0, 6, "fb-cps") == 0) {
+        // The arcade DAT supplies years, but there are no developer/genre DATs
+        // for these systems. Do not invent developer data from publisher names.
+        if (!requested.insert("fbneo-arcade-metadata").second) return;
+        const std::string path = dir + "/fbneo-releaseyear.dat";
+        const std::string temporary = path + ".tmp";
+        const std::string url = "https://raw.githubusercontent.com/libretro/libretro-database/master/"
+            "metadat/fbneo-split/FBNeo%20-%20Arcade%20Games.dat";
+        std::string error;
+        bool valid = downloadToFile(url, temporary, &error, cancel);
+        if (valid) {
+            std::ifstream input(temporary, std::ios::binary);
+            char prefix[8192]{};
+            input.read(prefix, sizeof(prefix));
+            const std::string header(prefix, static_cast<size_t>(input.gcount()));
+            valid = header.find("clrmamepro (") != std::string::npos &&
+                header.find("game (") != std::string::npos && header.find("releaseyear \"") != std::string::npos;
+            if (!valid) error = "DAT arcade invalido";
+        }
+        if (!valid || !replaceDownloadedFile(temporary, path)) {
+            std::remove(temporary.c_str());
+            assetLog(sdRoot, "fallo metadata arcade / releaseyear " + error);
+        }
+        assetLog(sdRoot, "metadata arcade: anio en DAT FBNeo; desarrollador/genero no disponibles en el origen");
+        if (progress) ++(*progress);
+        return;
+    }
+    if (system == "fb-neocd") {
+        assetLog(sdRoot, "metadata fb-neocd no disponible en el origen; portadas/fondos independientes");
+        return;
+    }
     const char *kinds[] = {"developer", "genre", "releaseyear"};
     for (const char *kind : kinds) {
         if (cancel && cancel->load()) break;
@@ -508,11 +607,33 @@ void downloadMetadata(const std::string &sdRoot, const std::string &system,
     }
 }
 
-void downloadAll(const std::string &sdRoot, const std::string &system,
+void downloadMetadata(const std::string &sdRoot, const std::string &system,
+                      std::atomic<int> *progress, const std::atomic<bool> *cancel)
+{
+    std::set<std::string> requested;
+    downloadMetadataCached(sdRoot, system, progress, cancel, requested);
+}
+
+struct DownloadContext {
+    std::map<std::string, std::vector<CatalogEntry>> catalogs;
+    std::set<std::string> metadata;
+};
+
+static int downloadAllCached(const std::string &sdRoot, const std::string &system,
                  const std::vector<std::string> &titles, bool covers, bool backdrops,
                  bool force, std::atomic<int> *progress, std::atomic<int> *failed,
-                 const std::atomic<bool> *cancel)
+                 const std::atomic<bool> *cancel, DownloadContext &context)
 {
+    if (system == "fbneo" || (system == "msx" && std::any_of(titles.begin(), titles.end(), [](const std::string &s) { return s.find('|') != std::string::npos; }))) {
+        std::map<std::string, std::vector<std::string>> grouped;
+        for (const auto &title : titles) { const size_t split = title.find('|');
+            grouped[split == std::string::npos ? "fb-cps" : (system == "fbneo" ? "fb-" : "") + title.substr(0, split)].push_back(split == std::string::npos ? title : title.substr(split + 1)); }
+        if (grouped.empty()) for (const char *p : {"fb-neogeo", "fb-neocd", "fb-pocket", "fb-pocketcolor", "fb-cps"}) grouped[p] = {};
+        int changed = 0;
+        for (const auto &group : grouped) { if (cancel && cancel->load()) break;
+            changed += downloadAllCached(sdRoot, group.first, group.second, covers, backdrops, force, progress, failed, cancel, context); }
+        return changed;
+    }
     curl_global_init(CURL_GLOBAL_DEFAULT);
     assetLog(sdRoot, "inicio " + system + " roms=" + std::to_string(titles.size()) +
                      " portadas=" + std::to_string(covers) +
@@ -520,25 +641,33 @@ void downloadAll(const std::string &sdRoot, const std::string &system,
                      " forzar=" + std::to_string(force) +
                      " pendientes=" + std::to_string(pendingAssetCount(
                          sdRoot, system, titles, covers, backdrops, force)));
-    const std::vector<CatalogEntry> coverCatalog = covers ?
-        loadCatalog(sdRoot, system, "Named_Boxarts", cancel, true) : std::vector<CatalogEntry>{};
-    const std::vector<CatalogEntry> backdropCatalog = backdrops ?
-        loadCatalog(sdRoot, system, "Named_Snaps", cancel, !covers || system != "n64") :
-        std::vector<CatalogEntry>{};
-    int failures = 0;
+    auto catalog = [&](const char *type, bool refresh) -> const std::vector<CatalogEntry> & {
+        const std::string key = libretroSystemFolder(system) + "/" + type;
+        auto found = context.catalogs.find(key);
+        if (found == context.catalogs.end())
+            found = context.catalogs.emplace(key, loadCatalog(sdRoot, system, type, cancel, refresh)).first;
+        return found->second;
+    };
+    const std::vector<CatalogEntry> emptyCatalog;
+    const auto &coverCatalog = covers ? catalog("Named_Boxarts", true) : emptyCatalog;
+    const auto &backdropCatalog = backdrops ?
+        catalog("Named_Snaps", !covers || !githubCatalog(system) || fbneoCatalog(system)) : emptyCatalog;
+    int failures = 0, changed = 0;
+    if (covers && coverCatalog.empty()) assetLog(sdRoot, "origen de portadas sin catalogo: " + system + "; no se intentara un URL por juego");
+    if (backdrops && backdropCatalog.empty()) assetLog(sdRoot, "origen de fondos sin catalogo: " + system + "; no se intentara un URL por juego");
     for (const std::string &title : titles) {
         if (cancel && cancel->load()) break;
         if (covers && (force || !assetExists(sdRoot, system, title, "thumbnails"))) {
-            if (!downloadWithCatalog(sdRoot, system, title, "thumbnails", force,
+            if (coverCatalog.empty() || !downloadWithCatalog(sdRoot, system, title, "thumbnails", force,
                                      &coverCatalog, cancel)) {
                 ++failures;
                 if (failed) ++(*failed);
-            }
+            } else ++changed;
             if (progress) ++(*progress);
         }
         if (cancel && cancel->load()) break;
         if (backdrops && (force || !assetExists(sdRoot, system, title, "backdrops"))) {
-            if (!downloadWithCatalog(sdRoot, system, title, "backdrops", force,
+            if (backdropCatalog.empty() || !downloadWithCatalog(sdRoot, system, title, "backdrops", force,
                                      &backdropCatalog, cancel)) {
                 ++failures;
                 if (failed) ++(*failed);
@@ -546,10 +675,20 @@ void downloadAll(const std::string &sdRoot, const std::string &system,
             if (progress) ++(*progress);
         }
     }
-    if (!cancel || !cancel->load()) downloadMetadata(sdRoot, system, nullptr, cancel);
+    if (!cancel || !cancel->load()) downloadMetadataCached(sdRoot, system, nullptr, cancel, context.metadata);
     assetLog(sdRoot, std::string(cancel && cancel->load() ? "cancelado " : "fin ") +
                      system + " fallos=" + std::to_string(failures));
     curl_global_cleanup();
+    return changed;
+}
+
+int downloadAll(const std::string &sdRoot, const std::string &system,
+                 const std::vector<std::string> &titles, bool covers, bool backdrops,
+                 bool force, std::atomic<int> *progress, std::atomic<int> *failed,
+                 const std::atomic<bool> *cancel)
+{
+    DownloadContext context;
+    return downloadAllCached(sdRoot, system, titles, covers, backdrops, force, progress, failed, cancel, context);
 }
 
 } // namespace retrou::assets

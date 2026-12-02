@@ -11,6 +11,27 @@ set(SNES9X_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/snes9x/libretro/snes9x_li
     CACHE FILEPATH "snes9x static core")
 set(MGBA_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/mgba/build/mgba_libretro.a"
     CACHE FILEPATH "mgba static core")
+set(BLUEMSX_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/bluemsx_libretro_wiiu.a" CACHE FILEPATH "blueMSX static core")
+set(FBNEO_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/fbneo_libretro_wiiu.a" CACHE FILEPATH "FBNeo static core")
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(NEW_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/generated-assets")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_console_assets.py"
+    --systems nes snes gba n64 msx fbneo --output "${NEW_ASSETS}" RESULT_VARIABLE ASSET_RESULT)
+if(NOT ASSET_RESULT EQUAL 0)
+    message(FATAL_ERROR "No se pudieron generar los assets MSX/FBNeo")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro.cpp")
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_fbneo_catalog.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo" "${CMAKE_CURRENT_BINARY_DIR}/generated/fbneo_catalog.inc" RESULT_VARIABLE CATALOG_RESULT)
+    if(NOT CATALOG_RESULT EQUAL 0)
+        message(FATAL_ERROR "Catalogo FBNeo incompleto")
+    endif()
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_fbneo_registry.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo" "${CMAKE_CURRENT_BINARY_DIR}/fbneo-registry/driverlist.h" RESULT_VARIABLE REGISTRY_RESULT)
+    if(NOT REGISTRY_RESULT EQUAL 0)
+        message(FATAL_ERROR "Registro FBNeo incompleto")
+    endif()
+endif()
 
 set(LIBRETRO_COMMON "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fceumm/src/drivers/libretro/libretro-common")
 set(RETRO_COMMON_SOURCES
@@ -85,6 +106,19 @@ foreach(PAD_SYSTEM nes snes gba n64)
     )
 endforeach()
 
+foreach(NEW_SYSTEM msx fbneo)
+    set(ICON_OBJ_${NEW_SYSTEM} "${ICON_OBJECT_DIR}/${NEW_SYSTEM}_icon.o")
+    set(PAD_OBJ_${NEW_SYSTEM} "${PAD_OBJECT_DIR}/${NEW_SYSTEM}_pad.o")
+    add_custom_command(OUTPUT "${ICON_OBJ_${NEW_SYSTEM}}" "${PAD_OBJ_${NEW_SYSTEM}}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${ICON_OBJECT_DIR}" "${PAD_OBJECT_DIR}"
+        COMMAND "${OBJCOPY}" -I binary -O elf32-powerpc -B powerpc --rename-section .data=.rodata,alloc,load,readonly,data,contents
+            icon.png "${ICON_OBJ_${NEW_SYSTEM}}"
+        COMMAND "${OBJCOPY}" -I binary -O elf32-powerpc -B powerpc --rename-section .data=.rodata,alloc,load,readonly,data,contents
+            ${NEW_SYSTEM}.png "${PAD_OBJ_${NEW_SYSTEM}}"
+        WORKING_DIRECTORY "${NEW_ASSETS}/${NEW_SYSTEM}"
+        DEPENDS "${NEW_ASSETS}/${NEW_SYSTEM}/icon.png" "${NEW_ASSETS}/${NEW_SYSTEM}/${NEW_SYSTEM}.png")
+endforeach()
+
 function(configure_retrou target)
     target_sources(${target} PRIVATE "${FONT_REGULAR_OBJ}" "${FONT_BOLD_OBJ}")
     set_source_files_properties("${FONT_REGULAR_OBJ}" "${FONT_BOLD_OBJ}"
@@ -122,6 +156,9 @@ endfunction()
 
 function(add_static_retrou target system label app_name core)
     add_executable(${target}
+        src/core_options.cpp
+        src/msx_keyboard.cpp
+        src/rom_settings.cpp
         src/main.cpp
         src/wpad_input.cpp
         src/rpl_core.cpp
@@ -232,6 +269,9 @@ wut_create_wuhb(retrou_gx2_diag
 # GX2 frontend per console: library UI + static core + GX2 frame present.
 function(add_gx2_retrou target system label app_name core)
     add_executable(${target} EXCLUDE_FROM_ALL
+        src/core_options.cpp
+        src/msx_keyboard.cpp
+        src/rom_settings.cpp
         src/gx2/gx2_core_test_main.cpp
         src/gx2/gx2_renderer.cpp
         src/gx2/gx2_text.cpp
@@ -254,6 +294,7 @@ function(add_gx2_retrou target system label app_name core)
         PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     target_include_directories(${target} PRIVATE
         src
+        "${CMAKE_CURRENT_BINARY_DIR}/generated"
         "${LIBRETRO_COMMON}/include"
         /opt/devkitpro/wut/include
         /opt/devkitpro/portlibs/wiiu/include
@@ -284,20 +325,39 @@ function(add_gx2_retrou target system label app_name core)
         brotlicommon
     )
     wut_create_rpx(${target})
+    set(APP_ASSETS "${NEW_ASSETS}/${system}")
     wut_create_wuhb(${target}
         CONTENT    "${CMAKE_CURRENT_SOURCE_DIR}/content"
         NAME       "${app_name}"
         SHORTNAME  "${app_name}"
         AUTHOR     "xoloDev"
-        ICON       "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/${system}/icon.png"
-        TVSPLASH   "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/${system}/tv-splash.png"
-        DRCSPLASH  "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/${system}/drc-splash.png"
+        ICON       "${APP_ASSETS}/icon.png"
+        TVSPLASH   "${APP_ASSETS}/tv-splash.png"
+        DRCSPLASH  "${APP_ASSETS}/drc-splash.png"
     )
 endfunction()
 
 add_gx2_retrou(retrou_nes_gx2 nes "NES" "RetroU NES" "${FCEUMM_CORE}")
 add_gx2_retrou(retrou_snes_gx2 snes "SNES" "RetroU SNES" "${SNES9X_CORE}")
 add_gx2_retrou(retrou_gba_gx2 gba "GBA" "RetroU GBA" "${MGBA_CORE}")
+add_gx2_retrou(retrou_msx_gx2 msx "MSX" "RetroU MSX" "${BLUEMSX_CORE}")
+target_sources(retrou_msx_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/libretro-common/file/retro_dirent.c")
+target_include_directories(retrou_msx_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/libretro-common/include")
+add_gx2_retrou(retrou_fbneo_gx2 fbneo "FBNeo" "RetroU FBNeo" "${FBNEO_CORE}")
+target_sources(retrou_fbneo_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro-common/file/retro_dirent.c")
+target_include_directories(retrou_fbneo_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro-common/include")
+target_compile_definitions(retrou_fbneo_gx2 PRIVATE RETROU_FBNEO=1)
+
+# Use the same upstream module/ABI with a family-only registry. The full archive
+# remains the source of CPU, audio, video and driver implementations.
+set(FBNEO_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src")
+add_library(fbneo_registry OBJECT "${FBNEO_SOURCE}/burn/burn.cpp")
+target_include_directories(fbneo_registry PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fbneo-registry"
+    "${FBNEO_SOURCE}/burn" "${FBNEO_SOURCE}/burn/devices" "${FBNEO_SOURCE}/burner/libretro"
+    "${FBNEO_SOURCE}/burner/libretro/libretro-common/include")
+target_compile_definitions(fbneo_registry PRIVATE __LIBRETRO__ WORDS_BIGENDIAN __wiiu__ __wut__ GEKKO WIIU HW_RVL USE_SPEEDHACKS)
+target_compile_options(fbneo_registry PRIVATE -UPPC -ffunction-sections -fdata-sections -fpermissive)
+target_sources(retrou_fbneo_gx2 PRIVATE $<TARGET_OBJECTS:fbneo_registry>)
 
 # RetroU N64 frontend linked with the extracted Not64/GLideN64 engine.
 set(N64_ENGINE_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/n64/not64_gliden64_wiiu.a"
@@ -317,6 +377,9 @@ add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     src/n64/n64_video.cpp
     src/n64/n64_input.cpp
     src/n64/n64_session.cpp
+    src/core_options.cpp
+    src/msx_keyboard.cpp
+    src/rom_settings.cpp
     "${FONT_REGULAR_OBJ}"
     "${ICON_OBJ_n64}"
     "${PAD_OBJ_n64}"
@@ -365,7 +428,7 @@ wut_create_wuhb(retrou_n64_gx2
     SHORTNAME  "RetroU N64"
     AUTHOR     "xoloDev"
     ICON       "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/icon.png"
-    TVSPLASH   "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/tv-splash.png"
+    TVSPLASH   "${NEW_ASSETS}/n64/tv-splash.png"
     DRCSPLASH  "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/drc-splash.png"
 )
 add_custom_target(stage_n64
@@ -396,3 +459,18 @@ add_custom_target(stage_wuhb ALL
     COMMENT "Staging per-console WUHB files"
     VERBATIM
 )
+
+# Complete local test set, including RPX for Tiramisu.
+add_custom_target(stage_apps)
+foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "n64;RetroN64U" "msx;RetroMSXU" "fbneo;RetroFBNeoU")
+    list(GET SYSTEM_APP 0 STAGE_SYSTEM)
+    list(GET SYSTEM_APP 1 STAGE_NAME)
+    add_custom_target(stage_pair_${STAGE_SYSTEM}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/${STAGE_NAME}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/retrou_${STAGE_SYSTEM}_gx2.wuhb"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/${STAGE_NAME}/${STAGE_NAME}.wuhb"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/retrou_${STAGE_SYSTEM}_gx2.rpx"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/${STAGE_NAME}/${STAGE_NAME}.rpx"
+        DEPENDS retrou_${STAGE_SYSTEM}_gx2_wuhb)
+    add_dependencies(stage_apps stage_pair_${STAGE_SYSTEM})
+endforeach()

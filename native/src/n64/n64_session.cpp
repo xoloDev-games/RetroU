@@ -11,6 +11,17 @@
 
 N64Session::N64Session() = default;
 
+void N64Session::applyRumbleSettings()
+{
+    for (int p = 0; p < 4; ++p) {
+        const int allowed = rumbleAllowed_[p].load() ? 1 : 0;
+        if (appliedRumble_[p] == allowed) continue;
+        input_.setRumbleAllowed(p, allowed != 0);
+        n64_engine_set_rumble(p, allowed);
+        appliedRumble_[p] = allowed;
+    }
+}
+
 N64Session::~N64Session()
 {
     if (started_) {
@@ -37,9 +48,23 @@ bool N64Session::setChannel(int slot, int channel)
 
 bool N64Session::setMap(int type, const input_map &map)
 {
-    if (started_ || type < 0 || type >= INPUT_TYPES) return false;
+    if (type < 0 || type >= INPUT_TYPES) return false;
+    if (started_) {
+        if (!menuPaused_) return false;
+        std::lock_guard<std::mutex> lock(mapMutex_);
+        pendingMaps_[type] = map; pendingMapMask_ |= 1u << type;
+        return true;
+    }
     input_.setMap(type, map);
     return true;
+}
+
+void N64Session::applyPendingMaps()
+{
+    std::lock_guard<std::mutex> lock(mapMutex_);
+    for (int type = 0; type < INPUT_TYPES; ++type)
+        if (pendingMapMask_ & (1u << type)) input_.setMap(type, pendingMaps_[type]);
+    pendingMapMask_ = 0;
 }
 
 bool N64Session::start(const std::string &romPath, const std::string &root)
@@ -121,6 +146,8 @@ int N64Session::join()
 int N64Session::threadMain(int, void *argv)
 {
     auto *session = static_cast<N64Session *>(argv);
+    session->appliedRumble_.fill(-1);
+    session->applyRumbleSettings();
     session->startupStage_ = 1;
     N64EngineHost host{};
     host.on_vi = onVi;
@@ -138,6 +165,7 @@ void N64Session::onStage(void *user, unsigned stage)
 int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
 {
     auto *session = static_cast<N64Session *>(user);
+    session->applyRumbleSettings();
     session->input_.poll(ports, session->suppressConfirm_);
     const uint32_t raw = session->input_.gamepadButtons();
     if (vi == 1 || (session->traceCount_ < 32 &&
@@ -163,9 +191,12 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
     }
     const bool enteredMenu = session->menuPaused_;
     while (session->menuPaused_ && !session->stopRequested_) {
+        session->applyRumbleSettings();
+        session->applyPendingMaps();
         uint32_t menuPorts[4]{};
         session->input_.poll(menuPorts);
-        session->input_.homePressed();
+        for (int port = 0; port < 4; ++port) session->physical_[port] = session->input_.physicalSources(port);
+        if (session->input_.homePressed()) session->menuButtons_.fetch_or(64);
         session->menuButtons_.fetch_or(session->input_.menuPressed());
         const int save = session->pendingSave_.exchange(-1);
         if (save >= 0) session->stateResult_ =
@@ -201,5 +232,6 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
 
 void N64Session::onRumble(void *user, int port, int enabled)
 {
-    static_cast<N64Session *>(user)->input_.rumble(port, enabled != 0);
+    auto *session = static_cast<N64Session *>(user);
+    session->input_.rumble(port, enabled != 0 && !session->menuPaused_ && !session->stopRequested_);
 }

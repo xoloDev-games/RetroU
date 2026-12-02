@@ -6,6 +6,9 @@
 #include "retrou_assets.hpp"
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
+#include "rom_settings.hpp"
+#include "msx_keyboard.hpp"
+#include "frame_pixel.hpp"
 #ifdef RETROU_N64_ENGINE
 #include "n64/n64_frontend_core.hpp"
 #include "n64/n64_video.h"
@@ -16,6 +19,8 @@ using FrontendCore = retrou::RplCore;
 
 #include <SDL.h>
 #include <atomic>
+#include <coreinit/debug.h>
+#include <coreinit/time.h>
 #include <coreinit/foreground.h>
 #include <coreinit/memexpheap.h>
 #include <coreinit/memheap.h>
@@ -80,17 +85,16 @@ using namespace retrou::gx2;
 static void bootLog(const char *stage, bool truncate = false)
 {
     mkdir("/vol/external01/retrou", 0777);
-    if (truncate) {
-        const std::string base = "/vol/external01/retrou/retrou_rpx.log";
-        std::remove((base + ".3").c_str());
-        std::rename((base + ".2").c_str(), (base + ".3").c_str());
-        std::rename((base + ".1").c_str(), (base + ".2").c_str());
-        std::rename(base.c_str(), (base + ".1").c_str());
-    }
-    std::ofstream out("/vol/external01/retrou/retrou_rpx.log",
-                      truncate ? std::ios::trunc : std::ios::app);
-    if (out) {
-        out << "GX2 boot " << RETROU_CORE_SYSTEM << ": " << stage << "\n";
+    for (const std::string &base : {std::string("/vol/external01/retrou/retrou_rpx.log"),
+            std::string("/vol/external01/retrou/retrou_" RETROU_CORE_SYSTEM ".log")}) {
+        if (truncate) {
+            std::remove((base + ".3").c_str());
+            std::rename((base + ".2").c_str(), (base + ".3").c_str());
+            std::rename((base + ".1").c_str(), (base + ".2").c_str());
+            std::rename(base.c_str(), (base + ".1").c_str());
+        }
+        std::ofstream out(base, truncate ? std::ios::trunc : std::ios::app);
+        if (out) out << "GX2 boot " << RETROU_CORE_SYSTEM << ": " << stage << "\n";
     }
 }
 
@@ -113,7 +117,7 @@ static bool saveFrameThumbnail(const FrontendCore &core, const std::string &path
                 dst[1] = static_cast<uint8_t>(((value >> 5) & 63) * 255 / 63);
                 dst[2] = static_cast<uint8_t>((value & 31) * 255 / 31);
             } else {
-                dst[0] = row[sx * 4]; dst[1] = row[sx * 4 + 1]; dst[2] = row[sx * 4 + 2];
+                xrgb8888ToRgba(row + static_cast<size_t>(sx) * 4, dst);
             }
             dst[3] = 255;
         }
@@ -209,7 +213,7 @@ static std::string titleYear(const std::string &title)
     return {};
 }
 
-static void loadMetaMap(const std::string &sdRoot, const std::string &system,
+static void loadMetaFile(const std::string &sdRoot, const std::string &system,
                         const char *kind, std::map<std::string, std::string> &out)
 {
     std::ifstream in(sdRoot + "/retrou/metadata/" + system + "-" + kind + ".dat");
@@ -218,9 +222,18 @@ static void loadMetaMap(const std::string &sdRoot, const std::string &system,
     std::string line;
     std::string currentTitle;
     while (std::getline(in, line)) {
-        const size_t c = line.find("comment \"");
+        size_t c = line.find("comment \"");
+        size_t titlePrefix = 9;
+        // Arcade metadata uses game/name rather than comment. Ignore names
+        // nested inside rom(...) records; those identify ZIP files, not games.
+        const size_t first = line.find_first_not_of(" \t");
+        if (c == std::string::npos && first != std::string::npos &&
+            line.compare(first, 6, "name \"") == 0) {
+            c = first;
+            titlePrefix = 6;
+        }
         if (c != std::string::npos) {
-            const size_t s = c + 9;
+            const size_t s = c + titlePrefix;
             const size_t e = line.find('"', s);
             if (e != std::string::npos) {
                 currentTitle = line.substr(s, e - s);
@@ -237,6 +250,23 @@ static void loadMetaMap(const std::string &sdRoot, const std::string &system,
         }
     }
 }
+
+static void loadMetaMap(const std::string &root, const std::string &system,
+                        const char *kind, std::map<std::string, std::string> &out,
+                        const Library &library)
+{
+    loadMetaFile(root, system, kind, out);
+    if (system == "msx") loadMetaFile(root, "msx2", kind, out);
+    if (system == "fbneo") for (const char *group : {"neogeo", "neocd", "pocket", "pocketcolor", "cps", "cps1", "cps2", "cps3"})
+        loadMetaFile(root, std::string("fb-") + group, kind, out);
+    if (system == "fbneo") {
+        std::vector<std::string> titles;
+        for (const auto &rom : library.roms)
+            if (rom.platform != "neocd") titles.push_back(rom.title);
+        assets::addMetadataAliases(titles, out);
+    }
+}
+
 
 struct Theme {
     const char *name;
@@ -487,9 +517,11 @@ static uint32_t stickSourceBits(float lx, float ly, float rx, float ry)
     return bits;
 }
 
+static int g_contentPorts = 2;
+
 static bool hasSecondCorePort()
 {
-    return std::string(RETROU_CORE_SYSTEM) != "gba";
+    return std::string(RETROU_CORE_SYSTEM) != "gba" && (std::string(RETROU_CORE_SYSTEM) != "fbneo" || g_contentPorts > 1);
 }
 
 static int controlPortCount()
@@ -497,13 +529,19 @@ static int controlPortCount()
 #ifdef RETROU_N64_ENGINE
     return 4;
 #else
-    return hasSecondCorePort() ? 2 : 1;
+    return std::string(RETROU_CORE_SYSTEM) == "fbneo" ? g_contentPorts : (hasSecondCorePort() ? 2 : 1);
 #endif
 }
 
 static int controlOrderItem() { return controlPortCount(); }
 static int controlMapItem() { return controlPortCount() + 1; }
-static int controlItemCount() { return controlPortCount() + 2; }
+static int controlItemCount() {
+#ifdef RETROU_N64_ENGINE
+    return controlPortCount() + 3;
+#else
+    return controlPortCount() + 2;
+#endif
+}
 
 // CTRL-3: resaltado sobre la imagen del mando (coordenadas en píxeles de
 // assets/controles/<consola>.png). r == 0 = botón no visible en la imagen.
@@ -513,6 +551,26 @@ struct PadSpot {
 
 static const PadSpot *padSpots()
 {
+    if (std::string(RETROU_CORE_SYSTEM) == "fbneo") {
+        // Generated F700 reference, contained on the 1536x1024 mapping canvas.
+        static const PadSpot arcade[18] = {
+            {711, 529, 48}, {762, 398, 48}, // B / Y
+            {383, 186, 20}, {443, 186, 20}, // Coin / Start
+            {409, 311, 23}, {409, 383, 23}, // joystick up / down
+            {373, 347, 23}, {445, 347, 23}, // joystick left / right
+            {851, 501, 48}, {896, 371, 48}, // A / X
+            {1031, 371, 48}, {988, 501, 48}, // L / R
+            {1165, 371, 48}, {1126, 501, 48}, // L2 / R2
+            {}, {}, {}, {}
+        };
+        return arcade;
+    }
+    if (std::string(RETROU_CORE_SYSTEM) == "msx") {
+        // Core joypad actions are not physical keys on the MSX computer.
+        // Do not mark Space/Return as fire/start unless a keyboard binding exists.
+        static const PadSpot generic[18] = {};
+        return generic;
+    }
 #ifdef RETROU_N64_ENGINE
     // N64 PNG: 610x469. Z y los hombros están ocultos en esta vista frontal.
     static const PadSpot n64Spots[18] = {
@@ -802,7 +860,7 @@ static std::vector<int> consoleActions()
                             10, 11, 12, 13, 14, 15, 16, 17};
 #endif
     if (s == "nes") return {0, 8, 2, 3, 4, 5, 6, 7};
-    if (s == "snes") return {0, 1, 8, 9, 10, 11, 2, 3, 4, 5, 6, 7};
+    if (s == "snes" || s == "fbneo" || s == "msx") return {0, 1, 8, 9, 10, 11, 2, 3, 4, 5, 6, 7};
     return {0, 8, 10, 11, 2, 3, 4, 5, 6, 7};
 }
 
@@ -839,8 +897,15 @@ static uint32_t wpadNavBits(const WpadSnapshot &s, uint32_t &lastBits)
         if (s.buttons & WPAD_PRO_BUTTON_B) bits |= VPAD_BUTTON_B;
         if (s.buttons & WPAD_PRO_BUTTON_X) bits |= VPAD_BUTTON_X;
         if (s.buttons & WPAD_PRO_BUTTON_Y) bits |= VPAD_BUTTON_Y;
+        #ifdef RETROU_FBNEO
+        if (s.buttons & WPAD_PRO_BUTTON_L) bits |= VPAD_BUTTON_L;
+        if (s.buttons & WPAD_PRO_BUTTON_R) bits |= VPAD_BUTTON_R;
+        if (s.buttons & WPAD_PRO_BUTTON_ZL) bits |= VPAD_BUTTON_ZL;
+        if (s.buttons & WPAD_PRO_BUTTON_ZR) bits |= VPAD_BUTTON_ZR;
+#else
         if (s.buttons & (WPAD_PRO_BUTTON_L | WPAD_PRO_BUTTON_ZL)) bits |= VPAD_BUTTON_L;
         if (s.buttons & (WPAD_PRO_BUTTON_R | WPAD_PRO_BUTTON_ZR)) bits |= VPAD_BUTTON_R;
+#endif
         if (s.buttons & WPAD_PRO_BUTTON_PLUS) bits |= VPAD_BUTTON_PLUS;
         if (s.buttons & WPAD_PRO_BUTTON_MINUS) bits |= VPAD_BUTTON_MINUS;
         if (s.buttons & WPAD_PRO_BUTTON_UP) bits |= VPAD_BUTTON_UP;
@@ -972,6 +1037,56 @@ static std::atomic<int> g_downloadTotal{0};
 static std::atomic<int> g_downloadFailures{0};
 static std::atomic<int> g_downloadQueued{0};
 static std::atomic<bool> g_downloadCancel{false};
+enum class UiStage : unsigned { ProcUI, Metadata, Cache, Wpad, Vpad, Input,
+    Audio, Core, Artwork, BuildFrame, Present, Background, Shutdown, LoadGame,
+    ArtworkRequest, ArtworkReceive, ArtworkUpload, ArtworkEvict };
+static std::atomic<unsigned> g_uiStage{0}, g_uiFrames{0}, g_uiButtons{0}, g_uiInputEvents{0};
+static std::atomic<int> g_uiVpadError{0};
+static void uiStage(UiStage stage) { g_uiStage.store(static_cast<unsigned>(stage), std::memory_order_relaxed); }
+
+// A separate observer can report a blocked UI even when that loop cannot log.
+// No GPU/input calls, recovery attempts or per-frame filesystem writes here.
+class UiWatchdog {
+    std::atomic<bool> stopping_{false};
+    std::thread worker_;
+public:
+    UiWatchdog() {
+        if (std::string(RETROU_CORE_SYSTEM) == "n64") return; // N64 owns its engine threads.
+        worker_ = std::thread([this] {
+            unsigned previous = g_uiFrames.load(), normalReports = 0, stallReports = 0;
+            OSTime advanced = OSGetTime(), reported = advanced;
+            const char *names[] = {"procui", "metadata", "cache", "wpad", "vpad", "input",
+                "audio", "core", "artwork", "build_frame", "present", "background", "shutdown", "load_game",
+                "artwork_request", "artwork_receive", "artwork_upload", "artwork_evict"};
+            while (!stopping_.load()) {
+                OSSleepTicks(OSMillisecondsToTicks(250));
+                const OSTime now = OSGetTime();
+                const unsigned frame = g_uiFrames.load(std::memory_order_relaxed);
+                const unsigned stage = g_uiStage.load(std::memory_order_relaxed);
+                if (frame != previous || stage == static_cast<unsigned>(UiStage::Background)) {
+                    previous = frame; advanced = now;
+                }
+                const bool stalled = now - advanced >= static_cast<OSTime>(OSMillisecondsToTicks(3000));
+                const OSTime interval = OSMillisecondsToTicks(stalled ? 5000 : 10000);
+                if (now - reported < interval || (stalled ? stallReports >= 64 : normalReports >= 360)) continue;
+                reported = now;
+                if (stalled) ++stallReports; else ++normalReports;
+                char line[384];
+                std::snprintf(line, sizeof(line), "UI %s app=%s frame=%u stage=%s vpad_error=%d buttons=%08x input_events=%u download=%d done=%d progress=%d/%d failed=%d\n",
+                    stalled ? "stalled" : "alive", RETROU_CORE_SYSTEM, frame,
+                    stage < sizeof(names) / sizeof(names[0]) ? names[stage] : "unknown",
+                    g_uiVpadError.load(), g_uiButtons.load(), g_uiInputEvents.load(), int(g_downloading.load()),
+                    int(g_downloadDone.load()), g_downloadProgress.load(), g_downloadTotal.load(), g_downloadFailures.load());
+                OSReport("%s", line); // Emit first, even if filesystem I/O is the blocked service.
+                if (FILE *file = std::fopen("/vol/external01/retrou/retrou_ui_" RETROU_CORE_SYSTEM ".log", "a")) {
+                    std::fputs(line, file); std::fclose(file);
+                }
+            }
+        });
+    }
+    void stop() { stopping_ = true; if (worker_.joinable()) worker_.join(); }
+    ~UiWatchdog() { stop(); }
+};
 static std::thread g_downloadThread;
 struct AssetJob {
     std::string sdRoot;
@@ -1028,11 +1143,11 @@ static void startAssetDownload(const std::string &sdRoot, const std::string &sys
             g_downloadFailures = 0;
             g_downloadTotal = retrou::assets::pendingAssetCount(
                 job.sdRoot, job.system, job.titles, job.covers, job.backdrops, job.force);
-            retrou::assets::downloadAll(job.sdRoot, job.system, job.titles,
+            const int coversChanged = retrou::assets::downloadAll(job.sdRoot, job.system, job.titles,
                                         job.covers, job.backdrops, job.force,
                                         &g_downloadProgress, &g_downloadFailures,
                                         &g_downloadCancel);
-            if (job.covers) ++g_coverGeneration;
+            if (coversChanged > 0) ++g_coverGeneration;
             std::lock_guard<std::mutex> lock(g_downloadMutex);
             if (g_downloadCancel || g_assetQueue.empty()) {
                 g_downloading = false;
@@ -1114,7 +1229,7 @@ static void initUiAudio(const AudioOutputSettings &settings)
                                                    static_cast<float>(g_uiDeviceRate / 200));
             g_blip.push_back(static_cast<int16_t>(w * fade * 0.15f * 32767.0f));
         }
-        SDL_PauseAudioDevice(g_uiDevice, 0);
+        SDL_PauseAudioDevice(g_uiDevice, 1);
     } else {
         bootLog((std::string("audio_open_failed ") + SDL_GetError()).c_str());
     }
@@ -1230,6 +1345,7 @@ int main()
              " buffer_mode=" + std::to_string(audioOutput.bufferMode)).c_str());
     initUiAudio(audioOutput);
     bootLog("audio_ready");
+    bootLog("rom_scan_begin");
     scanRoms(library, RETROU_CORE_SYSTEM);
     bootLog("rom_scan_ready");
     loadFavorites(library, RETROU_CORE_SYSTEM);
@@ -1279,6 +1395,17 @@ int main()
     int n64OrderTotal = 0;
 #else
     std::array<int, 4> n64Devices{{player1Device, player2Device == 0 ? -1 : player2Device - 1, -1, -1}};
+#ifdef RETROU_FBNEO
+    {
+        std::ifstream ports(controlConfigDir(library.sd_root) + "/ports.conf"); std::string version;
+        std::array<int, 4> saved{};
+        if (ports >> version >> saved[0] >> saved[1] >> saved[2] >> saved[3] && version == "v1") {
+            std::array<bool, 5> used{};
+            for (int &device : saved) { if (device < -1 || device > 4 || (device >= 0 && used[device])) device = -1; if (device >= 0) used[device] = true; }
+            n64Devices = saved;
+        }
+    }
+#endif
     std::array<int, 4> globalN64Devices = n64Devices;
     int selectedControlPort = 0;
     std::array<int, 4> orderOriginalN64Devices = n64Devices;
@@ -1313,6 +1440,8 @@ int main()
     bool sfxOn = true;
     int coreVolume = 80;
     loadAppSettings(library.sd_root, columns, showCovers, uiVolume, bgMusicOn, sfxOn, coreVolume);
+    int systemFilter = 0;
+    bool systemBarFocus = false;
     int viewMode = 0; // cards, lista, carrusel
     bool dynamicBg = true;
     constexpr int backdropDelaysMs[] = {0, 1000, 3000, 5000, 10000};
@@ -1326,12 +1455,13 @@ int main()
             int savedDelay = 2;
             if (viewIn >> savedDelay)
                 backdropDelayIndex = std::max(0, std::min(4, savedDelay));
+            if (viewIn >> systemFilter) systemFilter = std::max(0, std::min(3, systemFilter));
         }
     }
     auto saveViewOptions = [&]() {
         std::ofstream viewOut(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/view.conf", std::ios::trunc);
         if (viewOut) viewOut << viewMode << " " << (dynamicBg ? 1 : 0) << " "
-                             << backdropDelayIndex << "\n";
+                             << backdropDelayIndex << " " << systemFilter << "\n";
     };
     g_uiVolume = uiVolume;
     g_bgMusicOn = bgMusicOn;
@@ -1340,14 +1470,14 @@ int main()
     bool downloadAllMode = false;
     std::vector<std::string> autoTitles;
     if (autoDownload)
-        for (const auto &rom : library.roms) autoTitles.push_back(rom.title);
+        for (const auto &rom : library.roms) autoTitles.push_back(romAssetTitle(rom));
     // AS-2: metadata se actualiza al inicio incluso con auto-descarga apagada.
     startAssetDownload(library.sd_root, RETROU_CORE_SYSTEM, autoTitles,
                        autoDownload, autoDownload, false);
 
     std::map<std::string, std::string> metaDev, metaYear;
-    loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "developer", metaDev);
-    loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "releaseyear", metaYear);
+    loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "developer", metaDev, library);
+    loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "releaseyear", metaYear, library);
     bool metaApplied = false;
     int settingsSection = -1; // -1 = section list, 0..4 = inside a section
     int sectionCursor = 0;
@@ -1364,13 +1494,16 @@ int main()
     bool favoritesOnly = false;
     bool sidebarOpen = false;
     bool settingsOpen = false;
+    bool romOptionsOpen = false, mapReturnToRomOptions = false;
+    int optionsRom = -1, optionsRow = 0;
+    RomSettings editedOptions, generalCoreOptions;
+    std::string optionsStatus;
+    generalCoreOptions.load(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/core-options.conf");
     uint32_t lastStickDir = 0; // última dirección del stick para la navegación UI
     uint32_t wpadNavLastBits[4] = {0, 0, 0, 0}; // CTRL-4: edge por mando externo
     bool wpadHomeHeld[4] = {false, false, false, false};
     int sidebarIndex = 0;
     int focused = 0;
-    int lastLoggedGbaRom = -1;
-    int lastRenderedGbaRom = -1;
     int sortMode = 0;      // 0 name, 1 region
     int regionFilter = 0;  // 0 all, 1 USA, 2 Europe, 3 Japan
     int alphaFilter = 0;   // 0 = All, 1 = favoritos, 2 = #, 3..28 = A..Z
@@ -1379,6 +1512,12 @@ int main()
         visible.clear();
         const std::string q = toLower(searchQuery);
         for (int i = 0; i < static_cast<int>(library.roms.size()); ++i) {
+            if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && systemFilter) {
+                const std::string &p = library.roms[i].platform;
+                if (systemFilter == 1 && p != "neogeo" && p != "neocd") continue;
+                if (systemFilter == 2 && p != "pocket" && p != "pocketcolor") continue;
+                if (systemFilter == 3 && p.compare(0, 3, "cps") != 0) continue;
+            }
             if (favoritesOnly && !library.roms[i].favorite) continue;
             if (regionFilter != 0 && detectRegion(library.roms[i].title) != regionFilter) {
                 continue;
@@ -1405,14 +1544,14 @@ int main()
                 const int ob = kb == 0 ? 4 : kb;
                 if (oa != ob) return oa < ob;
             } else if (sortMode == 2) {
-                auto ita = metaYear.find(ra.title);
-                auto itb = metaYear.find(rb.title);
+                auto ita = ra.platform == "neocd" ? metaYear.end() : metaYear.find(ra.title);
+                auto itb = rb.platform == "neocd" ? metaYear.end() : metaYear.find(rb.title);
                 const std::string ya = ita != metaYear.end() ? ita->second : titleYear(ra.title);
                 const std::string yb = itb != metaYear.end() ? itb->second : titleYear(rb.title);
                 if (ya != yb) return ya < yb;
             } else if (sortMode == 3) {
-                auto ita = metaDev.find(ra.title);
-                auto itb = metaDev.find(rb.title);
+                auto ita = ra.platform == "neocd" ? metaDev.end() : metaDev.find(ra.title);
+                auto itb = rb.platform == "neocd" ? metaDev.end() : metaDev.find(rb.title);
                 const std::string da = ita != metaDev.end() ? ita->second : std::string();
                 const std::string db = itb != metaDev.end() ? itb->second : std::string();
                 if (da != db) return da < db;
@@ -1433,6 +1572,11 @@ int main()
         rebuildVisible();
     };
 
+    auto changeSystem = [&](int next) {
+        systemFilter = (next + 4) % 4; alphaFilter = 0; favoritesOnly = false;
+        focused = scroll = 0; rebuildVisible(); saveViewOptions();
+    };
+    rebuildVisible();
     const int rows = 2;
     const float gridX = 24.0f, gridY = 88.0f;
     const float gridW = 1280.0f - 48.0f, gridH = 560.0f;
@@ -1442,6 +1586,7 @@ int main()
     float coverH = cardH * 0.62f;
     int lastColumns = columns;
 
+    image::AsyncLoader artLoader;
     std::map<int, Texture> coverCache;
     std::vector<int> coverOrder;
     static Texture thumbTex = -2;
@@ -1464,27 +1609,11 @@ int main()
             coverOrder.push_back(romIndex);
             return it->second;
         }
-        constexpr size_t kMaxCachedCovers = 16;
-        if (coverOrder.size() >= kMaxCachedCovers) {
-            const int oldest = coverOrder.front();
-            coverOrder.erase(coverOrder.begin());
-            const Texture oldTexture = coverCache[oldest];
-            if (oldTexture >= 0 && oldTexture != thumbTex) destroyTexture(oldTexture);
-            coverCache.erase(oldest);
-        }
-        const std::string &title = library.roms[romIndex].title;
-        const bool diagnoseGbaP = std::string(RETROU_CORE_SYSTEM) == "gba" &&
-            !title.empty() && std::toupper(static_cast<unsigned char>(title.front())) == 'P';
-        if (diagnoseGbaP) bootLog(("gba_cover_load title=" + title).c_str());
-        std::string cp = coverPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[romIndex].title);
-        Texture real = image::loadFromFile(cp.c_str());
-        if (real < 0) real = thumbTex;
-        coverCache[romIndex] = real;
-        coverOrder.push_back(romIndex);
-        if (diagnoseGbaP) bootLog(("gba_cover_ready title=" + title).c_str());
-        return real;
+        return thumbTex; // Missing artwork is decoded by artLoader, never from draw calls.
     };
     auto clearCoverCache = [&]() {
+        artLoader.reset();
+        GX2DrawDone();
         for (auto &entry : coverCache)
             if (entry.second >= 0 && entry.second != thumbTex)
                 destroyTexture(entry.second);
@@ -1497,12 +1626,7 @@ int main()
     auto getBackdrop = [&](int romIndex) -> Texture {
         auto it = backdropCache.find(romIndex);
         if (it != backdropCache.end()) return it->second;
-        const std::string safe = assetFileStem(library.roms[romIndex].title);
-        const std::string path = library.sd_root + "/retrou/backdrops/" +
-                                 RETROU_CORE_SYSTEM + "/" + safe + ".png";
-        Texture bd = image::loadFromFileBlurred(path.c_str(), 64, 36);
-        backdropCache[romIndex] = bd;
-        return bd;
+        return -1; // Background requests use the same bounded CPU loader.
     };
     // CTRL-3: imagen del mando de la consola para el editor de mapeo
     // (carga perezosa del PNG incrustado).
@@ -1531,6 +1655,10 @@ int main()
     mkdir(snapRoot.c_str(), 0777);
     auto snapPath = [&](int slot) -> std::string {
         std::string safe = activeRom >= 0 ? library.roms[activeRom].title : std::string("state");
+        if (activeRom >= 0 && (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo")) {
+            const auto identity = romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[activeRom].path);
+            safe = library.roms[activeRom].platform + "-" + identity.substr(identity.find_last_of('/') + 1, 16);
+        }
         for (char &c : safe) {
             if (std::string("&*/:`<>?\\|\"").find(c) != std::string::npos) c = '_';
         }
@@ -1628,6 +1756,12 @@ int main()
 
     FrontendCore core;
     std::string error;
+    core.setSystemDirectory(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/system");
+    core.setSaveDirectory(saveRoot + "/save");
+    makeDataDirectory(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/system/fbneo");
+    core.coreOptions().setValues(generalCoreOptions.coreValues(RomSettings{}));
+    const char *libraryGlyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;!?+-_()/&'éáíóúñÉÁÍÓÚÑ";
+    for (int size : {15, 20, 22, 24}) text::prewarm(libraryGlyphs, size);
     bootLog("before_static_core");
     if (!core.loadStaticCore(nullptr, nullptr, error)) {
         bootLog("static_core_failed");
@@ -1738,9 +1872,7 @@ int main()
         if (player1Device == 0) vpadPort = 0;
         else if (hasSecondCorePort() && player2Device == 1) vpadPort = 1;
         core.setVpadPort(vpadPort);
-#ifdef RETROU_N64_ENGINE
-        core.setPortDevices(n64Devices, slotChannels);
-#endif
+core.setPortDevices(n64Devices, slotChannels);
         applyControlMaps();
     };
     wpad_input_poll();
@@ -1757,12 +1889,34 @@ int main()
     bool n64MenuSaving = false;
     bool n64ExitToSystem = false;
     int n64MenuStateError = 0;
+    int n64RestartRom = -1;
+    bool n64MapCapture = false, n64MapArmed = false;
+    uint32_t n64MapUntil = 0;
     int n64ControlPort = 0;
     int n64ControlRow = 0;
     std::array<uint16_t, 160 * 120> n64MenuThumbnail{};
     static std::array<std::array<uint16_t, 160 * 120>, 4> n64SavedThumbs{};
     std::array<bool, 4> n64HasSavedThumb{};
 #endif
+    auto loadRomMaps = [&](int index) {
+        vpadMap = globalVpadMap; proMap = globalProMap;
+        RomSettings options; options.load(romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path));
+        if (options.get("map.format") != "deltas") {
+            int ignored1 = 0, ignored2 = 0;
+            loadControlOptions(library.sd_root, ignored1, ignored2, vpadMap, proMap, romControlPath(library.sd_root, library.roms[index].path));
+        }
+        for (int device = 0; device < 2; ++device) {
+            auto &map = device == 0 ? vpadMap : proMap;
+            for (int action = 0; action < kStoredActions; ++action) {
+                const auto value = options.get(std::string(device == 0 ? "map.gamepad." : "map.pro.") + std::to_string(action));
+                if (value.empty()) continue;
+                char *end = nullptr; errno = 0; const auto mask = std::strtoull(value.c_str(), &end, 10);
+                if (!errno && end && !*end && mask <= 0xffffffffULL) map.sources[action] = static_cast<uint32_t>(mask);
+                else bootLog("rom_map_invalid");
+            }
+        }
+        applyControlMaps();
+    };
     auto persistControls = [&]() {
 #ifndef RETROU_N64_ENGINE
         player1Device = n64Devices[0];
@@ -1782,12 +1936,29 @@ int main()
             bootLog(ports ? "n64_ports_saved" : "n64_ports_save_failed");
         }
 #endif
-        if (inGame && activeRom >= 0) {
-            bootLog(saveControlOptions(library.sd_root, player1Device, player2Device,
-                                       vpadMap, proMap,
-                                       romControlPath(library.sd_root, library.roms[activeRom].path))
-                        ? "rom_controls_saved" : "rom_controls_save_failed");
+        if ((inGame && activeRom >= 0) || (mapReturnToRomOptions && optionsRom >= 0)) {
+            const int index = inGame ? activeRom : optionsRom;
+            const std::string path = romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path);
+            RomSettings options; options.load(path); options.set("map.format", "deltas");
+            for (int device = 0; device < 2; ++device) {
+                const auto &current = device == 0 ? vpadMap : proMap;
+                const auto &base = device == 0 ? globalVpadMap : globalProMap;
+                for (int action = 0; action < kStoredActions; ++action) {
+                    const auto key = std::string(device == 0 ? "map.gamepad." : "map.pro.") + std::to_string(action);
+                    if (current.sources[action] == base.sources[action]) options.erase(key);
+                    else options.set(key, std::to_string(current.sources[action]));
+                }
+            }
+            std::string reason;
+            const bool saved = options.save(path, &reason);
+            bootLog(((saved ? "rom_controls_saved " : "rom_controls_save_failed ") + path + " " + reason).c_str());
+            if (index == optionsRom) editedOptions = options;
         } else {
+#ifdef RETROU_FBNEO
+            std::ofstream ports(controlConfigDir(library.sd_root) + "/ports.conf", std::ios::trunc);
+            if (ports) { ports << "v1"; for (int device : n64Devices) ports << ' ' << device; ports << '\n'; }
+            globalN64Devices = n64Devices;
+#endif
             const bool saved = saveControlOptions(library.sd_root, player1Device, player2Device,
                                                   vpadMap, proMap);
             globalPlayer1 = player1Device;
@@ -1798,6 +1969,9 @@ int main()
         }
     };
     auto restoreGlobalControls = [&]() {
+        loadVideoOptions(library.sd_root, videoAspect, videoScale, videoFilter, videoOutput);
+        core.setVideoOptions(videoAspect, videoScale, videoFilter);
+        core.coreOptions().setValues(generalCoreOptions.coreValues(RomSettings{}));
         n64Devices = globalN64Devices;
         player1Device = globalPlayer1;
         player2Device = globalPlayer2;
@@ -1805,6 +1979,72 @@ int main()
         proMap = globalProMap;
         refreshControllers();
         bootLog("global_controls_restored");
+    };
+    struct GameOptionRow { std::string key, label; std::vector<std::string> values, labels; };
+    auto optionsPath = [&](int index) { return romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path); };
+    auto saveGameOptions = [&](const RomSettings &options, int index) {
+        std::string reason;
+        const std::string path = optionsPath(index);
+        const bool saved = options.save(path, &reason);
+        bootLog(((saved ? "rom_options_saved " : "rom_options_save_failed ") + path + " " + reason).c_str());
+        return saved;
+    };
+    auto openRomOptions = [&](int index) {
+        if (index < 0 || index >= static_cast<int>(library.roms.size())) return;
+        optionsRom = index; editedOptions.load(optionsPath(index)); optionsRow = 0;
+        optionsStatus.clear(); romOptionsOpen = true;
+    };
+    auto gameOptionRows = [&]() {
+        std::vector<GameOptionRow> result;
+        result.push_back({"@controls", "Controles y teclado", {}, {}});
+        if (std::string(RETROU_CORE_SYSTEM) == "msx") {
+            result.push_back({"msx_preset", "Preset de maquina", {"Auto", "MSX", "MSX2", "MSX2+", "MSXturboR"}, {"Automatico", "MSX", "MSX2", "MSX2+", "turboR"}});
+            const std::vector<std::string> keys = {"0", "32", "13", "282", "283", "284", "285", "286", "27"};
+            const std::vector<std::string> labels = {"Sin tecla", "Espacio", "Enter", "F1", "F2", "F3", "F4", "F5", "Escape"};
+            for (const char *name : {"X", "Y", "R"}) result.push_back({std::string("key.") + name, std::string("Tecla en ") + name, keys, labels});
+            if (inGame) result.push_back({"@keyboard", "Abrir teclado virtual", {}, {}});
+        }
+#ifndef RETROU_N64_ENGINE
+        result.push_back({"aspect", "Aspecto", {"-1", "0", "1", "2"}, {"General", "Original", "4:3", "16:9"}});
+        result.push_back({"scale", "Escala", {"-1", "0", "1", "2"}, {"General", "Ajustar", "Entero", "Estirar"}});
+        result.push_back({"filter", "Filtro", {"-1", "0", "1"}, {"General", "Nitido", "Suave"}});
+#endif
+#ifdef RETROU_N64_ENGINE
+        for (int port = 0; port < 4; ++port) result.push_back({"rumble." + std::to_string(port), "Vibracion mando " + std::to_string(port + 1), {"-1", "1", "0"}, {generalCoreOptions.getInt("rumble." + std::to_string(port), 1, 0, 1) ? "General (Si)" : "General (No)", "Si", "No"}});
+#endif
+        for (const auto &o : core.coreOptions().definitions()) {
+            if (o.key == "bluemsx_msxtype") continue;
+            auto values = o.values, labels = o.labels; values.insert(values.begin(), "@inherit"); labels.insert(labels.begin(), "General");
+            result.push_back({"core." + o.key, o.description, values, labels});
+        }
+        if (inGame && core.diskCount() > 1) result.push_back({"@disk", "Disco " + std::to_string(core.diskIndex() + 1) + " / " + std::to_string(core.diskCount()), {}, {}});
+        result.push_back({"@reset", "Restablecer ajustes de este juego", {}, {}});
+        if (inGame) result.push_back({"@restart", "Reiniciar y aplicar", {}, {}});
+        return result;
+    };
+    auto prepareRomOptions = [&](int index) {
+        RomSettings options; options.load(optionsPath(index));
+        if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo") {
+            const auto identity = optionsPath(index);
+            const auto save = saveRoot + "/save/" + library.roms[index].platform + "/" + identity.substr(identity.find_last_of('/') + 1, 16);
+            makeDataDirectory(save); core.setSaveDirectory(save);
+        }
+        loadRomMaps(index);
+        core.setContentSystem(library.roms[index].platform);
+        core.coreOptions().setValues(options.coreValues(generalCoreOptions));
+        int a = 0, scale = 0, filter = 0, output = videoOutput;
+        loadVideoOptions(library.sd_root, a, scale, filter, output);
+        videoAspect = options.getInt("aspect", a, 0, 2);
+        videoScale = options.getInt("scale", scale, 0, 2);
+        videoFilter = options.getInt("filter", filter, 0, 1);
+        core.setVideoOptions(videoAspect, videoScale, videoFilter);
+        core.setKeyMapping(RETRO_DEVICE_ID_JOYPAD_X, options.getInt("key.X", 0, 0, RETROK_LAST - 1));
+        core.setKeyMapping(RETRO_DEVICE_ID_JOYPAD_Y, options.getInt("key.Y", 0, 0, RETROK_LAST - 1));
+        core.setKeyMapping(RETRO_DEVICE_ID_JOYPAD_R, options.getInt("key.R", 0, 0, RETROK_LAST - 1));
+        std::array<bool, 4> rumble{};
+        for (int port = 0; port < 4; ++port) rumble[port] = options.getInt("rumble." + std::to_string(port), generalCoreOptions.getInt("rumble." + std::to_string(port), 1, 0, 1), 0, 1) != 0;
+        core.setRumbleSettings(rumble);
+        g_contentPorts = std::max(1, std::min(4, library.roms[index].players));
     };
     bool coreMenu = false;
     int coreMenuIndex = 0;
@@ -1831,6 +2071,7 @@ int main()
 #ifdef RETROU_N64_ENGINE
     auto releaseGx2ForN64 = [&]() {
         bootLog("n64_gx2_release_begin");
+        artLoader.stop();
         n64_video_begin_loading();
         clearCoverCache();
         bootLog("n64_gx2_release_covers");
@@ -1896,7 +2137,11 @@ int main()
     const Color cardFooter{10, 14, 24, 235};
     const Color gold{245, 217, 127, 255};
 
+    UiWatchdog uiWatchdog;
     while (true) {
+        uiStage(ProcUIInForeground() ? UiStage::ProcUI : UiStage::Background);
+        if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && !inGame && !mapMode && !orderMode && !visible.empty())
+            g_contentPorts = std::max(1, std::min(4, library.roms[visible[focused]].players));
         // System ownership of the screen (HOME menu, power dialog, ...): the
         // app only draws and reads input in the foreground. ProcUI runs with
         // block=TRUE (the non-blocking return value is undefined). On
@@ -1921,6 +2166,7 @@ int main()
                 inGame = false;
                 core.unloadGame();
                 activeRom = -1;
+                restoreGlobalControls();
                 bootLog("n64_stopped_for_foreground_release");
             }
 #endif
@@ -1937,6 +2183,7 @@ int main()
             continue;
         }
         if (!ProcUIInForeground()) {
+            uiStage(UiStage::Background);
             waitingRelease = true; // do not replay the buttons held at the switch
             OSSleepTicks(OSMillisecondsToTicks(16));
             continue;
@@ -1964,6 +2211,7 @@ int main()
                     coreMenuIndex = 0;
                     slotMode = 0;
                     slotIndex = 0;
+                    n64MapCapture = n64MapArmed = false;
                     n64ControlPort = 0;
                     n64ControlRow = 0;
                     n64MenuSaving = false;
@@ -1984,19 +2232,55 @@ int main()
                         else { n64MenuStateError = result; menuChanged = true; }
                     }
                     const uint32_t buttons = core.takeMenuButtons();
-                    if (n64MenuSaving) {
+                    auto applyN64Rumble = [&]() {
+                        std::array<bool, 4> allowed{};
+                        for (int p = 0; p < 4; ++p) allowed[p] = editedOptions.getInt("rumble." + std::to_string(p), generalCoreOptions.getInt("rumble." + std::to_string(p), 1, 0, 1), 0, 1) != 0;
+                        core.setRumbleSettings(allowed);
+                    };
+                    if (buttons & 64) { n64MapCapture = false; if (slotMode) slotMode = 0; else closeMenu = true; menuChanged = true; }
+                    else if (n64MapCapture) {
+                        const uint32_t physical = core.physicalSources(n64ControlPort);
+                        if (!physical) n64MapArmed = true;
+                        if (SDL_GetTicks() > n64MapUntil) { n64MapCapture = false; menuChanged = true; }
+                        else if (n64MapArmed && physical) {
+                            const bool pro = n64Devices[n64ControlPort] != 0;
+                            (pro ? proMap : vpadMap).sources[n64ControlRow] = physical;
+                            persistControls(); applyControlMaps();
+                            n64MapCapture = false; menuChanged = true;
+                        }
+                    } else if (slotMode == 5 && (buttons & (1 | 16 | 32))) {
+                        if (n64ControlRow < 4) {
+                            const std::string key = "rumble." + std::to_string(n64ControlRow);
+                            const std::string current = editedOptions.get(key, "-1");
+                            int index = current == "1" ? 1 : current == "0" ? 2 : 0;
+                            index = (index + ((buttons & 16) ? 2 : 1)) % 3;
+                            if (!index) editedOptions.erase(key); else editedOptions.set(key, index == 1 ? "1" : "0");
+                            if (!editedOptions.save(optionsPath(activeRom))) bootLog("n64_rom_options_save_failed");
+                            applyN64Rumble(); menuChanged = true;
+                        } else if (buttons & 1) {
+                            if (n64ControlRow == 4) { slotMode = 3; n64ControlRow = 0; n64ControlPort = 0; }
+                            else if (n64ControlRow == 5) {
+                                editedOptions.reset(); editedOptions.set("map.format", "deltas");
+                                if (editedOptions.save(optionsPath(activeRom))) { loadRomMaps(activeRom); applyN64Rumble(); }
+                                else bootLog("n64_rom_options_reset_failed");
+                            } else { n64RestartRom = activeRom; closeMenu = stopGame = true; }
+                            menuChanged = true;
+                        }
+                    } else if (n64MenuSaving) {
                         // Keep the core at its VI boundary until the state is written.
                     } else if (buttons & 2) {
-                        if (slotMode) { slotMode = 0; menuChanged = true; }
+                        if (slotMode) { slotMode = slotMode == 3 ? 5 : 0; n64ControlRow = 0; menuChanged = true; }
                         else closeMenu = true;
                     } else if (buttons & 4) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 3) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 17) % 18;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 6) % 7;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 5) % 6;
                         menuChanged = true;
                     } else if (buttons & 8) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 1) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 1) % 18;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 7;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 6;
                         menuChanged = true;
                     } else if (slotMode == 3 && (buttons & (16 | 32))) {
@@ -2016,13 +2300,17 @@ int main()
                                 else closeMenu = true;
                             }
                         } else if (slotMode == 3) {
-                            slotMode = 0;
+                            const int device = n64Devices[n64ControlPort];
+                            if (device == 0 || (device > 0 && device <= 4 && (slotTypes[device - 1] == WPAD_TYPE_PRO || slotTypes[device - 1] == WPAD_TYPE_CLASSIC))) {
+                                n64MapCapture = true; n64MapArmed = false; n64MapUntil = SDL_GetTicks() + 5000;
+                            }
                             menuChanged = true;
                         } else if (coreMenuIndex == 0) {
                             closeMenu = true;
                         } else if (coreMenuIndex == 1 || coreMenuIndex == 2 ||
                                    coreMenuIndex == 3) {
-                            slotMode = coreMenuIndex;
+                            slotMode = coreMenuIndex == 3 ? 5 : coreMenuIndex;
+                            if (slotMode == 5) { optionsRom = activeRom; editedOptions.load(optionsPath(activeRom)); n64ControlRow = 0; }
                             slotIndex = 0;
                             menuChanged = true;
                         } else {
@@ -2063,6 +2351,8 @@ int main()
                         view.slot = slotIndex;
                         view.state_error = n64MenuStateError;
                         view.control_port = n64ControlPort;
+                        view.capture = n64MapCapture ? 1 : 0;
+                        std::snprintf(view.rom_title, sizeof(view.rom_title), "%s", library.roms[activeRom].title.c_str());
                         view.control_row = n64ControlRow;
                         const int device = n64Devices[n64ControlPort];
                         const ActionSources &mapping = device > 0 ? proMap : vpadMap;
@@ -2079,6 +2369,16 @@ int main()
                             const std::string line = std::string(retroName(action)) + " = " + value;
                             std::snprintf(view.control_lines[action],
                                           sizeof(view.control_lines[action]), "%s", line.c_str());
+                        }
+                        if (slotMode == 5) {
+                            for (int port = 0; port < 4; ++port) {
+                                const auto value = editedOptions.get("rumble." + std::to_string(port));
+                                const std::string label = "Vibracion mando " + std::to_string(port + 1) + ": " + (value.empty() ? "General" : value == "1" ? "Si" : "No");
+                                std::snprintf(view.control_lines[port], sizeof(view.control_lines[port]), "%s", label.c_str());
+                            }
+                            std::snprintf(view.control_lines[4], sizeof(view.control_lines[4]), "Mapear botones");
+                            std::snprintf(view.control_lines[5], sizeof(view.control_lines[5]), "Restablecer ajustes del juego");
+                            std::snprintf(view.control_lines[6], sizeof(view.control_lines[6]), "Reiniciar y aplicar");
                         }
                         for (int slot = 0; slot < 4; ++slot)
                             view.slot_thumbnails[slot] = n64HasSavedThumb[slot] ?
@@ -2113,11 +2413,18 @@ int main()
             core.unloadGame();
             activeRom = -1;
             OSEnableHomeButtonMenu(TRUE);
+            restoreGlobalControls();
             bootLog(("n64_session_finished result=" + std::to_string(result)).c_str());
         }
         if (n64NeedsGx2Restore && !restoreGx2AfterN64()) {
             bootLog("n64_gx2_restore_failed");
             break;
+        }
+        if (n64RestartRom >= 0 && !n64Running && !n64NeedsGx2Restore) {
+            const int index = n64RestartRom; n64RestartRom = -1;
+            prepareRomOptions(index);
+            if (core.loadGame(library.roms[index].path, error)) { activeRom = index; inGame = true; n64LaunchPending = true; }
+            else { restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
         }
         if (n64ExitToSystem) {
             n64ExitToSystem = false;
@@ -2140,16 +2447,19 @@ int main()
         }
 
         if (g_downloadDone && !metaApplied) {
+            uiStage(UiStage::Metadata);
             metaDev.clear();
             metaYear.clear();
-            loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "developer", metaDev);
-            loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "releaseyear", metaYear);
+            loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "developer", metaDev, library);
+            loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "releaseyear", metaYear, library);
+            GX2DrawDone();
             for (auto &entry : backdropCache)
                 if (entry.second >= 0) destroyTexture(entry.second);
             backdropCache.clear();
             metaApplied = true;
         }
         const unsigned coverGeneration = g_coverGeneration.load();
+        uiStage(UiStage::Cache);
         if (coverGeneration != seenCoverGeneration) {
             clearCoverCache();
             seenCoverGeneration = coverGeneration;
@@ -2167,6 +2477,7 @@ int main()
         }
 
         // Hot-plug: re-detect Pro Controllers when the connected set changes.
+        uiStage(UiStage::Wpad);
         wpad_input_poll();
         core.pushWpadSamples(wpad_input_states()); // single poll per frame; the core reuses it
         bool controllerChanged = wpad_input_channels() != proChannels;
@@ -2180,7 +2491,10 @@ int main()
 
         VPADStatus vpad{};
         VPADReadError vpadError = VPAD_READ_NO_SAMPLES;
+        uiStage(UiStage::Vpad);
         VPADRead(VPAD_CHAN_0, &vpad, 1, &vpadError);
+        g_uiVpadError = vpadError; g_uiButtons = vpad.hold;
+        uiStage(UiStage::Input);
         core.pushVpadSample(vpad, vpadError); // single read per frame; the core reuses it
         // CTRL-4: los mandos externos navegan la UI (botones + stick como D-Pad).
         uint32_t wpadTrigger = 0;
@@ -2194,6 +2508,8 @@ int main()
                 for (int slot = 0; slot < 4; ++slot)
                     if (slotChannels[slot] == ch) pressedADevice = slot + 1;
         }
+        g_uiButtons = vpad.hold | wpadTrigger;
+        if (vpad.trigger || wpadTrigger) ++g_uiInputEvents;
         int openCoreMenuSource = vpadError == VPAD_READ_SUCCESS &&
             (vpad.trigger & VPAD_BUTTON_HOME) ? 0 : -1;
         for (int ch = 0; ch < 4; ++ch) {
@@ -2222,7 +2538,11 @@ int main()
                                !mapMode && !orderMode;
                 const float tx = touch.x, ty = touch.y;
                 if (!libraryTouch) {
-                if (tx < 155 && ty < 85 && (coreMenu || mapMode || orderMode || settingsOpen || sidebarOpen || searchActive)) {
+                if (romOptionsOpen) {
+                    if (tx < 155 && ty < 85) navTrigger |= VPAD_BUTTON_B;
+                    else if (tx >= 350 && ty >= 200 && ty < 535) { const auto rows = gameOptionRows();
+                        optionsRow = std::min(static_cast<int>(rows.size()) - 1, std::max(0, optionsRow - 5) + static_cast<int>((ty - 200) / 53)); navTrigger |= VPAD_BUTTON_A; }
+                } else if (tx < 155 && ty < 85 && (coreMenu || mapMode || orderMode || settingsOpen || sidebarOpen || searchActive)) {
                     navTrigger |= VPAD_BUTTON_B;
                 } else if (inGame && coreMenu && !mapMode) {
                     if (slotMode != 0 && tx >= 315 && tx < 965 && ty >= 195 && ty < 555) {
@@ -2249,30 +2569,36 @@ int main()
                 } else if (settingsOpen && settingsSection == 2 && tx >= 70 && tx < 1210) {
                     const int portCount = controlPortCount();
                     if (ty >= 150 && ty < 430) {
-                        if (portCount == 4 || portCount == 2 || (tx >= 355 && tx < 905)) {
+                        if (portCount >= 2 || (tx >= 355 && tx < 905)) {
                             settingsItem = portCount == 1 ? 0 :
-                                portCount == 4 ? std::min(3, static_cast<int>((tx - 70) / 295)) :
+                                portCount >= 3 ? std::min(portCount - 1, static_cast<int>((tx - 70) / 295)) :
                                 (tx < 640 ? 0 : 1);
                             selectedControlPort = settingsItem;
                             navTrigger |= VPAD_BUTTON_A;
                         }
+#ifdef RETROU_N64_ENGINE
+                    } else if (ty >= 540 && ty < 602) {
+                        settingsItem = controlPortCount() + 2;
+                        navTrigger |= VPAD_BUTTON_A;
+#endif
                     } else if (ty >= 458 && ty < 524) {
                         settingsItem = (tx < 640 ? controlMapItem() : controlOrderItem());
                         navTrigger |= VPAD_BUTTON_A;
                     }
                 } else if (settingsOpen && tx >= 36 && tx < 312 &&
-                           ty >= 110 && ty < 520) {
+                           ty >= 110 && ty < 600) {
                     if (settingsSection == -1) {
-                        sectionCursor = std::min(4, static_cast<int>((ty - 110) / 80));
+                        sectionCursor = std::min(5, static_cast<int>((ty - 110) / 80));
                         navTrigger |= VPAD_BUTTON_A;
                     } else {
-                        sectionCursor = std::min(4, static_cast<int>((ty - 110) / 80));
+                        sectionCursor = std::min(5, static_cast<int>((ty - 110) / 80));
                         settingsSection = sectionCursor;
                         settingsItem = 0;
+                        if (settingsSection == 5 && !visible.empty()) openRomOptions(visible[focused]);
                     }
                 } else if (settingsOpen && settingsSection >= 0 &&
                            tx >= 350 && tx < 1240 && ty >= 210 && ty < 625) {
-                        const int counts[] = {5, 5, controlItemCount(), 5, 2};
+                        const int counts[] = {5, 5, controlItemCount(), 5, 3, 1};
                         settingsItem = std::min(counts[settingsSection] - 1,
                                                 static_cast<int>((ty - 210) /
                                                     (settingsSection == 2 ? 60 : 70)));
@@ -2324,6 +2650,8 @@ int main()
                     }
                 } else if (ty > 650) {
                     navTrigger |= tx < 500 ? VPAD_BUTTON_MINUS : VPAD_BUTTON_PLUS;
+                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && ty >= 54 && ty < 82 && tx >= 330 && tx < 1210) {
+                    changeSystem(std::min(3, static_cast<int>((tx - 330) / 220)));
                 } else if (viewMode != 0 && ty >= 75 && ty < 120 && tx >= 40 && tx < 1270) {
                     changeAlphaFilter(std::min(28, static_cast<int>((tx - 40) / 43)));
                 } else if (viewMode == 1 && tx >= 500 && tx < 1230 && ty >= 142 && ty < 592) {
@@ -2352,8 +2680,43 @@ int main()
             }
             touchHeld = down;
         }
+        if (mapReturnToRomOptions && !mapMode && !romOptionsOpen) {
+            mapReturnToRomOptions = false; romOptionsOpen = true;
+            if (!inGame) { vpadMap = globalVpadMap; proMap = globalProMap; refreshControllers(); }
+        }
         if (vpadError == VPAD_READ_SUCCESS || !proChannels.empty()) {
-            if (inGame && !mapMode && !orderMode) {
+            if (romOptionsOpen) {
+                const auto rows = gameOptionRows();
+                optionsRow = std::max(0, std::min(static_cast<int>(rows.size()) - 1, optionsRow));
+                const auto &row = rows[optionsRow];
+                if (navTrigger & VPAD_BUTTON_B) { romOptionsOpen = false; if (!inGame) { settingsOpen = true; settingsSection = -1; sectionCursor = 5; } }
+                else if (navTrigger & VPAD_BUTTON_UP) optionsRow = (optionsRow + rows.size() - 1) % rows.size();
+                else if (navTrigger & VPAD_BUTTON_DOWN) optionsRow = (optionsRow + 1) % rows.size();
+                else if (navTrigger & (VPAD_BUTTON_A | VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) {
+                    if (!row.values.empty()) {
+                        const std::string current = editedOptions.get(row.key, row.values.front());
+                        auto found = std::find(row.values.begin(), row.values.end(), current);
+                        int index = found == row.values.end() ? 0 : found - row.values.begin();
+                        index = (index + ((navTrigger & VPAD_BUTTON_LEFT) ? static_cast<int>(row.values.size()) - 1 : 1)) % row.values.size();
+                        if (index == 0) editedOptions.erase(row.key); else editedOptions.set(row.key, row.values[index]);
+                        optionsStatus = saveGameOptions(editedOptions, optionsRom) ? "Guardado. Se aplica al iniciar/reiniciar el juego." : "Error al guardar la configuracion. Ver log.";
+                    } else if (navTrigger & VPAD_BUTTON_A) {
+                        if (row.key == "@controls") {
+                            loadRomMaps(optionsRom);
+                            romOptionsOpen = false; mapReturnToRomOptions = true; mapMode = true;
+                            mapRow = mapTop = mapCapture = 0; profileMode = false;
+                        } else if (row.key == "@reset") { editedOptions.reset(); editedOptions.set("map.format", "deltas"); optionsStatus = saveGameOptions(editedOptions, optionsRom) ? "Ajustes generales restaurados para este juego" : "Error al restablecer. Ver log."; }
+                        else if (row.key == "@disk") optionsStatus = core.setDisk((core.diskIndex() + 1) % core.diskCount()) ? "Disco cambiado" : "No se pudo cambiar el disco";
+                        else if (row.key == "@keyboard") { core.pulseButton(RETRO_DEVICE_ID_JOYPAD_SELECT); romOptionsOpen = false; coreMenu = false; waitingRelease = true; }
+                        else if (row.key == "@restart") {
+                            const int index = activeRom;
+                            core.unloadGame(); prepareRomOptions(index);
+                            if (core.loadGame(library.roms[index].path, error)) { coreMenu = false; romOptionsOpen = false; waitingRelease = true; optionsStatus.clear(); }
+                            else { inGame = false; coreMenu = false; romOptionsOpen = false; activeRom = -1; restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
+                        }
+                    }
+                }
+            } else if (inGame && !mapMode && !orderMode) {
                 if (coreMenu) {
                     if (slotMode != 0) {
                         if (navTrigger & VPAD_BUTTON_DOWN) slotIndex = (slotIndex + 1) % 4;
@@ -2388,7 +2751,8 @@ int main()
                             slotIndex = 0;
                             refreshSlotThumbs();
                         } else if (coreMenuIndex == 3) {
-                            mapMode = true;
+                            openRomOptions(activeRom);
+                            mapMode = false;
                             profileMode = false;
                             profileStatus.clear();
                             mapRow = 0;
@@ -2607,7 +2971,7 @@ int main()
                     }
                 }
             } else if (settingsOpen) {
-                const int sectionCount = 5;
+                const int sectionCount = 6;
                 if (settingsSection == -1) {
                     if (navTrigger & VPAD_BUTTON_B) {
                         settingsOpen = false; // NAV-5: Ajustes -> biblioteca
@@ -2618,6 +2982,7 @@ int main()
                     } else if (navTrigger & VPAD_BUTTON_A) {
                         settingsSection = sectionCursor;
                         settingsItem = 0;
+                        if (settingsSection == 5 && !visible.empty()) openRomOptions(visible[focused]);
                     }
                 } else {
                     if (settingsSection == 2) {
@@ -2636,10 +3001,22 @@ int main()
                             selectedControlPort = settingsItem < ports ? settingsItem : selectedControlPort;
                         } else if (navTrigger & VPAD_BUTTON_DOWN) {
                             if (settingsItem < ports) settingsItem = settingsItem < (ports + 1) / 2 ? mapItem : orderItem;
-                            else settingsItem = settingsItem < ports ? mapItem : settingsItem;
+                            else {
+#ifdef RETROU_N64_ENGINE
+                                settingsItem = ports + 2;
+#endif
+                            }
                         } else if (navTrigger & VPAD_BUTTON_UP) {
-                            if (settingsItem >= ports) settingsItem = selectedControlPort;
+                            if (settingsItem >= ports) settingsItem = settingsItem == ports + 2 ? mapItem : selectedControlPort;
                         } else if (navTrigger & VPAD_BUTTON_A) {
+#ifdef RETROU_N64_ENGINE
+                            if (settingsItem == ports + 2) {
+                                const auto key = "rumble." + std::to_string(selectedControlPort);
+                                const int old = generalCoreOptions.getInt(key, 1, 0, 1);
+                                generalCoreOptions.set(key, old ? "0" : "1");
+                                bootLog(generalCoreOptions.save(controlConfigDir(library.sd_root) + "/core-options.conf") ? "rumble_general_saved" : "rumble_general_save_failed");
+                            } else
+#endif
                             if (settingsItem < ports) {
                                 if (pressedADevice >= 0) {
                                     int target = selectedControlPort;
@@ -2702,7 +3079,7 @@ int main()
                             saveViewOptions();
                         } else if (settingsSection == 1 && (settingsItem == 3 || settingsItem == 4)) {
                             std::vector<std::string> titles;
-                            for (const auto &rom : library.roms) titles.push_back(rom.title);
+                            for (const auto &rom : library.roms) titles.push_back(romAssetTitle(rom));
                             startAssetDownload(library.sd_root, RETROU_CORE_SYSTEM, titles,
                                                settingsItem == 3, settingsItem == 4,
                                                downloadAllMode);
@@ -2860,8 +3237,18 @@ int main()
                 }
             } else {
                 const int rc = static_cast<int>(visible.size());
-                if (navTrigger & VPAD_BUTTON_PLUS) {
-                    settingsOpen = true; // NAV-4: Plus abre Ajustes
+                if (std::string(RETROU_CORE_SYSTEM) == "fbneo" &&
+                    ((navTrigger & (VPAD_BUTTON_ZL | VPAD_BUTTON_ZR)) ||
+                     (viewMode == 0 && (navTrigger & (VPAD_BUTTON_L | VPAD_BUTTON_R))))) {
+                    changeSystem(systemFilter + ((navTrigger & (VPAD_BUTTON_ZR | VPAD_BUTTON_R)) ? 1 : -1));
+                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && systemBarFocus) {
+                    if (navTrigger & VPAD_BUTTON_LEFT) changeSystem(systemFilter - 1);
+                    else if (navTrigger & VPAD_BUTTON_RIGHT) changeSystem(systemFilter + 1);
+                    else if (navTrigger & (VPAD_BUTTON_DOWN | VPAD_BUTTON_A | VPAD_BUTTON_B)) systemBarFocus = false;
+                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && focused == 0 && (navTrigger & VPAD_BUTTON_UP)) {
+                    systemBarFocus = true;
+                } else if (navTrigger & VPAD_BUTTON_PLUS) {
+                    settingsOpen = true; settingsSection = -1; // Plus abre Ajustes
                 } else if (viewMode == 0 && (navTrigger & VPAD_BUTTON_MINUS)) {
                     // NAV-3: Minus abre el sidebar, solo en la vista cards
                     // (lista/carrusel no tienen sidebar).
@@ -2893,28 +3280,13 @@ int main()
                         text::drawText("Cargando juego...", 440.0f, 330.0f, 28,
                                        Color{255, 255, 255, 255});
                         endFrame();
+                        error.clear(); prepareRomOptions(visible[focused]);
+                        uiStage(UiStage::LoadGame);
                         if (core.loadGame(library.roms[visible[focused]].path, error)) {
                             activeRom = visible[focused];
                             player1Device = globalPlayer1;
                             player2Device = globalPlayer2;
-                            vpadMap = globalVpadMap;
-                            proMap = globalProMap;
-                            // El archivo por ROM define botones, no el orden global
-                            // de mandos. Un p1 antiguo no debe devolver GBA al GamePad.
-                            int romPlayer1 = globalPlayer1;
-                            int romPlayer2 = globalPlayer2;
-                            if (loadControlOptions(library.sd_root, romPlayer1, romPlayer2,
-                                                   vpadMap, proMap,
-                                                   romControlPath(library.sd_root,
-                                                                  library.roms[activeRom].path)))
-                                bootLog("rom_controls_loaded");
-                            else {
-                                player1Device = globalPlayer1;
-                                player2Device = globalPlayer2;
-                                vpadMap = globalVpadMap;
-                                proMap = globalProMap;
-                                bootLog("global_controls_used_for_rom");
-                            }
+                            loadRomMaps(activeRom);
                             player1Device = globalPlayer1;
                             player2Device = globalPlayer2;
                             bootLog(("core_ports_global p1=" + std::to_string(player1Device) +
@@ -2925,7 +3297,7 @@ int main()
 #ifdef RETROU_N64_ENGINE
                             n64LaunchPending = true;
 #endif
-                        } else OSEnableHomeButtonMenu(TRUE);
+                        } else { restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
                     } else if (navTrigger & VPAD_BUTTON_X) {
                         RomEntry &rom = library.roms[visible[focused]];
                         rom.favorite = !rom.favorite;
@@ -2984,6 +3356,7 @@ int main()
             if (!restoreGx2AfterN64()) break;
         }
 #endif
+        uiStage(UiStage::Audio);
         bool wpadReleased = true;
         for (const WpadSnapshot &s : wpadStates) wpadReleased &= !s.connected || s.buttons == 0;
         if (g_uiDevice && SDL_GetAudioDeviceStatus(g_uiDevice) == SDL_AUDIO_PAUSED)
@@ -2996,28 +3369,67 @@ int main()
 
         uiAudioTick(inGame && !coreMenu);
         if (inGame && !coreMenu) {
+            uiStage(UiStage::Core);
             core.runFrame();
         }
-        const int drawRom = !visible.empty() && focused >= 0 &&
-            focused < static_cast<int>(visible.size()) ? visible[focused] : -1;
-        if (std::string(RETROU_CORE_SYSTEM) == "gba" && viewMode == 0 &&
-            !inGame && drawRom >= 0 && drawRom != lastLoggedGbaRom) {
-            const std::string &title = library.roms[drawRom].title;
-            const char letter = title.empty() ? '#' :
-                static_cast<char>(std::toupper(static_cast<unsigned char>(title.front())));
-            MEMHeapHandle heap = MEMGetBaseHeapHandle(MEM_BASE_HEAP_MEM2);
-            const uint32_t freeBytes = heap ? MEMGetTotalFreeSizeForExpHeap(heap) : 0;
-            const std::string event = "gba_cards_focus letter=" + std::string(1, letter) +
-                " index=" + std::to_string(focused) +
-                " cached=" + std::to_string(coverCache.size()) +
-                " mem2_free=" + std::to_string(freeBytes) +
-                " title=" + title;
-            bootLog(event.c_str());
-            lastLoggedGbaRom = drawRom;
-        }
+
 #ifdef RETROU_N64_ENGINE
         if (n64FirstFrameAfterRestore) bootLog("n64_first_frame_begin");
 #endif
+        uiStage(UiStage::Artwork);
+        std::vector<image::ImageRequest> artwork;
+        const bool libraryVisible = !inGame && !mapMode && !settingsOpen && !orderMode && !romOptionsOpen && !visible.empty();
+        auto requestCover = [&](int index) {
+            if (index < 0 || index >= static_cast<int>(visible.size())) return;
+            const int rom = visible[index];
+            if (coverCache.count(rom)) return;
+            if (std::any_of(artwork.begin(), artwork.end(), [&](const image::ImageRequest &r) { return r.key == rom + 1; })) return;
+            artwork.push_back({rom + 1, coverPath(library.sd_root, RETROU_CORE_SYSTEM, romAssetTitle(library.roms[rom])), 512, 640, true});
+        };
+        if (libraryVisible && showCovers) {
+            requestCover(focused);
+            if (viewMode == 0) for (int i = scroll; i < scroll + columns * rows; ++i) requestCover(i);
+            else if (viewMode == 2) { requestCover(focused - 1); requestCover(focused + 1); }
+        }
+        if (libraryVisible && dynamicBg && !sidebarOpen && !searchActive &&
+            SDL_GetTicks() - focusedTick >= static_cast<uint32_t>(std::max(150, backdropDelaysMs[backdropDelayIndex]))) {
+            const int rom = visible[focused];
+            if (!backdropCache.count(rom)) {
+                auto path = coverPath(library.sd_root, RETROU_CORE_SYSTEM, romAssetTitle(library.roms[rom]));
+                const auto slash = path.find("/thumbnails/");
+                if (slash != std::string::npos) path.replace(slash, 12, "/backdrops/");
+                artwork.push_back({-rom - 1, path, 64, 36, false});
+            }
+        }
+        uiStage(UiStage::ArtworkRequest);
+        artLoader.request(artwork);
+        image::DecodedImage decoded;
+        uiStage(UiStage::ArtworkReceive);
+        if (artLoader.take(decoded)) {
+            uiStage(UiStage::ArtworkUpload);
+            Texture texture = decoded.pixels.empty() ? -1 : createTexture(decoded.width, decoded.height, decoded.pixels.data());
+            uiStage(UiStage::ArtworkEvict);
+            if (decoded.key > 0) {
+                const int rom = decoded.key - 1;
+                if (coverOrder.size() >= 48) {
+                    GX2DrawDone();
+                    const int old = coverOrder.front(); coverOrder.erase(coverOrder.begin());
+                    const Texture value = coverCache[old];
+                    if (value >= 0 && value != thumbTex) destroyTexture(value);
+                    coverCache.erase(old);
+                }
+                coverCache[rom] = texture >= 0 ? texture : thumbTex;
+                coverOrder.push_back(rom);
+            } else {
+                if (backdropCache.size() >= 8) {
+                    GX2DrawDone(); auto old = backdropCache.begin();
+                    if (old->second >= 0) destroyTexture(old->second);
+                    backdropCache.erase(old);
+                }
+                backdropCache[-decoded.key - 1] = texture;
+            }
+        }
+        uiStage(UiStage::BuildFrame);
         beginFrame(bg);
         drawGradient(0.0f, 0.0f, 1280.0f, 720.0f, bgTop, bg);
 
@@ -3031,7 +3443,7 @@ int main()
             }
         }
 
-        if (inGame && !mapMode && !orderMode) {
+        if (inGame && !mapMode && !orderMode && !romOptionsOpen) {
             if (core.hasFrame()) {
                 const bool rgb565 = core.pixelFormat() == RETRO_PIXEL_FORMAT_RGB565;
                 frameTex = uploadFrame(frameTex, core.frameData(),
@@ -3080,7 +3492,7 @@ int main()
                     drawRoundRect(390.0f, 150.0f, 500.0f, 420.0f, 18.0f, panel);
                     text::drawText("MENU", 430.0f, 200.0f, 26, white);
                     const char *items[6] = {"Continuar", "Guardar estado", "Cargar estado",
-                                            "Controles", "Salir del juego", "Cerrar aplicación"};
+                                            "Este juego", "Salir del juego", "Cerrar aplicación"};
                     for (int i = 0; i < 6; ++i) {
                         text::drawText(items[i], 430.0f, 270.0f + i * 44.0f, 20,
                                        coreMenuIndex == i ? accent : muted);
@@ -3088,6 +3500,31 @@ int main()
                     text::drawText("A  Aceptar    B  Volver", 430.0f, 535.0f, 15, muted);
                 }
             }
+        } else if (romOptionsOpen) {
+            drawRoundRect(24, 88, 300, 560, 18, panel);
+            drawRoundRect(340, 88, 916, 560, 18, cardPanel);
+            text::drawText("Ajustes", 28, 18, 34, white);
+            const char *sections[] = {"PERSONALIZAR", "ASSETS", "CONTROLES", "SONIDO", "VIDEO", "ESTE JUEGO"};
+            if (!inGame) for (int i = 0; i < 6; ++i) text::drawText(sections[i], 46, 120 + i * 80, 19, i == 5 ? white : muted);
+            else { text::drawText("ESTE JUEGO", 46, 125, 23, white); text::drawText("Configuracion de la ROM", 46, 170, 16, muted); }
+            text::drawText(library.roms[optionsRom].title.substr(0, 60).c_str(), 370, 120, 23, white);
+            text::drawText(editedOptions.empty() ? "Hereda ajustes generales" : "Excepciones de este juego", 370, 160, 17, accent);
+            const auto rows = gameOptionRows();
+            const int first = std::max(0, optionsRow - 5);
+            for (int i = first; i < static_cast<int>(rows.size()) && i < first + 6; ++i) {
+                const auto &row = rows[i]; std::string label = row.label;
+                if (!row.values.empty()) {
+                    const auto value = editedOptions.get(row.key, row.values.front());
+                    auto selected = std::find(row.values.begin(), row.values.end(), value);
+                    const size_t index = selected == row.values.end() ? 0 : selected - row.values.begin();
+                    label += ": " + row.labels[index];
+                }
+                const float y = 215 + (i - first) * 53;
+                if (i == optionsRow) drawRoundRect(356, y - 8, 884, 44, 8, Color{245, 217, 127, 40});
+                text::drawText(label.substr(0, 79).c_str(), 370, y, 20, i == optionsRow ? white : muted);
+            }
+            text::drawText(optionsStatus.substr(0, 90).c_str(), 370, 565, 15, accent);
+            text::drawText("A Elegir   IZQ/DER Cambiar   B Volver", 370, 615, 16, muted);
         } else if (mapMode) {
             // CTRL-3: editor de mapeo estilo Our64. Izquierda: acciones del
             // core (4 visibles, paginadas). Derecha: imagen del mando con el
@@ -3109,7 +3546,12 @@ int main()
                 if (sel) drawRoundRect(40.0f, y - 8.0f, 900.0f, rowH, 10.0f,
                                        Color{245, 217, 127, 40});
                 const int action = acts[row];
-                text::drawText(retroName(action), 60.0f, y + 6.0f, 24, sel ? white : muted);
+                std::string actionLabel = retroName(action);
+#ifndef RETROU_N64_ENGINE
+                if (inGame) for (const auto &input : core.inputActions())
+                    if (input.port == static_cast<unsigned>(selectedControlPort) && input.id == static_cast<unsigned>(action)) { actionLabel = input.description; break; }
+#endif
+                text::drawText(text::fitText(actionLabel.c_str(), 23, 235).c_str(), 60.0f, y + 6.0f, 23, sel ? white : muted);
                 text::drawText("=", 300.0f, y + 10.0f, 18, muted);
                 // Valor: lista de fuentes físicas de la acción.
                 uint32_t src = m.sources[action];
@@ -3239,8 +3681,8 @@ int main()
                                50.0f, 78.0f, 17, muted);
                 for (int port = 0; port < portCount; ++port) {
                     const float x = portCount == 1 ? 355.0f :
-                        portCount == 4 ? 70.0f + port * 295.0f : 70.0f + port * 590.0f;
-                    const float w = portCount == 4 ? 255.0f : 550.0f;
+                        portCount >= 3 ? 70.0f + port * 295.0f : 70.0f + port * 590.0f;
+                    const float w = portCount >= 3 ? 255.0f : 550.0f;
                     const bool selected = selectedControlPort == port;
                     const int device = n64Devices[port];
                     const auto *labels = &devOpts;
@@ -3277,11 +3719,18 @@ int main()
                     text::drawText(actionNames[action], x + 26.0f, 474.0f, 22,
                                    selected ? white : muted);
                 }
+#ifdef RETROU_N64_ENGINE
+                const std::string rumbleLabel = "Vibracion mando " + std::to_string(selectedControlPort + 1) + ": " +
+                    (generalCoreOptions.getInt("rumble." + std::to_string(selectedControlPort), 1, 0, 1) ? "Si" : "No");
+                drawRoundRect(70, 540, 1140, 60, 12, settingsItem == portCount + 2 ? panel : cardPanel);
+                text::drawText(rumbleLabel.c_str(), 96, 554, 22, settingsItem == portCount + 2 ? white : muted);
+#else
                 text::drawText("HOME abre el menú rápido durante el juego", 92.0f, 558.0f, 17, muted);
+#endif
                 text::drawText("A  ELEGIR    IZQ/DER  CAMBIAR    B  ATRÁS", 50.0f, 679.0f, 15, muted);
             } else {
-            const char *sections[] = {"PERSONALIZAR", "ASSETS", "CONTROLES", "SONIDO", "VÍDEO"};
-            const char *sectionHelp[] = {"Vistas, tema y fondo", "Portadas y datos", "Mandos y botones", "Volumen, salida y efectos", "Imagen del juego"};
+            const char *sections[] = {"PERSONALIZAR", "ASSETS", "CONTROLES", "SONIDO", "VÍDEO", "ESTE JUEGO"};
+            const char *sectionHelp[] = {"Vistas, tema y fondo", "Portadas y datos", "Mandos y botones", "Volumen, salida y efectos", "Imagen del juego", "Opciones de la ROM seleccionada"};
             const char *themeOpts[] = {"Gris", "Azul", "Verde", "Dorado", "Rosa"};
             const char *aspectOpts[] = {"Original", "4:3", "16:9"};
             const char *scaleOpts[] = {"Ajustar", "Entero", "Estirar"};
@@ -3295,7 +3744,7 @@ int main()
                                370.0f, 615.0f, 15, accent);
 
             text::drawText("Ajustes", 28.0f, 18.0f, 34, white);
-            for (int i = 0; i < 5; ++i) {
+            for (int i = 0; i < 6; ++i) {
                 const float y = 120.0f + i * 80.0f;
                 const bool sel = i == previewSection;
                 if (sel) drawRoundRect(36.0f, y - 8.0f, 276.0f, 48.0f, 10.0f,
@@ -3446,10 +3895,11 @@ int main()
                     {
                         const std::string &title = library.roms[romIndex].title;
                         std::string meta;
-                        auto dit = metaDev.find(title);
+                        const bool hasSource = library.roms[romIndex].platform != "neocd";
+                        auto dit = hasSource ? metaDev.find(title) : metaDev.end();
                         if (dit != metaDev.end()) meta = dit->second;
                         std::string yr;
-                        auto yit = metaYear.find(title);
+                        auto yit = hasSource ? metaYear.find(title) : metaYear.end();
                         if (yit != metaYear.end()) yr = yit->second;
                         if (yr.empty()) yr = titleYear(title);
                         if (!yr.empty()) {
@@ -3461,6 +3911,9 @@ int main()
                             const int r = detectRegion(title);
                             if (r >= 1 && r <= 3) meta = regionNames[r];
                         }
+#ifdef RETROU_FBNEO
+                        meta = platformLabel(library.roms[romIndex].platform) + (meta.empty() ? "" : " - " + meta);
+#endif
                         text::drawText(meta.c_str(), x + 12.0f, y + coverH + 34.0f, 12, muted);
                     }
                     if (library.roms[romIndex].favorite) {
@@ -3489,7 +3942,9 @@ int main()
                     const std::string &title = library.roms[visible[index]].title;
                     text::drawText(text::fitText(title.c_str(), 22, 670.0f).c_str(),
                                    522.0f, y + 12.0f, 22, selectedRow ? white : muted);
-                    text::drawText(titleYear(title).c_str(), 522.0f, y + 46.0f, 14, muted);
+                    const auto &rowRom = library.roms[visible[index]];
+                    const std::string rowMeta = std::string(RETROU_CORE_SYSTEM) == "fbneo" ? platformLabel(rowRom.platform) : titleYear(title);
+                    text::drawText(rowMeta.c_str(), 522.0f, y + 46.0f, 14, muted);
                     if (library.roms[visible[index]].favorite)
                         drawStar(1195.0f, y + 25.0f, 12.0f, 5.0f, gold);
                 }
@@ -3528,6 +3983,9 @@ int main()
                 drawRoundRect(300.0f, 590.0f, 680.0f, 64.0f, 12.0f, cardPanel);
                 text::drawText(text::fitText(library.roms[visible[focused]].title.c_str(), 24, 630.0f).c_str(),
                                325.0f, 605.0f, 24, white);
+#ifdef RETROU_FBNEO
+                text::drawText(platformLabel(library.roms[visible[focused]].platform), 325, 640, 13, muted);
+#endif
                 text::drawText((std::to_string(focused + 1) + " / " + std::to_string(count) + " juegos").c_str(),
                                1020.0f, 610.0f, 17, muted);
             }
@@ -3584,22 +4042,31 @@ int main()
             }
         }
 
+        if (!error.empty() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode)
+            text::drawText(error.substr(0, 115).c_str(), 28, 646, 15, accent);
+        if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && !inGame && !settingsOpen && !romOptionsOpen && !mapMode && !orderMode && !searchActive) {
+            const char *categories[] = {"Todos", "Neo Geo", "Pocket", "CPS"};
+            for (int i = 0; i < 4; ++i) {
+                const float x = 330 + i * 220;
+                if (i == systemFilter) drawRoundRect(x, 52, 200, 29, 8, systemBarFocus ? accent : panel);
+                text::drawText(categories[i], x + 12, 56, 17, i == systemFilter ? white : muted);
+            }
+            text::drawText("ZL/ZR Sistema", 28, 57, 15, muted);
+        }
+        uiStage(UiStage::Present);
         endFrame();
+        ++g_uiFrames;
 #ifdef RETROU_N64_ENGINE
         if (n64FirstFrameAfterRestore) {
             bootLog("n64_first_frame_done");
             n64FirstFrameAfterRestore = false;
         }
 #endif
-        if (std::string(RETROU_CORE_SYSTEM) == "gba" && viewMode == 0 &&
-            !inGame && drawRom >= 0 && drawRom != lastRenderedGbaRom) {
-            const std::string event = "gba_cards_rendered index=" +
-                std::to_string(focused) + " title=" + library.roms[drawRom].title;
-            bootLog(event.c_str());
-            lastRenderedGbaRom = drawRom;
-        }
+
     }
 
+    uiStage(UiStage::Shutdown);
+    artLoader.stop();
     stopAssetDownload();
     if (g_uiDevice) {
         SDL_PauseAudioDevice(g_uiDevice, 1);
@@ -3607,6 +4074,7 @@ int main()
     }
     bootLog("main_exit_clean");
     bootLog("procui_shutdown_begin");
+    uiWatchdog.stop();
     ProcUIShutdown();
     bootLog("procui_shutdown_end");
     return 0;

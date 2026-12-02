@@ -11,11 +11,13 @@ void n64_video_release();
 
 typedef struct {
     int selected;
-    int page; /* 0: main, 1: save, 2: load, 3: controls */
+    int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options */
     int slot;
     int state_error;
     int control_port;
     int control_row;
+    int capture;
+    char rom_title[96];
     char control_lines[18][96];
     const uint16_t *slot_thumbnails[4];
     int output_mode;

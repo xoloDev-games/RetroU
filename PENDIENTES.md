@@ -1,5 +1,52 @@
 # PENDIENTES.md — RetroU
 
+## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
+
+Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Paquete local de distribución: v0.2.0, con C-BIOS integrada; suite en docs/hardware-validation.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
+
+Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB**. AS-9/MSX-8 y CFG-ROM-5 OK; el resto del OK corresponde a las apps probadas y **excluye la validación de FBNeo**, que sigue pendiente. No hay validación nueva en Wii U física ni RPX. El bloqueo de descargas queda levantado. LIC-1 registra la revisión documental antes del pre-release autorizado; las pruebas funcionales siguen independientes.
+
+| ID | Prueba | Estado |
+|---|---|---|
+| DOC-3 | Extensiones por sistema, rutas de BIOS y C-BIOS integrada en el ZIP | 🔧; documentación y empaquetador implementados; rutas/referencias C-BIOS comprobadas localmente; falta prueba de instalación y arranque en SD |
+| CFG-ROM-1 | Heredar generales, preset y excepciones sin contaminar otras ROMs | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
+| CFG-ROM-2 | Plus → Este juego en biblioteca, título/contexto correctos | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
+| CFG-ROM-3 | Menú rápido accede solo a opciones de la ROM y bloquea input al core | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
+| CFG-ROM-4 | Cambios que necesitan reinicio se aplican mediante acción explícita | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
+| CFG-ROM-5 | Persistir/restablecer opciones sin borrar mapas, saves o estados anteriores | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
+| MSX-1 | Cartuchos y presets MSX/MSX2/MSX2+/turboR, BIOS faltante | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-2 | Discos, cintas y listas M3U; cambiar disco sin entradas duplicadas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-3 | Teclado virtual, joystick y teclas por ROM sin teclas sostenidas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-4 | SRAM/medios persistentes y cuatro estados con miniaturas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-5 | Carátulas y fondos de MSX/MSX2 | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-6 | Audio prolongado, HOME, reapertura y salida de aplicación | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| NEO-1 | AES/MVS y detección de romset/BIOS incorrectos | 🔧; Metal Slug carga sin archivos faltantes en Cemu/WUHB; color falla en FB-COLOR-1; resto pendiente |
+| NEO-2 | CD/CDZ, pistas y cambio de disco/formato habilitado | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; Mazy Mini correcto pero faltan BIOS ngp.zip (CRC 6232df8d/6eeb6f40). Pac-Man probado es el ZIP arcade, no la ROM Pocket 21e8cc15; clasificación incorrecta en FB-CAT-1 |
+| NEO-4 | Mandos y acciones según juego, orden y reconexión | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| NEO-5 | Assets y títulos sin renombrar ZIP/7z | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| NEO-6 | Guardados, estados, audio, HOME y reapertura | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-1 | CPS-1/2/3 desde carpeta cps con driver correcto | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-2 | Seis botones y Start/moneda; puertos según juego | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-3 | Assets arcade y etiquetas de placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-4 | Estados/miniaturas y persistencia disponible del motor | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| FB-COLOR-1 | Colores XRGB8888 y miniaturas FBNeo en CPS/Neo Geo | 🔧; usuario confirma colores solucionados en Cemu/WUHB 2026-12-01; miniaturas nuevas y Wii U/RPX pendientes |
+| FB-CAT-1 | Evitar interpretar un ZIP arcade como Pocket por coincidencia del nombre | 🔧; pacman.zip arcade en neogeo/ se resuelve como ngp_pacman; corrección aparte, sin autorización dentro de AS-10 |
+| FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
+| N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir | 🔧; OK reportado en Cemu/WUHB 2026-12-01; vibración física y RPX pendientes |
+| LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
+| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato | 🔧; prueba parcial Cemu/WUHB; FBNeo, Wii U física, RPX y LIC-1 pendientes; sin publicación nueva |
+| BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque | 🔧; arranque OK previo en Cemu/WUHB; juegos FBNeo y Wii U pendientes |
+| BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| MSX-8 | Bloqueo compartido UI durante descargas automáticas o manuales | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| AS-10 | Descargas FBNeo: portadas, fondos e información | 🔧; fallo total Cemu/WUHB por índices/metadata HTTP404; corrección autorizada: índices GitHub por tipo/familia, fuentes compartidas CPS, años arcade y metadata Pocket disponibles; 6 suites locales OK y 6 apps compiladas; pendiente Cemu/Wii U |
+| AS-9 | Descargas MSX/GBA/SNES y congelamiento de UI | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
+| UI-14 | Centrar composición del splash TV en las seis apps | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
+| NAV-12 | Navegar rápido sin lectura/decodificación de portadas en el hilo de UI | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
+| UI-15 | MSX Yamaha y stick F700 de FBNeo en iconos, splash y editor de mandos | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
+
 Fuente única de pendientes del proyecto, pensada para que **varios agentes
 queden alineados**. Antes de empezar cualquier actividad, revisar este
 archivo; al terminar un pendiente **y verificarlo en hardware**, marcarlo

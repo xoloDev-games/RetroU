@@ -85,6 +85,17 @@ public:
     void pushVpadSample(const VPADStatus &, VPADReadError) {}
     void pushWpadSamples(const std::array<WpadSnapshot, 4> &) {}
     void setSaveDirectory(const std::string &) {}
+    void setSystemDirectory(const std::string &) {}
+    void setContentSystem(const std::string &) {}
+    retrou::CoreOptions &coreOptions() { return options_; }
+    const retrou::CoreOptions &coreOptions() const { return options_; }
+    unsigned diskCount() const { return 0; }
+    unsigned diskIndex() const { return 0; }
+    bool setDisk(unsigned) { return false; }
+    void setKeyMapping(unsigned, unsigned) {}
+    void pulseButton(unsigned) {}
+    void setRumbleSettings(const std::array<bool, 4> &allowed) { session_->setRumbleSettings(allowed); }
+    uint32_t physicalSources(int port) const { return session_->physicalSources(port); }
     void setControllers(SDL_GameController *, SDL_GameController *) {}
     void setVpadEnabled(bool) {}
     void setVpadPort(int port) { vpadPort_ = port; }
@@ -99,8 +110,15 @@ public:
         devices_ = devices;
         channels_ = channels;
     }
-    void setVpadActionMap(const retrou::CoreActionMap &map) { vpadActionMap_ = map; }
-    void setWpadActionMap(const retrou::CoreActionMap &map) { proActionMap_ = map; }
+    void setVpadActionMap(const retrou::CoreActionMap &map) {
+        vpadActionMap_ = map;
+        session_->setMap(INPUT_GAMEPAD, translatedMap(map, false, INPUT_GAMEPAD));
+    }
+    void setWpadActionMap(const retrou::CoreActionMap &map) {
+        proActionMap_ = map;
+        session_->setMap(INPUT_PRO, translatedMap(map, true, INPUT_PRO));
+        session_->setMap(INPUT_CLASSIC, translatedMap(map, true, INPUT_CLASSIC));
+    }
     void setInputEnabled(bool) {}
     void setVideoOptions(int, int, int) {}
     void setExternalAudioDevice(SDL_AudioDeviceID, int) {}
@@ -154,6 +172,7 @@ private:
     }
 
     std::unique_ptr<N64Session> session_;
+    retrou::CoreOptions options_;
     std::string romPath_;
     int vpadPort_ = 0;
     int wpadPorts_[2] = {-1, -1};

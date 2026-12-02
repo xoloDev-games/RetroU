@@ -1,6 +1,7 @@
 #include "n64_input.hpp"
 
 #include "wpad_input.hpp"
+#include "rpl_core.hpp"
 
 #include <padscore/wpad.h>
 #include <vpad/input.h>
@@ -208,7 +209,7 @@ void N64InputBridge::poll(uint32_t ports[4], bool suppressConfirm)
             player_port_present(port, nowPresent);
             present_[port] = nowPresent;
         }
-        if (!connected) { ports[port] = 0; continue; }
+        if (!connected) { rumble(port, false); ports[port] = 0; continue; }
         if (device == 0) {
             input_raw raw = gamepadRaw(last_pad_);
             if (suppressConfirm) raw.buttons &= ~(source(SRC_A) | source(SRC_B));
@@ -233,6 +234,7 @@ void N64InputBridge::poll(uint32_t ports[4], bool suppressConfirm)
 void N64InputBridge::rumble(int port, bool enabled)
 {
     if (port < 0 || port >= 4) return;
+    enabled = enabled && rumble_allowed_[port];
     rumble_[port] = enabled;
     const int device = devices_[port];
     if (device == 0) {
@@ -246,9 +248,43 @@ void N64InputBridge::rumble(int port, bool enabled)
     }
 }
 
+void N64InputBridge::setRumbleAllowed(int port, bool allowed)
+{
+    if (port < 0 || port >= 4) return;
+    rumble_allowed_[port] = allowed;
+    if (!allowed) rumble(port, false);
+}
+
 void N64InputBridge::stopRumble()
 {
     for (int port = 0; port < 4; ++port) rumble(port, false);
+}
+
+uint32_t N64InputBridge::physicalSources(int port) const
+{
+    if (port < 0 || port >= 4) return 0;
+    const int device = devices_[port];
+    uint32_t mask = 0; float lx = 0, ly = 0, rx = 0, ry = 0;
+    if (device == 0 && gamepad_present_) {
+        mask = (last_pad_.hold & 0x000fffffu) & ~VPAD_BUTTON_HOME;
+        lx = last_pad_.leftStick.x; ly = last_pad_.leftStick.y;
+        rx = last_pad_.rightStick.x; ry = last_pad_.rightStick.y;
+    } else if (device > 0 && device <= 4 && channels_[device - 1] >= 0) {
+        const auto &state = wpad_input_states()[channels_[device - 1]];
+        if (!state.connected) return 0;
+        mask = (state.buttons & 0x0003ffffu) & ~WPAD_PRO_BUTTON_HOME;
+        lx = state.left_x / 32767.0f; ly = state.left_y / 32767.0f;
+        rx = state.right_x / 32767.0f; ry = state.right_y / 32767.0f;
+    }
+    if (lx < -.5f) mask |= retrou::kStickSrcLeft;
+    if (lx > .5f) mask |= retrou::kStickSrcRight;
+    if (ly < -.5f) mask |= retrou::kStickSrcDown;
+    if (ly > .5f) mask |= retrou::kStickSrcUp;
+    if (rx < -.5f) mask |= retrou::kStickRSrcLeft;
+    if (rx > .5f) mask |= retrou::kStickRSrcRight;
+    if (ry < -.5f) mask |= retrou::kStickRSrcDown;
+    if (ry > .5f) mask |= retrou::kStickRSrcUp;
+    return mask;
 }
 
 uint32_t N64InputBridge::menuPressed()

@@ -20,7 +20,9 @@ public:
     bool homePressed();
     uint32_t gamepadButtons() const { return gamepad_present_ ? last_pad_.hold : 0; }
     void rumble(int port, bool enabled);
+    void setRumbleAllowed(int port, bool allowed);
     void stopRumble();
+    uint32_t physicalSources(int port) const;
 
 private:
     std::array<int, 4> devices_{{0, -1, -1, -1}};
@@ -28,6 +30,7 @@ private:
     std::array<int, 4> types_{{-1, -1, -1, -1}};
     std::array<int, 4> present_{{-1, -1, -1, -1}};
     std::array<bool, 4> rumble_{{false, false, false, false}};
+    std::array<bool, 4> rumble_allowed_{{true, true, true, true}};
     std::array<bool, 4> motor_on_{{false, false, false, false}};
     std::array<input_map, INPUT_TYPES> maps_{};
     VPADStatus last_pad_{};
