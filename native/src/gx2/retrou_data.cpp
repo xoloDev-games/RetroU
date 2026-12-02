@@ -123,18 +123,40 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         if (system == "msx" && endsWithNoCase(name, ".mx2")) rom.platform = "msx2";
         if (system == "fbneo") {
             rom.players = platform == "pocket" ? 1 : 2;
-            if (endsWithNoCase(name, ".cue") || endsWithNoCase(name, ".ccd") || endsWithNoCase(name, ".chd") || endsWithNoCase(name, ".m3u")) rom.platform = "neocd";
+            const bool disc = endsWithNoCase(name, ".cue") || endsWithNoCase(name, ".ccd") ||
+                              endsWithNoCase(name, ".chd") || endsWithNoCase(name, ".m3u");
+            if (disc) {
+                if (platform != "neogeo") {
+                    scanTrace(library, system, "skipped reason=wrong_media expected=" + platform + " detected=neocd path=" + path);
+                    continue;
+                }
+                rom.platform = "neocd";
+            } else {
 #ifdef RETROU_FBNEO
-            auto found = std::lower_bound(std::begin(kFbnCatalog), std::end(kFbnCatalog), driver,
-                [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
-            if (found == std::end(kFbnCatalog) || driver != found->name) {
-                const std::string ngp = "ngp_" + driver;
-                found = std::lower_bound(std::begin(kFbnCatalog), std::end(kFbnCatalog), ngp,
-                    [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
-                if (found != std::end(kFbnCatalog) && ngp != found->name) found = std::end(kFbnCatalog);
-            }
-            if (found != std::end(kFbnCatalog)) { rom.title = displayUtf8(found->title); rom.platform = found->platform; rom.players = found->players; }
+                const auto lookup = [](const std::string &key) -> const FbnCatalogEntry * {
+                    const auto found = std::lower_bound(std::begin(kFbnCatalog), std::end(kFbnCatalog), key,
+                        [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
+                    return found != std::end(kFbnCatalog) && key == found->name ? found : nullptr;
+                };
+                const auto *found = lookup(driver);
+                if (!found && platform == "pocket" && driver.compare(0, 4, "ngp_") != 0)
+                    found = lookup("ngp_" + driver);
+                if (!found) {
+                    scanTrace(library, system, "skipped reason=unknown_driver expected=" + platform + " path=" + path);
+                    continue;
+                }
+                const std::string detected = found->platform;
+                const bool sameFamily =
+                    (platform == "neogeo" && detected == "neogeo") ||
+                    (platform == "pocket" && (detected == "pocket" || detected == "pocketcolor")) ||
+                    (platform == "cps" && (detected == "cps1" || detected == "cps2" || detected == "cps3"));
+                if (!sameFamily) {
+                    scanTrace(library, system, "skipped reason=wrong_family expected=" + platform + " detected=" + detected + " path=" + path);
+                    continue;
+                }
+                rom.title = displayUtf8(found->title); rom.platform = detected; rom.players = found->players;
 #endif
+            }
         }
         library.roms.push_back(std::move(rom));
         if (library.roms.size() % 64 == 0) scanTrace(library, system, "progress " + path);

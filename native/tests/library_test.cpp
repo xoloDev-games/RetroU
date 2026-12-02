@@ -1,10 +1,14 @@
 #include "gx2/retrou_data.hpp"
 #include <cassert>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 using namespace retrou;
 int main(int argc, char **argv) {
+#ifdef _MSC_VER
+    _set_error_mode(_OUT_TO_STDERR);
+#endif
     if (argc == 3) {
         Library library; library.sd_root = argv[1]; scanRoms(library, argv[2]);
         std::cout << "Read-only scan: " << library.roms.size() << " ROMs in " << argv[2] << "\n";
@@ -36,5 +40,52 @@ int main(int argc, char **argv) {
     assert(library.roms[0].favorite && library.roms[0].path == favorite);
     scanRoms(library, "msx"); assert(library.roms.size() == 2);
     assert(get("cart").platform == "msx2");
+    // The source family constrains catalog lookup, including the Pocket alias.
+    Library families; families.sd_root = root + "/fbneo-family-checks";
+    auto familyFile = [&](const std::string &name, const std::string &body = "fixture") {
+        const auto path = families.sd_root + "/retrou/roms/" + name;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+        std::ofstream(path) << body;
+    };
+    for (const char *name : {"neogeo/mslug.zip", "neogeo/sub/MSLUG2.7Z",
+             "pocket/kofr1.zip", "pocket/ngp_sonic.zip", "pocket/pacman.7z",
+             "pocket/deep/MAZYM.ZIP", "cps/sf2.zip", "cps/ssf2.7z", "cps/sub/sfiii3.zip"})
+        familyFile(name);
+    familyFile("neogeo/disc/game.cue", "FILE \"track01.bin\" BINARY\n");
+    familyFile("neogeo/disc/track01.bin");
+    const std::vector<std::string> rejected = {
+        "neogeo/kofr1.zip", "neogeo/ngp_kofr1.zip", "neogeo/pacman.zip",
+        "neogeo/mazym.7z", "neogeo/sf2.zip", "neogeo/unknown.zip",
+        "pocket/mslug.zip", "pocket/sf2.zip", "pocket/disc.cue", "pocket/unknown.zip",
+        "cps/mslug.zip", "cps/kofr1.zip", "cps/ngp_sonic.zip", "cps/game.chd",
+        "cps/pacman.zip", "cps/unknown.zip", "neogeo/neogeo.zip", "pocket/ngp.zip"
+    };
+    for (const auto &name : rejected) familyFile(name);
+    scanRoms(families, "fbneo");
+    assert(families.roms.size() == 10);
+    for (const auto &name : rejected) {
+        const auto path = families.sd_root + "/retrou/roms/" + name;
+        for (const auto &rom : families.roms) assert(rom.path != path);
+        assert(std::filesystem::exists(path)); // Never move or delete rejected content.
+    }
+    for (const auto &rom : families.roms) {
+        if (rom.path.find("/neogeo/") != std::string::npos)
+            assert(rom.platform == "neogeo" || rom.platform == "neocd");
+        else if (rom.path.find("/pocket/") != std::string::npos)
+            assert((rom.platform == "pocket" || rom.platform == "pocketcolor") && rom.players == 1);
+        else assert(rom.platform == "cps1" || rom.platform == "cps2" || rom.platform == "cps3");
+    }
+    for (const auto &rom : families.roms)
+        if (rom.driver == "pacman") assert(rom.title == "Pac-Man (World)" && rom.platform == "pocketcolor");
+    // A rescan is stable, including the uppercase root compatibility paths.
+    scanRoms(families, "fbneo"); assert(families.roms.size() == 10);
+    Library uppercase; uppercase.sd_root = families.sd_root + "/uppercase";
+    const std::string upperRoms = uppercase.sd_root + "/retrou/roms/";
+    for (const char *name : {"NEOGEO/mslug.zip", "POCKET/ngp_sonic.zip", "CPS/sf2.zip", "NEOGEO/pacman.zip"}) {
+        const auto path = upperRoms + name;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+        std::ofstream(path) << "fixture";
+    }
+    scanRoms(uppercase, "fbneo"); assert(uppercase.roms.size() == 3);
     std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets and favorites\n";
 }

@@ -32,7 +32,7 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | CPS-4 | Estados/miniaturas y persistencia disponible del motor | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | FB-COLOR-1 | Colores XRGB8888 y miniaturas FBNeo en CPS/Neo Geo | 🔧; usuario confirma colores solucionados en Cemu/WUHB 2026-12-01; miniaturas nuevas y Wii U/RPX pendientes |
-| FB-CAT-1 | Evitar interpretar un ZIP arcade como Pocket por coincidencia del nombre | 🔧; pacman.zip arcade en neogeo/ se resuelve como ngp_pacman; corrección aparte, sin autorización dentro de AS-10 |
+| FB-CAT-1 | Clasificación FBNeo limitada a la raíz neogeo/pocket/cps | 🔧; corrección autorizada 2026-12-02: alias ngp_ solo en pocket, catálogo exacto y familia acorde a raíz; archivos ajenos/desconocidos omitidos con log, sin moverlos. Seis suites host y seis pares WUHB/RPX compilados; versión local v0.2.1-pocket-test.1; Wii U/WUHB y RPX pendientes |
 | FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir | 🔧; OK reportado en Cemu/WUHB 2026-12-01; vibración física y RPX pendientes |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |

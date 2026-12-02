@@ -438,3 +438,18 @@ Ronda de cierre confirmada por el usuario el 2026-11-23:
 - DOC-2: validación final del conjunto de las cuatro WUHB, correcta en Wii U.
 
 No quedan pruebas pendientes para esta versión.
+
+
+## FB-CAT-1: raíces de FBNeo — 2026-12-02
+
+Corrección autorizada y preparada para prueba, no confirmada en hardware. No obliga a crear subcarpetas ni renombrar romsets. ZIP/7z: driver exacto del catálogo y familia acorde a la raíz; alias `ngp_` solo en Pocket. CD solo en Neo Geo. No valida el contenido de un ZIP ni identifica sectores CD de otras consolas durante escaneo. El error por BIOS/romset Pocket faltante sigue siendo NEO-3, independiente.
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| FB-CAT-1 | Dejar únicamente romsets Neo Geo compatibles directamente en `retrou/roms/neogeo/`, sin subcarpetas; arrancar y recorrer Todos/Neo Geo/Pocket/CPS. | Los juegos aparecen en Neo Geo; Pocket/CPS no reciben copias ni aliases de ellos. Contador correcto. |
+| FB-CAT-1 | Si ya se dispone de dumps propios, colocar temporalmente copias de un Pocket y un CPS conocidos en neogeo/, conservando sus nombres. | Se omiten de todas las categorías; log `wrong_family` o `unknown_driver`. Archivos intactos. |
+| FB-CAT-1 / NEO-3 | Colocar esos archivos en pocket/ y cps/, reiniciar la app; probar un Pocket con prefijo ngp_ y un nombre abreviado válido, sin duplicar el mismo juego. | Aparecen solo en su familia y con título/puertos correctos; Pocket carga si su romset y ngp.zip propios son compatibles. |
+| FB-CAT-1 | Revisar un archivo no conocido y, si existe, un descriptor CD en pocket/cps. | Omitidos con motivo en retrou_fbneo.log, sin archivos movidos o renombrados. |
+| FB-CAT-1 / NEO-1 / CPS-1 | Abrir un Neo Geo y un CPS válidos; cerrar y reabrir; probar un CD propio si está disponible. | Clasificación correcta y carga como antes; pistas/BIOS no se listan como juegos. |
+
+Registrar por separado Wii U/Aroma/WUHB y Wii U/Tiramisu/RPX, juego/build/resultado. No exigir repetir las demás pruebas ya aprobadas, ni declarar NEO-3 resuelto si faltan BIOS o contenido. Si un romset válido desaparece, compartir su nombre/ruta y líneas `rom_scan skipped`; no cambiar su extensión para forzar detección.

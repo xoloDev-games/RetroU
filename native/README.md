@@ -351,3 +351,5 @@ El mantenedor confirmó las funciones de las cuatro apps en Wii U con Aroma,
 incluidos HOME, reapertura N64, audio GBA y navegación por páginas (NAV-11).
 El usuario confirmó la ronda final de las cuatro WUHB (DOC-2) y los cuatro
 RPX en Tiramisu (REL-2) el 2026-11-23; véase [PENDIENTES.md](../PENDIENTES.md).
+
+FB-CAT-1 (2026-12-02): el escáner GX2 usa coincidencia exacta del catálogo FBNeo, limita el fallback `ngp_` a la raíz Pocket y exige la familia de la raíz de origen (también en subdirectorios y raíces mayúsculas). Solo Neo Geo acepta descriptores CD. Las omisiones escriben `rom_scan skipped reason=unknown_driver|wrong_family|wrong_media` en `retrou_fbneo.log`; no se toca el archivo. `library_test.cpp` cubre mezclas, aliases, archivos desconocidos, BIOS excluidas y reescaneos. Esta verificación de nombres/driver no valida CRC del contenido del ZIP.
