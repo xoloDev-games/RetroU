@@ -12,6 +12,7 @@ struct RomEntry {
     bool favorite = false;
     std::string platform;
     std::string driver;
+    std::string content_driver; // Canonical core driver; physical path remains the identity.
     int players = 2;
 };
 

@@ -2,50 +2,67 @@
 
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
-Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Paquete local de distribución: v0.2.0, con C-BIOS integrada; suite en docs/hardware-validation.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
+Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
 
-Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB**. AS-9/MSX-8 y CFG-ROM-5 OK; el resto del OK corresponde a las apps probadas y **excluye la validación de FBNeo**, que sigue pendiente. No hay validación nueva en Wii U física ni RPX. El bloqueo de descargas queda levantado. LIC-1 registra la revisión documental antes del pre-release autorizado; las pruebas funcionales siguen independientes.
+Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB**. AS-9/MSX-8 y CFG-ROM-5 OK; el resto del OK corresponde a las apps probadas y **excluye la validación de FBNeo**, que sigue pendiente. Actualización 2026-12-02: el usuario confirmó esta ronda en Wii U física con WUHB/Aroma; RPX sigue pendiente. Se conservan abajo los fallos nuevos y las excepciones MSX/N64. El bloqueo de descargas queda levantado. LIC-1 registra la revisión documental antes del pre-release autorizado; las pruebas funcionales siguen independientes.
 
 | ID | Prueba | Estado |
 |---|---|---|
-| DOC-3 | Extensiones por sistema, rutas de BIOS y C-BIOS integrada en el ZIP | 🔧; documentación y empaquetador implementados; rutas/referencias C-BIOS comprobadas localmente; falta prueba de instalación y arranque en SD |
-| CFG-ROM-1 | Heredar generales, preset y excepciones sin contaminar otras ROMs | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
-| CFG-ROM-2 | Plus → Este juego en biblioteca, título/contexto correctos | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
-| CFG-ROM-3 | Menú rápido accede solo a opciones de la ROM y bloquea input al core | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
-| CFG-ROM-4 | Cambios que necesitan reinicio se aplican mediante acción explícita | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
-| CFG-ROM-5 | Persistir/restablecer opciones sin borrar mapas, saves o estados anteriores | 🔧; OK usuario en Cemu/WUHB 2026-12-01 para apps probadas; FBNeo, Wii U y RPX pendientes |
-| MSX-1 | Cartuchos y presets MSX/MSX2/MSX2+/turboR, BIOS faltante | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-2 | Discos, cintas y listas M3U; cambiar disco sin entradas duplicadas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-3 | Teclado virtual, joystick y teclas por ROM sin teclas sostenidas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-4 | SRAM/medios persistentes y cuatro estados con miniaturas | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-5 | Carátulas y fondos de MSX/MSX2 | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-6 | Audio prolongado, HOME, reapertura y salida de aplicación | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| NEO-1 | AES/MVS y detección de romset/BIOS incorrectos | 🔧; Metal Slug carga sin archivos faltantes en Cemu/WUHB; color falla en FB-COLOR-1; resto pendiente |
-| NEO-2 | CD/CDZ, pistas y cambio de disco/formato habilitado | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; Mazy Mini correcto pero faltan BIOS ngp.zip (CRC 6232df8d/6eeb6f40). Pac-Man probado es el ZIP arcade, no la ROM Pocket 21e8cc15; clasificación incorrecta en FB-CAT-1 |
-| NEO-4 | Mandos y acciones según juego, orden y reconexión | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| NEO-5 | Assets y títulos sin renombrar ZIP/7z | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| NEO-6 | Guardados, estados, audio, HOME y reapertura | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-1 | CPS-1/2/3 desde carpeta cps con driver correcto | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-2 | Seis botones y Start/moneda; puertos según juego | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-3 | Assets arcade y etiquetas de placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-4 | Estados/miniaturas y persistencia disponible del motor | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| FB-COLOR-1 | Colores XRGB8888 y miniaturas FBNeo en CPS/Neo Geo | 🔧; usuario confirma colores solucionados en Cemu/WUHB 2026-12-01; miniaturas nuevas y Wii U/RPX pendientes |
-| FB-CAT-1 | Evitar interpretar un ZIP arcade como Pocket por coincidencia del nombre | 🔧; pacman.zip arcade en neogeo/ se resuelve como ngp_pacman; corrección aparte, sin autorización dentro de AS-10 |
-| FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir | 🔧; OK reportado en Cemu/WUHB 2026-12-01; vibración física y RPX pendientes |
+| BIOS-1 | Comprobación/descarga automática de BIOS requeridas al arrancar FBNeo  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| BIOS-2 | Descarga manual y cancelación desde Assets, junto a portadas/fondos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| BIOS-3 | Verificar hashes/CRC, errores de red, preservación y recuperación  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-ZIP-1 | Detectar cartuchos Pocket ZIP por CRC y conservar ruta de opciones/guardados  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-LOAD-1 | Faltantes CPS/Pocket con diagnóstico y retorno a biblioteca  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-AUD-1 | Audio y rendimiento CPS-3  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| ROM-3 | Clasificar arcade y retirar únicamente duplicados demostrados  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| REG-FB-1 | Regresión de las seis apps tras ajustes FBNeo  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| DOC-3 | Extensiones por sistema, rutas de BIOS y C-BIOS integrada en el ZIP  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CFG-ROM-1 | Heredar generales, preset y excepciones sin contaminar otras ROMs  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CFG-ROM-2 | Plus → Este juego en biblioteca, título/contexto correctos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CFG-ROM-3 | Menú rápido accede solo a opciones de la ROM y bloquea input al core  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CFG-ROM-4 | Cambios que necesitan reinicio se aplican mediante acción explícita  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CFG-ROM-5 | Persistir/restablecer opciones sin borrar mapas, saves o estados anteriores  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-1 | Cartuchos y presets MSX/MSX2/MSX2+/turboR, BIOS faltante  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-2 | Discos, cintas y listas M3U; cambiar disco sin entradas duplicadas  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-3 | Teclado virtual, joystick y teclas por ROM sin teclas sostenidas  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-4 | SRAM/medios persistentes y cuatro estados con miniaturas  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-5 | Carátulas y fondos de MSX/MSX2  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-6 | Audio prolongado, HOME, reapertura y salida de aplicación  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-1 | AES/MVS y detección de romset/BIOS incorrectos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-2 | CD/CDZ, pistas y cambio de disco/formato habilitado  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-4 | Mandos y acciones según juego, orden y reconexión  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-5 | Assets y títulos sin renombrar ZIP/7z  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NEO-6 | Guardados, estados, audio, HOME y reapertura  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CPS-1 | CPS-1/2/3 desde carpeta cps con driver correcto  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CPS-2 | Seis botones y Start/moneda; puertos según juego  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CPS-3 | Assets arcade y etiquetas de placa  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CPS-4 | Estados/miniaturas y persistencia disponible del motor  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CPS-5 | Rendimiento, audio prolongado, HOME y reapertura en cada placa  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-COLOR-1 | Colores XRGB8888 y miniaturas FBNeo en CPS/Neo Geo  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-CAT-1 | Clasificación FBNeo limitada a la raíz neogeo/pocket/cps  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
-| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato | 🔧; prueba parcial Cemu/WUHB; FBNeo, Wii U física, RPX y LIC-1 pendientes; sin publicación nueva |
-| BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque | 🔧; arranque OK previo en Cemu/WUHB; juegos FBNeo y Wii U pendientes |
-| BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| MSX-8 | Bloqueo compartido UI durante descargas automáticas o manuales | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| AS-10 | Descargas FBNeo: portadas, fondos e información | 🔧; fallo total Cemu/WUHB por índices/metadata HTTP404; corrección autorizada: índices GitHub por tipo/familia, fuentes compartidas CPS, años arcade y metadata Pocket disponibles; 6 suites locales OK y 6 apps compiladas; pendiente Cemu/Wii U |
-| AS-9 | Descargas MSX/GBA/SNES y congelamiento de UI | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
-| UI-14 | Centrar composición del splash TV en las seis apps | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
-| NAV-12 | Navegar rápido sin lectura/decodificación de portadas en el hilo de UI | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
-| UI-15 | MSX Yamaha y stick F700 de FBNeo en iconos, splash y editor de mandos | 🔧; OK usuario en Cemu/WUHB; no valida ejecución de juegos FBNeo ni Wii U/RPX |
+| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato  | 🔧; usuario confirma todas las pruebas de v0.2.2-fixes.1 el 2026-12-02; entorno previo Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| MSX-8 | Bloqueo compartido UI durante descargas automáticas o manuales  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| AS-10 | Descargas FBNeo: portadas, fondos e información  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| AS-9 | Descargas MSX/GBA/SNES y congelamiento de UI  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| UI-14 | Centrar composición del splash TV en las seis apps  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NAV-12 | Navegar rápido sin lectura/decodificación de portadas en el hilo de UI  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| UI-15 | MSX Yamaha y stick F700 de FBNeo en iconos, splash y editor de mandos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| BIOS-4 | MSX: BIOS originales verificadas, perfiles compatibles y descarga automática/manual sin perder C-BIOS | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| UI-16 | Assets: estado BIOS, progreso y ayuda sin solapamientos | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| FB-VIDEO-1 | Cambiar Neo Geo/Pocket/CPS sin corrupción visual en ambos sentidos | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| NAV-13 | Menú rápido: Ajustes, con alcance exclusivo de la ROM | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CTRL-14 | Controles del menú rápido: tarjetas, orden y editor iguales a Ajustes principales | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| CTRL-15 | FBNeo: Puño ×3 y Patada ×3 asignables; tres indicadores verdes y persistencia | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| N64-16 | Resident Evil 2: diagnóstico de detección de Rumble Pak | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| N64-17 | Guardar/cargar sin cerrar menú rápido, confirmación real y miniatura actualizada | ✅ 2026-12-02; usuario confirma las pruebas pendientes de estados OK; continuidad con Wii U física WUHB/Aroma. RPX/Tiramisu sin confirmación explícita de esta ronda |
+| SAVE-3 | Toast de guardado/carga real, ranura y error en NES/SNES/GBA/MSX/FBNeo | ✅ 2026-12-02; usuario confirma las pruebas pendientes de estados OK; continuidad con Wii U física WUHB/Aroma. RPX/Tiramisu sin confirmación explícita de esta ronda |
 
 Fuente única de pendientes del proyecto, pensada para que **varios agentes
 queden alineados**. Antes de empezar cualquier actividad, revisar este

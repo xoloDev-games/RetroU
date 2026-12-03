@@ -27,7 +27,7 @@ Esta tabla cruza el filtro de biblioteca de RetroU con los formatos de los motor
 | FBNeo: CPS-2 | `sd:/retrou/roms/cps/cps2/` | `.zip`, `.7z` del romset FBNeo |
 | FBNeo: CPS-3 | `sd:/retrou/roms/cps/cps3/` | `.zip`, `.7z` del romset FBNeo |
 
-Las subcarpetas `aes-mvs`, `cd`, `mono`, `color`, `cps1`, `cps2` y `cps3` organizan los juegos; también se pueden dejar directamente en `neogeo/`, `pocket/` y `cps/`, respectivamente. RetroU recorre subcarpetas y obtiene la placa o plataforma del driver, no del nombre de la subcarpeta. No usar carpetas nuevas `roms/fbneo/`, `roms/cps1/` o `roms/ngp/`: no son las raíces que escanea esta app.
+Las subcarpetas `aes-mvs`, `cd`, `mono`, `color`, `cps1`, `cps2` y `cps3` organizan los juegos; también se pueden dejar directamente en `neogeo/`, `pocket/` y `cps/`, respectivamente. RetroU recorre subcarpetas, pero cada raíz limita la familia admitida: `neogeo/` acepta AES/MVS y CD/CDZ, `pocket/` solo Pocket/Color y `cps/` solo CPS-1/2/3. No es obligatorio crear subcarpetas. La búsqueda abreviada `ngp_` se permite únicamente en `pocket/`; ZIP/7z sin coincidencia exacta en el catálogo de esta revisión, o de otra familia, se omiten del listado y del contador. Se registra el motivo en `retrou/retrou_fbneo.log` (`unknown_driver`, `wrong_family` o `wrong_media`), sin mover ni renombrar archivos. Dentro de la raíz correcta, el driver determina la plataforma concreta, no el nombre de la subcarpeta. El nombre de romset validado no garantiza el contenido del ZIP: el core comprueba archivos, CRC y BIOS al cargarlo. Los descriptores CD se aceptan solo en `neogeo/`; esta corrección no inspecciona sectores de discos para identificar otras consolas. No usar carpetas nuevas `roms/fbneo/`, `roms/cps1/` o `roms/ngp/`: no son las raíces que escanea esta app.
 
 Fuera de FBNeo, extraer ZIP/7z antes de copiar. Un ZIP de Pocket no se obtiene comprimiendo arbitrariamente un `.ngp`/`.ngc`: el nombre del archivo y su contenido deben coincidir con el DAT FBNeo. No renombrar ZIP/7z arcade; los clones pueden necesitar también su set padre. La extensión `.bin` de una pista CD, o `.img`/`.sub` asociados a un CCD, no es una entrada de juego independiente: conservar esos archivos junto al CUE/CCD y seleccionar el descriptor. Una ISO suelta no se lista; `.unif`, `.swc`, `.bs`, `.st` y `.sgb` tampoco están expuestas por el filtro actual aunque algún motor las anuncie. No cambiar extensiones para simular conversiones.
 
@@ -67,7 +67,7 @@ Usar preset **Automático** para cartuchos. C-BIOS es firmware libre independien
 
 ### BIOS originales aportadas por el usuario
 
-El core también admite las máquinas y BIOS originales compatibles con blueMSX. El usuario puede aportar firmware que tenga derecho a utilizar; RetroU no incorpora ni descarga automáticamente BIOS originales de fabricantes en sus paquetes públicos. Redistribuir un archivo requiere verificar la autorización correspondiente: que figure en una descarga de Internet o junto a un emulador no acredita por sí solo ese permiso. C-BIOS se conserva como alternativa libre para cartuchos.
+El core también admite las máquinas y BIOS originales compatibles con blueMSX. El usuario puede aportar firmware que tenga derecho a utilizar; El ZIP público no incorpora BIOS originales de fabricantes. En la consola, MSX comprueba y descarga los archivos faltantes al iniciar (opción desactivable) y desde Ajustes → Assets → Descargar BIOS faltantes; X cancela. También se pueden instalar manualmente. Redistribuir un archivo requiere verificar la autorización correspondiente: que figure en una descarga de Internet o junto a un emulador no acredita por sí solo ese permiso. C-BIOS se conserva como alternativa libre para cartuchos.
 
 Instalar el árbol de máquinas blueMSX conservando exactamente las rutas de sus `config.ini`. Ejemplo de ubicación para la definición estándar MSX2:
 
@@ -82,7 +82,7 @@ Estos son ejemplos de rutas, no una lista completa de firmware: cada máquina pu
 
 En la ROM seleccionada, abrir **+ → Este juego → Preset de máquina** y elegir MSX, MSX2, MSX2+ o turboR según el juego y la máquina instalada; iniciar la ROM o usar **Reiniciar y aplicar** si ya estaba abierta. **Automático** deja elegir al core y puede recurrir a C-BIOS si falta la máquina original. Discos, cintas y programas BASIC requieren la máquina y el firmware que les correspondan; no basta con el paquete C-BIOS de cartuchos. Probar una BIOS original puede ayudar a comparar compatibilidad, pero no constituye una corrección demostrada de los bloqueos reportados.
 
-No se exige un archivo manual por juego. Seleccionar la ROM → **+ → Este juego** → preset Automático/MSX/MSX2/MSX2+/turboR. Automático deja decidir al motor; si un juego requiere otra máquina, guardar la excepción. Las demás opciones que publica blueMSX aparecen debajo. Durante la partida: HOME → Este juego → **Abrir teclado virtual**. El teclado propio de blueMSX usa el mando y Select alterna su visibilidad. X/Y/R pueden enviar Espacio, Enter, F1..F5 o Escape por ROM; soltar el botón suelta la tecla. HOME queda reservado para RetroU. Para M3U con varios discos, **Disco n / total** cambia el medio con expulsión e inserción.
+No se exige un archivo manual por juego. Seleccionar la ROM → **+ → Este juego** → preset Automático/MSX/MSX2/MSX2+/turboR. Automático deja decidir al motor; si un juego requiere otra máquina, guardar la excepción. Las demás opciones que publica blueMSX aparecen debajo. Durante la partida: HOME → Ajustes → **Abrir teclado virtual**. El teclado propio de blueMSX usa el mando y Select alterna su visibilidad. X/Y/R pueden enviar Espacio, Enter, F1..F5 o Escape por ROM; soltar el botón suelta la tecla. HOME queda reservado para RetroU. Para M3U con varios discos, **Disco n / total** cambia el medio con expulsión e inserción.
 
 ## Datos y navegación FBNeo
 
@@ -125,7 +125,7 @@ Tema, biblioteca, salida TV/GamePad y frecuencia/búfer de audio son generales. 
 
 ## Vibración N64
 
-Ajustes → Controles → seleccionar Mando 1..4 → **Vibración mando n** cambia la preferencia general. + → Este juego o HOME → Este juego permite General/Sí/No por puerto. Se usa el Rumble Pak del motor con su comportamiento original de Controller Pak; no se inventa vibración en juegos sin soporte. Se detiene al pausar, desconectar, reasignar y cerrar. Los estados antiguos se conservan.
+Ajustes → Controles → seleccionar Mando 1..4 → **Vibración mando n** cambia la preferencia general. + → Este juego o HOME → Ajustes permite General/Sí/No por puerto. Se usa el Rumble Pak del motor con su comportamiento original de Controller Pak; no se inventa vibración en juegos sin soporte. Se detiene al pausar, desconectar, reasignar y cerrar. Los estados antiguos se conservan.
 
 Todas estas funciones deben pasar la [suite de hardware](hardware-validation.md) antes de declararse estables.
 
@@ -134,3 +134,27 @@ Todas estas funciones deben pasar la [suite de hardware](hardware-validation.md)
 MSX/MSX2/GBA/SNES consultan el catálogo y los PNG del repositorio oficial `libretro-thumbnails` de GitHub; N64 conserva esa ruta. Si no se dispone de un catálogo válido o cacheado, la app informa del fallo sin probar miles de nombres a ciegas. Un título sin coincidencia puede necesitar un nombre canónico o carecer de carátula: no todos los fallos son de conexión. Un reemplazo fallido conserva la imagen anterior y un lote sin portadas nuevas no provoca un refresco de caché. La metadata sigue actualizándose al inicio incluso con auto-descarga de imágenes desactivada.
 
 Si la UI deja de responder, conservar `sd:/retrou/retrou_ui_<app>.log`, el log por app y el compartido, además del log de Cemu si se usó. El observador independiente registra etapas/frame/input/descarga de manera acotada y no fuerza reinicios ni cambia el control del juego. En Cemu no se usa el menú del sistema Wii U como comprobación. El guardado por ROM crea solo los directorios ausentes a partir del ancestro existente más cercano; un fallo deja ruta, etapa y errno en el log. Mantener backups y datos anteriores al actualizar.
+
+## Diagnóstico de ROMsets FBNeo
+
+Ver [ROMsets FBNeo](fbneo-romsets.md) para nombres largos Pocket, BIOS exactas, claves CPS-2, otras placas arcade y audio CPS-3. La identificación Pocket ZIP no depende de metadata descargada. Un título visible no demuestra que estén presentes todas sus dependencias.
+
+## Descarga de BIOS FBNeo — v0.2.1-bios.1
+
+FBNeo comprueba al iniciar las BIOS de las familias con juegos reconocidos: Neo Geo AES/MVS, CD y Pocket/Color. Las ausentes, corruptas o incompletas se descargan en segundo plano antes de las imágenes, usando la misma cola. Las BIOS válidas ya instaladas se conservan sin solicitudes de red. Solo CPS o biblioteca vacía no necesitan estas BIOS.
+
+Ajustes → Assets añade **Descargar BIOS faltantes (A)** y **BIOS al iniciar: Sí/No**. La segunda viene activada, es independiente de la auto-descarga de imágenes y se guarda en `retrou/config/fbneo/bios.conf`. La descarga manual funciona con la automática desactivada. X cancela las descargas y la cola; esperar a que termine la cancelación antes de reintentar. La biblioteca sigue accesible; si intentas abrir un juego antes de tener su BIOS, puede informar todavía de un archivo faltante.
+
+Origen: [Abdess/retrobios](https://github.com/Abdess/retrobios), revisión fijada `f51802ab31570675f8a5fd1d846b79d869538075`. Cada descarga tiene límite de tamaño y SHA-256 esperado; se descomprimen entradas en memoria con límites y se comprueban sus CRC reales. No se ejecutan instaladores del repositorio. Los ZIP válidos recomprimidos o con nombres internos diferentes se aceptan por contenido, no por el hash del archivo comprimido.
+
+Instalación: `retrou/config/fbneo/system/fbneo/ngp.zip`, `neogeo.zip`, `neocdz.zip`. Antes se comprueban también `system/` y los directorios de juegos, incluidos subdirectorios. No se mezclan archivos de dos ZIP incompletos. Si se reemplaza una copia inválida, queda `.bak.n` sin sobrescribir respaldos anteriores. Un fallo de red/hash/CRC/cancelación conserva el archivo previo; no instala archivos parciales. Las imágenes y BIOS no se descargan simultáneamente. Tras un fallo se reintenta manualmente o en el siguiente arranque, sin bucle de reintentos durante la sesión.
+
+Esta comprobación cubre las BIOS estándar requeridas; si eliges una variante opcional de BIOS desde el core, su imagen también debe estar en tu romset. Las claves y datos CPS-2 forman parte de cada juego: este gestor no los descarga como BIOS. C-BIOS MSX sigue incluida de fábrica; no se descargan automáticamente BIOS MSX originales.
+
+Las BIOS originales **no están incluidas en los ZIP de distribución ni en las fuentes**. La [licencia del repositorio](https://github.com/Abdess/retrobios/blob/main/LICENSE) excluye esos archivos de sus términos MIT; su descarga no concede derechos nuevos. PS1 y Dreamcast quedan para sus ramas/alcances futuros, sin motores ni descargas de esos sistemas activados en esta tanda. [Suite completa de hardware](hardware-suite-v0.2.1.md).
+
+### Actualización de BIOS MSX y controles
+
+El catálogo fijado de RetroBIOS instala las referencias completas de los perfiles **MSX, MSX2, MSX2+ y MSXturboR** de nuestra revisión de blueMSX, incluidas ROMs de disco/música cuando el perfil las requiere. Destino: `sd:/retrou/config/msx/system/Machines/Shared Roms/`; las configuraciones se sitúan en `Machines/<perfil>/config.ini` y las bases en `Databases/`. Se verifican SHA-256 y límites antes de instalar. Un archivo reemplazado conserva su copia `.bak.n`; las configuraciones de máquina existentes no se reemplazan. C-BIOS permanece intacta y sigue incluida en el ZIP. Si faltan componentes o falla la red, reintentar desde Assets; un perfil explícito incompleto se rechaza antes de iniciar el motor, indicando la referencia faltante. La compilación/distribución no descarga ni empaqueta ese firmware.
+
+Durante una ROM, **HOME → Ajustes → Controles** permite asignar puertos, cambiar orden y mapear con el flujo de Ajustes principales. Guarda excepciones para esa ROM; al cerrar se restauran generales. En FBNeo se añaden **Puño ×3** y **Patada ×3**, inicialmente sin asignar. A/Y/X operan igual que en otras acciones; se iluminan los tres botones del combo seleccionado. El efecto depende de que el driver FBNeo ofrezca esa macro de lucha. No son secuencias ni autofire.

@@ -11,6 +11,7 @@ import re
 
 def generate(source, output):
     games = {}
+    pocket_roms = []
     for group in ("capcom", "cps3", "neogeo", "pst90s"):
         paths = (source / "src/burn/drv" / group).glob("*.cpp")
         for path in paths:
@@ -38,6 +39,16 @@ def generate(source, output):
                 except (SyntaxError, ValueError, AttributeError):
                     continue
                 games[name] = (title, platform, 1 if platform in ("pocket", "pocketcolor") else int(hardware[2]))
+                if platform in ("pocket", "pocketcolor"):
+                    rom_info = re.search(r"\b(\w+)RomInfo\b", body)
+                    desc = re.search(r"BurnRomInfo\s+" + re.escape(rom_info[1]) + r"RomDesc\[\]\s*=\s*\{(.*?)\n\};", text, re.S) if rom_info else None
+                    if not desc:
+                        raise SystemExit(f"Missing Pocket ROM description: {name}")
+                    carts = re.findall(r'\{\s*"[^"\n]+"\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,[^\n]*BRF_PRG[^\n]*\}', desc[1])
+                    if len(carts) != 1:
+                        raise SystemExit(f"Expected single Pocket cartridge: {name}")
+                    size, crc = (int(value, 0) for value in carts[0])
+                    pocket_roms.append((size, crc, name))
     if len(games) < 200:
         raise SystemExit(f"Incomplete FBNeo catalog: {len(games)} drivers")
     platforms = {game[1] for game in games.values()}
@@ -49,6 +60,9 @@ def generate(source, output):
              "static const FbnCatalogEntry kFbnCatalog[] = {"]
     for name, (title, platform, players) in sorted(games.items()):
         lines.append("    {" + ", ".join((json.dumps(name, ensure_ascii=False), json.dumps(title, ensure_ascii=False), json.dumps(platform), str(players))) + "},")
+    lines += ["};", "struct FbnPocketRom { unsigned size, crc; const char *driver; };", "static const FbnPocketRom kFbnPocketRoms[] = {"]
+    for size, crc, name in sorted(pocket_roms):
+        lines.append(f'    {{{size}u, 0x{crc:08x}u, {json.dumps(name)}}},')
     output.write_text("\n".join(lines + ["};", ""]), encoding="utf-8")
     print(f"FBNeo catalog: {len(games)} drivers")
 

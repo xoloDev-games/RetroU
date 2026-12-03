@@ -1,5 +1,7 @@
 # Suite de pruebas — MSX/FBNeo y ajustes por ROM (2026-12-01)
 
+> Actualización 2026-12-02: el usuario confirmó la ronda y las pruebas pendientes de estados OK en continuidad con Wii U WUHB/Aroma. Esta suite conserva los casos originales; prevalece el [registro v0.2.2](hardware-release-v0.2.2.md). RPX/Tiramisu sigue pendiente de confirmación para esta ronda (REL-4).
+
 **Esta compilación está pendiente de Wii U física.** Las marcas OK de v0.1.0 más abajo son históricas y no validan esta tanda. Paquete actual: `v0.2.0`, con C-BIOS integrada; binarios de la ronda anterior, sin cambios de motor. Preparado para pre-release autorizado bajo xoloDev-games; no representa validación física.
 
 ## Resultado comunicado de la ronda anterior — 2026-12-01
@@ -122,7 +124,7 @@ Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu
 |---|---|---|
 | CFG-ROM-1 | En generales cambiar mapa/imagen. En ROM A crear una excepción; abrir ROM B sin excepción, volver a A. Cambiar luego el ajuste general. | A conserva solo sus excepciones; B hereda el cambio. No quedan opciones de la ROM anterior. En N64 usar vibración/mapas; en MSX añadir preset. |
 | CFG-ROM-2 | Seleccionar A, + → Este juego; salir, seleccionar B y repetir. Abrir desde las tres vistas. | Título/contexto correctos; los generales siguen accesibles desde biblioteca. La edición no ejecuta la ROM. |
-| CFG-ROM-3 | En partida HOME → Este juego → Controles; navegar, mapear y volver. Mantener A un instante al cerrar. | Juego pausado, ningún botón del menú llega al core; al soltar vuelve el control. Solo opciones de esa ROM, sin tema/biblioteca/frecuencia globales. |
+| CFG-ROM-3 | En partida HOME → Ajustes → Controles; navegar, mapear y volver. Mantener A un instante al cerrar. | Juego pausado, ningún botón del menú llega al core; al soltar vuelve el control. Solo opciones de esa ROM, sin tema/biblioteca/frecuencia globales. |
 | CFG-ROM-4 | Cambiar una opción de máquina/core durante partida; usar Reiniciar y aplicar. Repetir desde biblioteca antes de cargar. | Se indica necesidad de reinicio; el reinicio carga el mismo juego con la opción guardada. No se ejecutan dos motores. N64 reinicia su sesión completa. |
 | CFG-ROM-5 | Guardar excepciones, cerrar app y volver. Restablecer ajustes del juego. Probar una ROM que ya tuviera rom-maps/ y un estado antiguo. | Persisten excepciones, «General» vuelve a heredar. Reset no borra SRAM/estados/favoritos/mapas históricos. Las acciones sin mapear siguen sin mapear. |
 
@@ -132,7 +134,7 @@ Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu
 |---|---|---|
 | MSX-1 | Cartuchos MSX y MSX2 con Auto; probar juegos compatibles con presets MSX/MSX2/MSX2+/turboR. Probar sin carpeta Machines y después con una definición cuyo firmware falte. | Inicio con BIOS correctas; el preset se limita a esa ROM. El error vuelve a biblioteca sin bloqueo ni falso éxito; log identificable. Auto no promete detectar todos los dumps. |
 | MSX-2 | DSK, CAS y M3U de dos discos en subcarpeta. Cambiar Disco desde Este juego, continuar. Probar CUE/M3U con una referencia faltante. | Una entrada por conjunto; orden de medios conservado; expulsión/cambio/inserción real. Mensaje claro si falta un archivo. Las cintas que requieran comandos usan teclado, sin scripts automáticos ocultos. |
-| MSX-3 | Dos mandos en juego compatible. HOME → Este juego → Abrir teclado virtual; escribir/Enter y cerrar con Select. Asignar X a Espacio y Y a F1 en una ROM; mantener/soltar. | OSK navegable con mando, un solo teclado visible, joystick y teclas funcionan, no quedan teclas sostenidas al pausar/salir. Otra ROM hereda sin esos atajos. |
+| MSX-3 | Dos mandos en juego compatible. HOME → Ajustes → Abrir teclado virtual; escribir/Enter y cerrar con Select. Asignar X a Espacio y Y a F1 en una ROM; mantener/soltar. | OSK navegable con mando, un solo teclado visible, joystick y teclas funcionan, no quedan teclas sostenidas al pausar/salir. Otra ROM hereda sin esos atajos. |
 | MSX-4 | En juego con SRAM guardar internamente; cerrar y reabrir. Guardar/cargar cuatro slots, revisar miniaturas; verificar progreso de disco cuando el motor lo soporte. | Datos/miniaturas recuperados y separados de otros juegos del mismo nombre en otra ruta. No anunciar escritura de medios si ese juego/core no la permite. |
 | MSX-5 | Descargar portadas/fondos de cartucho MSX y MX2 con nombre del catálogo. Cancelar/salir y volver. | Assets de MSX/MSX2 correctos; fallo individual visible sin dañar archivos anteriores. |
 | MSX-6 | Jugar 30 minutos; HOME varias veces; salir del juego, abrirlo de nuevo y luego otro. HOME en biblioteca/ajustes y Cerrar aplicación desde partida. | Audio continuo, sin basura visual, mandos activos, sin congelamiento y regreso correcto al sistema. |
@@ -438,3 +440,39 @@ Ronda de cierre confirmada por el usuario el 2026-11-23:
 - DOC-2: validación final del conjunto de las cuatro WUHB, correcta en Wii U.
 
 No quedan pruebas pendientes para esta versión.
+
+
+## FB-CAT-1: raíces de FBNeo — 2026-12-02
+
+Corrección autorizada y preparada para prueba, no confirmada en hardware. No obliga a crear subcarpetas ni renombrar romsets. ZIP/7z: driver exacto del catálogo y familia acorde a la raíz; alias `ngp_` solo en Pocket. CD solo en Neo Geo. No valida el contenido de un ZIP ni identifica sectores CD de otras consolas durante escaneo. El error por BIOS/romset Pocket faltante sigue siendo NEO-3, independiente.
+
+| ID | Pasos | Resultado esperado |
+|---|---|---|
+| FB-CAT-1 | Dejar únicamente romsets Neo Geo compatibles directamente en `retrou/roms/neogeo/`, sin subcarpetas; arrancar y recorrer Todos/Neo Geo/Pocket/CPS. | Los juegos aparecen en Neo Geo; Pocket/CPS no reciben copias ni aliases de ellos. Contador correcto. |
+| FB-CAT-1 | Si ya se dispone de dumps propios, colocar temporalmente copias de un Pocket y un CPS conocidos en neogeo/, conservando sus nombres. | Se omiten de todas las categorías; log `wrong_family` o `unknown_driver`. Archivos intactos. |
+| FB-CAT-1 / NEO-3 | Colocar esos archivos en pocket/ y cps/, reiniciar la app; probar un Pocket con prefijo ngp_ y un nombre abreviado válido, sin duplicar el mismo juego. | Aparecen solo en su familia y con título/puertos correctos; Pocket carga si su romset y ngp.zip propios son compatibles. |
+| FB-CAT-1 | Revisar un archivo no conocido y, si existe, un descriptor CD en pocket/cps. | Omitidos con motivo en retrou_fbneo.log, sin archivos movidos o renombrados. |
+| FB-CAT-1 / NEO-1 / CPS-1 | Abrir un Neo Geo y un CPS válidos; cerrar y reabrir; probar un CD propio si está disponible. | Clasificación correcta y carga como antes; pistas/BIOS no se listan como juegos. |
+
+Registrar por separado Wii U/Aroma/WUHB y Wii U/Tiramisu/RPX, juego/build/resultado. No exigir repetir las demás pruebas ya aprobadas, ni declarar NEO-3 resuelto si faltan BIOS o contenido. Si un romset válido desaparece, compartir su nombre/ruta y líneas `rom_scan skipped`; no cambiar su extensión para forzar detección.
+
+## Ronda FBNeo 2026-12-02 — v0.2.1-fbneo.1
+
+Solo compilación y pruebas host; no hay OK nuevo de Wii U. Consultar [ROMsets y BIOS](fbneo-romsets.md) antes de probar.
+
+| ID | Procedimiento | Resultado esperado |
+|---|---|---|
+| FB-ZIP-1 / FB-CAT-1 | Reiniciar con la colección organizada, sin descarga de metadata; revisar categorías y cartuchos Pocket de nombre largo. | 120 entradas actuales: 63 Neo Geo, 10 Pocket, 47 CPS. Tennis incompatible omitido; BIOS fuera de lista. Nombres físicos, favoritos y opciones intactos. |
+| FB-LOAD-1 / NEO-3 | Intentar Pocket sin ngp.zip; instalar después las BIOS propias con CRC indicados y abrir Mazy y otro cartucho. Probar cierre/reapertura. | Sin BIOS: diagnóstico en biblioteca y lista completa en log, sin guardar estado erróneo. Con BIOS/romset compatibles: juego, controles y HOME; alias temporal limpiado. |
+| FB-LOAD-1 / CPS-1 | Abrir avsp europeo reparado y un CPS-1; intentar avspu/megaman2 todavía sin clave. | Juegos completos cargan; faltantes retornan a biblioteca, sin pantalla blanca permanente ni desactivar CRC. Probar de nuevo tras instalar romsets propios compatibles. |
+| FB-AUD-1 / CPS-5 | Reiniciar FBNeo en frecuencia Automática; jugar CPS-3 30 min y alternar HOME/cierre/segunda ROM. | Audio estable; comparar FPS y guardar logs FBNeo timing. No declarar velocidad completa sin medida Wii U. Repetir si se elige frecuencia manual. |
+| ROM-3 | Revisar arcade-systems.csv y respaldos de la auditoría local; abrir SFA2 europeo y Puzzle Bobble. | Ningún original perdido; 45 arcade ajenos conservados, fuera del registro reducido. Variante SFA2 antigua fuera de biblioteca. |
+| REG-FB-1 | Abrir MSX con C-BIOS, NES, SNES, GBA y N64; revisar audio/HOME, carga y ajustes por ROM. | Sin regresión; N64-15, AS-10, NEO-2/4/5/6, CPS-2/3/4 y REL-4 conservan sus verificaciones pendientes. |
+
+## Suite actual consolidada — v0.2.1-bios.1
+
+La lista completa vigente para las seis apps es [hardware-suite-v0.2.1.md](hardware-suite-v0.2.1.md): 45 pruebas de Wii U, incluyendo BIOS-1/2/3, más LIC-1 documental. Conserva todos los pendientes MSX/FBNeo, ajustes por ROM, rumble N64, descargas y formatos WUHB/RPX. No marca OK físicos a partir de Cemu o pruebas host.
+
+### Resultado Wii U y nueva ronda — 2026-12-02
+
+El usuario aclaró que los resultados de v0.2.1-bios.1 fueron WUHB/Aroma en Wii U física; aprobó las pruebas salvo MSX-1..8 y la vibración de Resident Evil 2. Los fallos nuevos de textura FBNeo entre sistemas, textos Assets, etiqueta Ajustes y controles rápidos se registran por separado en PENDIENTES. No extender ese OK al nuevo código ni a RPX. Suite acotada de repetición: [v0.2.2-fixes.1](hardware-suite-v0.2.2.md).

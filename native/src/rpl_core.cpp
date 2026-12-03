@@ -1,5 +1,9 @@
+#include "state_file.hpp"
+#include "action_mapping.hpp"
+#include "msx_machine.hpp"
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
+#include "rom_settings.hpp"
 #include <padscore/wpad.h>
 #include <vpad/input.h>
 
@@ -72,6 +76,7 @@ void RplCore::coreLog(enum retro_log_level level, const char *format, ...)
     char buffer[2048]; va_list args; va_start(args, format);
     std::vsnprintf(buffer, sizeof(buffer), format, args); va_end(args);
     if (instance_) {
+        if (instance_->loading_content_) instance_->load_diagnostics_.consume(buffer);
         if (level >= RETRO_LOG_ERROR || (level >= RETRO_LOG_WARN && instance_->last_message_.empty())) instance_->last_message_ = buffer;
         instance_->log(std::string("Core: ") + buffer);
     }
@@ -287,12 +292,22 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
     while (SDL_GetQueuedAudioSize(audio_device_) > target_bytes &&
            SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING &&
            SDL_GetTicks() - wait_start < 100u) SDL_Delay(1);
+#ifdef RETROU_FBNEO
+    perf_audio_wait_ms_ += SDL_GetTicks() - wait_start;
+#endif
     /* Recover if the output device stalled rather than growing without bound. */
     const uint32_t max_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u / 2u;
     if (SDL_GetQueuedAudioSize(audio_device_) > max_bytes) {
         log("Audio queue exceeded 500 ms; dropping stale samples");
         SDL_ClearQueuedAudio(audio_device_);
     }
+#ifdef RETROU_FBNEO
+    if (nearUnityAudioRates(sample_rate_, audio_device_rate_)) {
+        const auto converted = near_unity_audio_.convert(data, frames, sample_rate_, audio_device_rate_, audio_volume_);
+        if (!converted.empty()) SDL_QueueAudio(audio_device_, converted.data(), static_cast<Uint32>(converted.size() * sizeof(int16_t)));
+        return;
+    }
+#endif
     if (sample_rate_ != audio_device_rate_) {
         if (audio_resample_kernel_.empty()) return;
         if (audio_resample_buffer_.empty()) {
@@ -354,7 +369,14 @@ void RplCore::prepareAudioResampler()
     audio_resample_kernel_.clear();
     audio_resample_buffer_.clear();
     audio_resample_position_ = 0.0;
+    near_unity_audio_.reset();
     if (sample_rate_ == audio_device_rate_ || audio_device_rate_ <= 0) return;
+#ifdef RETROU_FBNEO
+    if (nearUnityAudioRates(sample_rate_, audio_device_rate_)) {
+        log("Audio clock drift resampler: " + std::to_string(sample_rate_) + " -> " + std::to_string(audio_device_rate_) + " Hz");
+        return;
+    }
+#endif
 
     // RetroArch resamples core PCM before submitting it to Wii U's 48 kHz
     // output. Use a windowed-sinc low-pass here so mGBA's 65,536 Hz signal
@@ -454,11 +476,7 @@ void RplCore::inputPollCallback()
 // cualquiera de ellas está pulsada. Acción == bit retro (0..11).
 static void applyActionMap(const CoreActionMap &m, uint32_t hold, uint16_t &state)
 {
-    for (int a = 0; a < CoreActionMap::kMaxActions; ++a) {
-        if (m.sources[a] != 0 && (m.sources[a] & hold)) {
-            state |= static_cast<uint16_t>(1u << a);
-        }
-    }
+    state |= mappedJoypadState(m.sources.data(), CoreActionMap::kMaxActions, hold);
 }
 
 // Direcciones de los sticks L/R como fuentes pseudo (misma convención de
@@ -780,12 +798,52 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
             }
         }
     }
+    if (content_system_ == "msx" || content_system_ == "msx2") {
+        const char *selected = core_options_.get("bluemsx_msxtype");
+        std::string machine = selected ? selected : "Auto", missing;
+        if (machine != "Auto" && !msxMachineReady(system_directory_, machine, missing)) {
+            error = "BIOS MSX incompleta: " + missing + ". Revisa Assets > BIOS";
+            log(error); return false;
+        }
+    }
     retro_game_info game{};
     rom_path_ = rom_path;
     audio_resample_position_ = 0.0;
     audio_resample_buffer_.clear();
     log("RplCore loadGame " + rom_path_);
     game.path = rom_path_.c_str();
+#ifdef RETROU_FBNEO
+    if (content_system_ == "pocket" || content_system_ == "pocketcolor") {
+        if (content_driver_.size() <= 4 || content_driver_.compare(0, 4, "ngp_") != 0 || content_driver_.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_", 4) != std::string::npos) {
+            error = "No se pudo identificar el cartucho Pocket"; return false;
+        }
+        const std::string directory = system_directory_ + "/fbneo/pocket-cache";
+        const auto dot = rom_path.find_last_of('.');
+        std::string extension = dot == std::string::npos ? "" : rom_path.substr(dot);
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return std::tolower(c); });
+        const auto slash = rom_path.find_last_of("/\\");
+        std::string stem = rom_path.substr(slash == std::string::npos ? 0 : slash + 1, dot - (slash == std::string::npos ? 0 : slash + 1));
+        std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (stem != content_driver_.substr(4)) {
+            content_alias_ = directory + "/" + content_driver_.substr(4) + extension;
+            if ((extension != ".zip" && extension != ".7z") || !makeDataDirectory(directory) || !copyPocketAlias(rom_path, content_alias_)) {
+                content_alias_.clear(); error = "No se pudo preparar el cartucho en retrou/config/fbneo/system/fbneo/pocket-cache"; return false;
+            }
+            // Preserve the documented game-directory BIOS lookup for long names.
+            const std::string adjacent = rom_path.substr(0, slash + 1) + "ngp.zip";
+            std::ifstream bios(adjacent, std::ios::binary);
+            if (bios) {
+                bios.close(); content_alias_bios_ = directory + "/ngp.zip";
+                if (!copyPocketAlias(adjacent, content_alias_bios_)) {
+                    std::remove(content_alias_.c_str()); content_alias_.clear(); content_alias_bios_.clear();
+                    error = "No se pudo preparar la BIOS Pocket junto al cartucho temporal"; return false;
+                }
+            }
+            game.path = content_alias_.c_str();
+        }
+        log("Pocket content driver=" + content_driver_ + " alias=" + content_alias_);
+    }
+#endif
     game.data = nullptr;
     game.size = 0;
     game.meta = nullptr;
@@ -802,21 +860,41 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
     if (content_system_ == "pocket" || content_system_ == "pocketcolor") subsystem = "ngp";
     if (content_system_ == "neocd") subsystem = "neocd";
     bool success = false;
+    load_diagnostics_.reset(); loading_content_ = true;
     if (!subsystem.empty()) {
         const auto selected = subsystems_.find(subsystem);
-        if (!load_special_ || selected == subsystems_.end()) { error = "El core no expone el subsistema " + subsystem; return false; }
+        if (!load_special_ || selected == subsystems_.end()) {
+            loading_content_ = false;
+            if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
+            if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
+            error = "El core no expone el subsistema " + subsystem; return false;
+        }
         log("Loading subsystem " + subsystem);
         success = load_special_(selected->second, &game, 1);
     } else success = load_game_(&game);
+    loading_content_ = false;
+#ifdef RETROU_FBNEO
+    // FBNeo returns true after starting its error screen. Do not call this a
+    // running game, or let it overwrite saves/settings belonging to a valid ROM.
+    if (success && load_diagnostics_.missing) {
+        if (unload_game_) unload_game_();
+        frame_data_ = nullptr;
+        last_message_ = load_diagnostics_.error();
+        success = false;
+    }
+#endif
     if (!success) {
         error = last_message_.empty() ? "No se pudo abrir el juego. Comprueba ROMset y BIOS en Configuracion." : last_message_;
         content_data_.clear();
+        if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
+        if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
         log("retro_load_game failed");
         return false;
     }
 
     log("retro_load_game ok");
     game_loaded_ = true;
+    perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
     input_diag_pending_ = true;
     loadSram();
 
@@ -833,6 +911,8 @@ void RplCore::unloadGame()
         unload_game_();
     }
     log("unloadGame: after unload_game_");
+    if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
+    if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
     game_loaded_ = false;
     releaseKeys(); pulse_buttons_ = 0; content_data_.clear();
     core_options_ = initial_core_options_;
@@ -918,12 +998,9 @@ bool RplCore::saveState(const std::string &path)
     if (size == 0) return false;
     std::vector<uint8_t> buf(size);
     if (!serialize_(buf.data(), size)) return false;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(reinterpret_cast<const char *>(buf.data()),
-              static_cast<std::streamsize>(size));
-    log("saveState " + path);
-    return true;
+    const bool ok = writeStateFile(path, buf.data(), size);
+    log("saveState " + path + " ok=" + (ok ? "1" : "0"));
+    return ok;
 }
 
 bool RplCore::loadState(const std::string &path)
@@ -946,7 +1023,20 @@ void RplCore::runFrame()
         log("retro_run before " + std::to_string(frame_count));
     }
     if (run_) {
+#ifdef RETROU_FBNEO
+        const auto started = SDL_GetPerformanceCounter();
+#endif
         run_();
+#ifdef RETROU_FBNEO
+        const double ms = (SDL_GetPerformanceCounter() - started) * 1000.0 / SDL_GetPerformanceFrequency();
+        perf_run_ms_ += ms; perf_max_ms_ = std::max(perf_max_ms_, ms);
+        if (++perf_frames_ == 300) {
+            log("FBNeo timing frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
+                " max_ms=" + std::to_string(perf_max_ms_) + " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
+                " queued_ms=" + std::to_string(SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0)));
+            perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
+        }
+#endif
     }
     if (frame_count < 3) {
         log("retro_run after " + std::to_string(frame_count));
@@ -1048,6 +1138,8 @@ void RplCore::unload()
         loaded_ = false;
     }
     static_test_ = false;
+    if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
+    if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
 
     if (instance_ == this) {
         instance_ = nullptr;

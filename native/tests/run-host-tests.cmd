@@ -3,27 +3,42 @@ setlocal
 cd /d "%~dp0\..\.."
 if not exist native\build mkdir native\build
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" > native\build\test-vs-env.log
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native\tests\support /I native\src /I native\build\generated native\tests\library_test.cpp native\src\gx2\retrou_data.cpp /Fo:native\build\ /Fe:native\build\library-test-native.exe > native\build\library-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\library-test-native.exe native/build/library-fixtures
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\image_loader_test.cpp native\src\gx2\gx2_image.cpp /Fo:native\build\ /Fe:native\build\image-loader-native.exe > native\build\image-loader-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\image-loader-native.exe native/build/image-loader-data
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\directory_mount_test.cpp /Fo:native\build\ /Fe:native\build\directory-mount-test.exe > native\build\directory-mount-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\directory-mount-test.exe native/build/virtual-sd-mount
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /FIhost_fs.hpp /I native\tests\support /I native\src native\tests\assets_test.cpp native\src\retrou_assets.cpp /Fo:native\build\ /Fe:native\build\assets-test.exe > native\build\assets-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\assets-test.exe native/build/assets-fixtures
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\frame_pixel_test.cpp /Fo:native\build\ /Fe:native\build\frame-pixel-test.exe > native\build\frame-pixel-test-build.log 2>&1
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 native\build\frame-pixel-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\fbneo_content_test.cpp /Fo:native\build\ /Fe:native\build\fbneo-content-test.exe > native\build\fbneo-content-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\fbneo-content-test.exe native/build/fbneo-content-fixtures
+if not "%errorlevel%"=="0" exit /b 1
+"C:\Users\Lenovo\AppData\Local\Programs\Python\Python311\python.exe" native\tests\prepare_bios_tests.py
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W3 /D_CRT_SECURE_NO_WARNINGS /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\src /I native\tests /I native\build\bios-test-deps /I native\build\bios-test-deps\include /I .cores\mgba\src\third-party\zlib native\tests\bios_test.cpp native\src\retrou_bios.cpp native\src\rom_settings.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c .cores\mgba\src\third-party\zlib\adler32.c .cores\mgba\src\third-party\zlib\crc32.c .cores\mgba\src\third-party\zlib\inflate.c .cores\mgba\src\third-party\zlib\inftrees.c .cores\mgba\src\third-party\zlib\inffast.c .cores\mgba\src\third-party\zlib\zutil.c /Fo:native\build\ /Fe:native\build\bios-test.exe > native\build\bios-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\bios-test.exe native/build/bios-fixtures
+
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\runtime_transition_test.cpp /Fo:native\build\ /Fe:native\build\runtime-transition-test.exe > native\build\runtime-transition-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\runtime-transition-test.exe

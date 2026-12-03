@@ -1,3 +1,4 @@
+#include "frame_texture.hpp"
 #include "gx2_renderer.hpp"
 #include "frame_pixel.hpp"
 
@@ -475,6 +476,9 @@ Texture createTexture(int width, int height, const void *rgba)
                   surface.image, surface.imageSize);
     record->width = width;
     record->height = height;
+    for (size_t slot = 0; slot < g_textures.size(); ++slot) {
+        if (!g_textures[slot]) { g_textures[slot] = record; return static_cast<Texture>(slot + 1); }
+    }
     g_textures.push_back(record);
     return static_cast<Texture>(g_textures.size());
 }
@@ -537,11 +541,17 @@ Texture uploadFrame(Texture existing, const void *data, int width, int height,
             }
         }
     }
-    if (existing >= 0 && getTexture(existing)) {
-        updateTexture(existing, rgba.data());
-        return existing;
-    }
-    return createTexture(width, height, rgba.data());
+    struct Backend {
+        std::pair<int, int> size(Texture id) {
+            const auto *record = getTexture(id);
+            return record ? std::make_pair(record->width, record->height) : std::make_pair(0, 0);
+        }
+        void finish() { GX2DrawDone(); }
+        void destroy(Texture id) { destroyTexture(id); }
+        void update(Texture id, const void *pixels) { updateTexture(id, pixels); }
+        Texture create(int w, int h, const void *pixels) { return createTexture(w, h, pixels); }
+    } backend;
+    return uploadFrameTexture(backend, existing, width, height, rgba.data());
 }
 
 void drawTexturedRect(Texture texture, float x, float y, float w, float h,

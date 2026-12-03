@@ -13,6 +13,8 @@
 #include "wpad_input.hpp"
 #include "core_options.hpp"
 #include "msx_keyboard.hpp"
+#include "fbneo_content.hpp"
+#include "audio_near_unity.hpp"
 #include <vpad/input.h>
 
 namespace retrou {
@@ -68,6 +70,7 @@ public:
     void setSaveDirectory(const std::string &path) { save_directory_ = path; }
     void setSystemDirectory(const std::string &path) { system_directory_ = path; }
     void setContentSystem(const std::string &system) { content_system_ = system; }
+    void setContentDriver(const std::string &driver) { content_driver_ = driver; }
     CoreOptions &coreOptions() { return core_options_; }
     const CoreOptions &coreOptions() const { return core_options_; }
     bool resetGame() { if (!game_loaded_ || !reset_) return false; reset_(); return true; }
@@ -186,6 +189,12 @@ private:
     std::string rom_path_;
     std::string system_directory_ = "/vol/external01/retrou/config/system";
     std::string content_system_, last_message_;
+    std::string content_driver_, content_alias_, content_alias_bios_;
+    bool loading_content_ = false;
+    FbneoLoadDiagnostics load_diagnostics_;
+    NearUnityAudio near_unity_audio_;
+    unsigned perf_frames_ = 0;
+    double perf_run_ms_ = 0, perf_max_ms_ = 0, perf_audio_wait_ms_ = 0;
     CoreOptions core_options_;
     CoreOptions initial_core_options_;
     unsigned rotation_ = 0;

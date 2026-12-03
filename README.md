@@ -15,11 +15,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release publicado v0.1.0 está en [Releases](../../releases/latest). Incluye cuatro WUHB
-para Aroma y cuatro RPX para Homebrew Launcher/Tiramisu, con créditos y
-licencias. Copia la carpeta `wiiu` del entorno elegido a la raíz de la SD.
-**Aroma y Tiramisu están probados por el mantenedor en Wii U física.**
-Guía detallada y fuentes: [publicación y reconstrucción](docs/release.md).
+El release [v0.2.2](https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.2) incluye seis WUHB para Aroma y seis RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+
+**Las seis apps y las mejoras de estados están confirmadas por el usuario en Wii U física con WUHB/Aroma.** Los RPX de esta ronda siguen pendientes de validación Tiramisu (REL-4). Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.2.2.md); [validación](docs/hardware-release-v0.2.2.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
@@ -35,18 +33,18 @@ como bibliotecas estáticas; sus URL y revisiones están en
 `native/cores/build-static-cores.sh`. Los RPX del buildbot Libretro contienen
 RetroArch más un core y no se utilizan como bibliotecas de RetroU.
 
-## Ampliación local en pruebas — 2026-12-01
+## MSX, FBNeo y opciones por juego — v0.2.2
 
 Se añaden **RetroU MSX** (blueMSX) y **RetroU FBNeo** (Neo Geo AES/MVS/CD/CDZ, Pocket/Color y CPS-1/2/3), más ajustes por ROM en las seis apps y vibración N64 por jugador. Cada app enlaza un motor estático. No se añade Geolith, RACE ni RetroArch.
 
-**Todavía pendiente de validar en Wii U.** La validación de v0.1.0 descrita en este README corresponde a las cuatro apps anteriores. La ampliación `v0.2.0` se prepara como [pre-release](https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.0) bajo **xoloDev-games**. Las pruebas actuales corresponden a Cemu/WUHB; los juegos de FBNeo, Wii U física y RPX siguen pendientes. Véanse la [guía de uso](docs/expansion-usage.md), la [suite completa de pruebas](docs/hardware-validation.md) y la [revisión de licencias](docs/expansion-licenses.md).
+La ampliación y sus correcciones están integradas en v0.2.2. Véanse la [guía de uso](docs/expansion-usage.md), el [registro vigente de validación](docs/hardware-release-v0.2.2.md) y las [licencias](docs/expansion-licenses.md). Las suites de versiones anteriores conservan su contexto histórico; el registro vigente refleja los OK posteriores del usuario.
 
 | App nueva | ROMs | Ejecutables locales |
 |---|---|---|
 | RetroU MSX | `sd:/retrou/roms/msx/` | `dist/wiiu/apps/RetroMSXU/RetroMSXU.wuhb` y `.rpx` |
 | RetroU FBNeo | `sd:/retrou/roms/neogeo/`, `pocket/`, `cps/` | `dist/wiiu/apps/RetroFBNeoU/RetroFBNeoU.wuhb` y `.rpx` |
 
-MSX necesita `config/msx/system/Machines/` y `Databases/` completos. Las BIOS de FBNeo se alojan en `config/fbneo/system/fbneo/`. C-BIOS libre de MSX viene incluida; las BIOS originales de MSX/SNK las aporta el usuario. Pocket también requiere el romset FBNeo. Conservar nombres ZIP/7z. FBNeo ofrece Todos/Neo Geo/Pocket/CPS con ZL/ZR en todas las vistas. + → Este juego configura la ROM seleccionada; HOME → Este juego se limita a la partida activa. Los cambios del core se aplican al iniciar o con Reiniciar y aplicar.
+MSX necesita `config/msx/system/Machines/` y `Databases/` completos. Las BIOS de FBNeo se alojan en `config/fbneo/system/fbneo/`. C-BIOS libre de MSX viene incluida; MSX y FBNeo ofrecen comprobación/descarga de BIOS en la consola y permiten instalarlas manualmente. El ZIP no contiene BIOS originales. Pocket también requiere el romset FBNeo. Conservar nombres ZIP/7z. FBNeo ofrece Todos/Neo Geo/Pocket/CPS con ZL/ZR en todas las vistas. + → Este juego configura la ROM seleccionada; HOME → Ajustes se limita a la partida activa. Los cambios del core se aplican al iniciar o con Reiniciar y aplicar.
 
 **C-BIOS viene incluida de fábrica en el ZIP**, sin paquete adicional: extraer `wiiu/` y `retrou/` directamente en la raíz de la SD, combinando carpetas y conservando los datos existentes. Se instalan las máquinas libres MSX/MSX2/MSX2+ y sus bases de datos en `sd:/retrou/config/msx/system/`. Usar Automático para cartuchos compatibles. No incluye BASIC ni firmware de disco/cinta/turboR. C-BIOS pertenece a sus autores originales; licencias y hashes acompañan el paquete.
 
@@ -71,11 +69,11 @@ MSX1/MSX2/MSX2+/turboR comparten `sd:/retrou/roms/msx/`. RetroU MSX admite cartu
 
 MSX también acepta BIOS originales aportadas por el usuario con derecho a utilizarlas, dentro de las definiciones compatibles de `config/msx/system/Machines/`. No se redistribuyen BIOS originales en los paquetes públicos de RetroU; C-BIOS queda como alternativa libre para cartuchos. La guía explica instalación y selección por juego.
 
-Test.3 corrige la creación de directorios para ajustes por ROM y registra ruta/etapa/errno si falla una escritura. MSX/MSX2/GBA/SNES usan el catálogo y las imágenes del repositorio oficial GitHub de thumbnails, como N64. Un lote de descargas completamente fallido conserva la caché; se evita solicitar un URL por juego cuando falta el catálogo. Las apps Libretro añaden un observador acotado en `retrou_ui_<app>.log` para localizar el bloqueo compartido durante descargas. El usuario confirmó AS-9/MSX-8 y el guardado por ROM en Cemu/WUHB después de eliminar la espera entre UI y cargador de imágenes; siguen pendientes Wii U/RPX y juegos FBNeo.
+Test.3 corrige la creación de directorios para ajustes por ROM y registra ruta/etapa/errno si falla una escritura. MSX/MSX2/GBA/SNES usan el catálogo y las imágenes del repositorio oficial GitHub de thumbnails, como N64. Un lote de descargas completamente fallido conserva la caché; se evita solicitar un URL por juego cuando falta el catálogo. Las apps Libretro añaden un observador acotado en `retrou_ui_<app>.log` para localizar el bloqueo compartido durante descargas. El usuario confirmó AS-9/MSX-8 y el guardado por ROM en Cemu/WUHB después de eliminar la espera entre UI y cargador de imágenes; la ronda posterior está confirmada en WUHB/Aroma; RPX/Tiramisu sigue pendiente.
 
-La corrección FB-COLOR-1 interpreta XRGB8888 como entero nativo, tanto en el juego como al generar miniaturas. Evita el desplazamiento de canales que producía tinte cian en FBNeo. Las ramas RGB565 se conservan. Requiere repetir colores y guardar miniaturas nuevas en CPS/Neo Geo; los juegos Pocket necesitan además las BIOS propias indicadas en la guía. El usuario confirmó los colores en Cemu/WUHB; miniaturas nuevas y Wii U/RPX siguen pendientes.
+La corrección FB-COLOR-1 interpreta XRGB8888 como entero nativo, tanto en el juego como al generar miniaturas. Evita el desplazamiento de canales que producía tinte cian en FBNeo. Las ramas RGB565 se conservan. Los colores y las miniaturas se confirmaron en la ronda posterior WUHB/Aroma; los juegos Pocket necesitan además las BIOS propias indicadas en la guía. RPX/Tiramisu sigue pendiente en esta ronda.
 
-La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, compartiendo las consultas de CPS-1/2/3. Las imágenes y la información se obtienen de las fuentes disponibles, conservando archivos previos ante errores. La guía detalla qué campos publica cada catálogo; homebrew y variantes pueden carecer de recursos. Pendiente validar las descargas en Cemu/Wii U.
+La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, compartiendo las consultas de CPS-1/2/3. Las imágenes y la información se obtienen de las fuentes disponibles, conservando archivos previos ante errores. La guía detalla qué campos publica cada catálogo; homebrew y variantes pueden carecer de recursos. Descargas confirmadas por el usuario en Wii U WUHB/Aroma; RPX/Tiramisu pendiente.
 
 ## Estado
 
@@ -219,3 +217,13 @@ El mantenedor confirmó las funciones de las cuatro apps en Wii U con Aroma,
 incluidos HOME, reapertura N64, audio GBA y navegación por páginas (NAV-11).
 El usuario confirmó la ronda final de las cuatro WUHB (DOC-2) y los cuatro
 RPX en Tiramisu (REL-2) el 2026-11-23; véase [PENDIENTES.md](PENDIENTES.md).
+
+FB-CAT-1 limita la clasificación FBNeo a la carpeta raíz: `retrou/roms/neogeo/`, `pocket/` o `cps/`, sin subcarpetas obligatorias. El alias Pocket `ngp_` solo se busca en `pocket/`. Romsets de otra familia o desconocidos se omiten y se registran en el log; no se mueven ni renombran. El core conserva la comprobación del contenido y BIOS al cargar. Confirmado por el usuario en Wii U WUHB/Aroma; RPX/Tiramisu pendiente.
+
+Pocket también identifica ZIP descriptivos por tamaño/CRC del cartucho, conservando el archivo original. Ver [ROMsets FBNeo, BIOS Pocket y diagnóstico](docs/fbneo-romsets.md). Paquete local de correcciones: `v0.2.1-fbneo.1`, con C-BIOS MSX integrada; no incluye BIOS originales ni juegos. Carga Pocket y audio/rendimiento CPS-3 confirmados por el usuario en Wii U WUHB/Aroma.
+
+FBNeo añade comprobación/descarga de BIOS al iniciar y la opción manual en Assets, con validación, respaldo y cancelación. Paquete local `v0.2.1-bios.1`; ver [uso y límites](docs/fbneo-romsets.md) y [suite completa para Wii U](docs/hardware-suite-v0.2.1.md). No incluye BIOS originales ni motores PS1/Dreamcast.
+
+La ronda v0.2.2 corrige texturas al cambiar de sistema FBNeo, añade Puño ×3/Patada ×3 asignables con tres indicadores, alinea los controles del menú rápido y descarga perfiles/BIOS MSX verificados. El puente N64 conserva pulsos breves de vibración y los detiene al pausar o salir.
+
+Guardar/cargar en N64 conserva el menú rápido y actualiza miniaturas. Las seis apps muestran confirmaciones de estado por ranura y errores reales; NES/SNES/GBA/MSX/FBNeo verifican escritura, flush y cierre. **N64-17 y SAVE-3 confirmados por el usuario el 2026-12-02**, junto con la ronda anterior. [Pendiente por formato: REL-4](docs/hardware-release-v0.2.2.md). Esta versión no implementa netplay.

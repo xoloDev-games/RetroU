@@ -13,6 +13,10 @@ int main(int argc, char **argv) {
         std::filesystem::create_directories(path + "/retrou"); return path;
     };
     const auto online = prepare("online");
+    std::string boundedError;
+    const std::string bounded = online + "/bounded.download";
+    assert(!downloadToFile("https://fixture/large", bounded, &boundedError, nullptr, 4));
+    assert(!std::filesystem::exists(bounded) && !boundedError.empty());
     std::atomic<int> progress{0}, failed{0};
     std::map<std::string, std::string> metadata = {
         {"Sonic The Hedgehog - Pocket Adventure (World)", "1999"},

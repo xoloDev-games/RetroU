@@ -2,6 +2,7 @@
 
 #include "gx2/gx2_renderer.hpp"
 #include "gx2/gx2_text.hpp"
+#include "gx2/gx2_image.hpp"
 #include "video_ui.h"
 #include "report.h"
 
@@ -20,7 +21,10 @@
 #include <cstring>
 #include <algorithm>
 #include <string>
+#include <mutex>
 
+extern const unsigned char _binary_n64_png_start[];
+extern const unsigned char _binary_n64_png_end[];
 extern const unsigned char _binary_ui_ttf_start[];
 extern const unsigned char _binary_ui_ttf_end[];
 namespace gx2 { void restoreState(); }
@@ -58,7 +62,10 @@ namespace {
 GX2ContextState *s_copy_context;
 GX2ColorBuffer s_shaped;
 bool s_picture_43 = true;
+std::mutex s_state_restore_mutex;
+int s_slot_generation = -1;
 bool s_menu_ready = false;
+retrou::gx2::Texture s_pad = -1;
 bool s_menu_drawn = false;
 retrou::gx2::Texture s_slot_textures[4] = {-1, -1, -1, -1};
 bool copy_context();
@@ -69,7 +76,11 @@ void loadSlotTextures(const N64MenuView &view)
     auto *rgba = static_cast<uint8_t *>(MEMAllocFromDefaultHeapEx(160 * 120 * 4, 64));
     if (!rgba) return;
     for (int slot = 0; slot < 4; ++slot) {
-        if (!view.slot_thumbnails[slot]) continue;
+        if (!view.slot_thumbnails[slot]) {
+            if (s_slot_textures[slot] >= 0) destroyTexture(s_slot_textures[slot]);
+            s_slot_textures[slot] = -1;
+            continue;
+        }
         for (int i = 0; i < 160 * 120; ++i) {
             const uint16_t color = view.slot_thumbnails[slot][i];
             rgba[i * 4] = static_cast<uint8_t>(((color >> 11) & 31) * 255 / 31);
@@ -77,7 +88,8 @@ void loadSlotTextures(const N64MenuView &view)
             rgba[i * 4 + 2] = static_cast<uint8_t>((color & 31) * 255 / 31);
             rgba[i * 4 + 3] = 255;
         }
-        s_slot_textures[slot] = createTexture(160, 120, rgba);
+        if (s_slot_textures[slot] >= 0) updateTexture(s_slot_textures[slot], rgba);
+        else s_slot_textures[slot] = createTexture(160, 120, rgba);
     }
     MEMFreeToDefaultHeap(rgba);
 }
@@ -129,6 +141,7 @@ void menuOnGraphicsCore(void *argument)
     s_menu_drawn = false;
     if (!s_menu_ready) {
         video_set_hold(true);
+        s_pad = -1;
         if (!attach()) {
             video_set_hold(false);
             report_line("N64: no se pudo adjuntar el renderizador del menu");
@@ -156,7 +169,12 @@ void menuOnGraphicsCore(void *argument)
         text::prewarm("A  Aceptar    B  Volver", 15);
         text::prewarm("No se pudo guardar el estado", 18);
         s_menu_ready = true;
+        s_slot_generation = -1;
+    }
+    if (view.thumbnail_generation != s_slot_generation) {
+        GX2DrawDone();
         loadSlotTextures(view);
+        s_slot_generation = view.thumbnail_generation;
     }
     setOutputMode(view.output_mode);
     const Color white{255, 255, 255, 255};
@@ -170,17 +188,74 @@ void menuOnGraphicsCore(void *argument)
         drawRoundRect(390, 150, 500, 420, 18, panel);
         text::drawText("MENU", 430, 200, 26, white);
         const char *items[] = {"Continuar", "Guardar estado", "Cargar estado",
-                               "Este juego", "Salir del juego", "Cerrar aplicación"};
+                               "Ajustes", "Salir del juego", "Cerrar aplicación"};
         for (int i = 0; i < 6; ++i)
             text::drawText(items[i], 430, 270 + i * 44, 20,
                            i == view.selected ? accent : muted);
         text::drawText("A  Aceptar    B  Volver", 430, 535, 15, muted);
     } else if (view.page == 4) {
         text::drawText("Volviendo a la biblioteca...", 370, 330, 26, white);
+    } else if (view.page == 6 || view.page == 7) {
+        text::drawText(view.page == 7 ? "Orden de mandos" : "Controles", 48, 22, 36, white);
+        text::drawText(view.page == 7 ? "Pulsa A en cada mando para unirte una sola vez" :
+            "Elige un puerto y pulsa A en el mando que quieras asignar", 50, 78, 17, muted);
+        for (int port = 0; port < 4; ++port) {
+            const float x = 70 + port * 295;
+            const bool selected = port == view.control_port;
+            if (selected) drawRoundRect(x - 3, 147, 261, 286, 20, white);
+            drawRoundRect(x, 150, 255, 280, 18, panel);
+            if (view.control_row == port && view.page == 6) drawRoundRect(x, 424, 255, 5, 2, accent);
+            text::drawText(("Mando " + std::to_string(port + 1)).c_str(), x + 25, 176, 27, white);
+            const int device = view.devices[port];
+            const bool connected = device >= 0 && (view.connected_devices & (1u << device));
+            if (connected) {
+                drawRoundRect(x + 62, 225, 130, 68, 17, white);
+                drawRoundRect(x + 90, 238, 74, 42, 5, muted);
+            }
+            text::drawText(text::fitText(view.device_labels[port], 21, 205).c_str(), x + 25, 333, 21, connected ? white : muted);
+            if (view.page == 6 && view.control_row == port) text::drawText("A  ASIGNAR", x + 25, 391, 15, accent);
+        }
+        if (view.page == 6) {
+            const int rows[] = {5, 4}; const char *labels[] = {"Mapear botones", "Cambiar orden"};
+            for (int i = 0; i < 2; ++i) {
+                const float x = 70 + i * 590;
+                drawRoundRect(x, 458, 550, 66, 12, view.control_row == rows[i] ? Color{70,70,55,255} : panel);
+                text::drawText(labels[i], x + 26, 474, 22, view.control_row == rows[i] ? white : muted);
+            }
+            drawRoundRect(70, 540, 1140, 60, 12, view.control_row == 6 ? Color{70,70,55,255} : panel);
+            text::drawText(view.rumble_label, 96, 554, 22, view.control_row == 6 ? white : muted);
+        } else text::drawText(("Asignados " + std::to_string(view.order_joined) + "/" + std::to_string(view.order_needed)).c_str(), 70, 485, 24, accent);
+        text::drawText("A  ELEGIR    IZQ/DER  CAMBIAR    B  ATRAS", 50, 679, 15, muted);
+    } else if (view.page == 3) {
+        text::drawText("Mapear botones", 48, 22, 36, white);
+        text::drawText(view.map_device ? "Dispositivo: Mando Pro / Classic  (L/R cambia)" : "Dispositivo: GamePad  (L/R cambia)", 50, 78, 17, muted);
+        const int first = std::max(0, std::min(14, view.control_row - 3));
+        for (int i = 0; i < 4; ++i) {
+            const int row = first + i; const float y = 140 + i * 64;
+            if (row == view.control_row) drawRoundRect(38, y - 6, 870, 54, 8, Color{245,217,127,40});
+            text::drawText(text::fitText(view.control_lines[row], 23, 835).c_str(), 60, y + 6, 23, row == view.control_row ? white : muted);
+        }
+        if (s_pad < 0) s_pad = retrou::gx2::image::loadFromMemory(_binary_n64_png_start, _binary_n64_png_end - _binary_n64_png_start);
+        drawTexture(s_pad, 930, 180, 320, 320.0f * 469 / 610);
+        const auto &sp = view.pad_spots[view.control_row]; const float scale = 320.0f / 610;
+        if (sp[2] > 0) drawRoundRect(930+(sp[0]-sp[2])*scale,180+(sp[1]-sp[2])*scale,sp[2]*2*scale,sp[2]*2*scale,sp[2]*scale,Color{64,230,96,170});
+        if (view.control_row == 2 || view.control_row == 8 || view.control_row == 9)
+            text::drawText(view.control_row == 2 ? "Z: gatillo trasero" : view.control_row == 8 ? "L: hombro izquierdo" : "R: hombro derecho", 930, 455, 15, muted);
+        if (view.capture) text::drawText((std::string(view.capture == 2 ? "Suelta y pulsa para anadir: " : "Suelta y pulsa el nuevo boton: ") + std::to_string(view.capture_seconds)).c_str(), 60, 490, 22, accent);
+        text::drawText("A CAMBIAR   Y ANADIR   X DESASIGNAR   - REINICIAR   L/R DISPOSITIVO   + PERFILES   B VOLVER", 28, 679, 15, muted);
+    } else if (view.page == 8) {
+        text::drawText("Perfiles del mando", 48, 22, 36, white);
+        for (int slot = 0; slot < 3; ++slot) {
+            const float y = 190 + slot * 95;
+            drawRoundRect(280, y, 720, 65, 10, slot == view.profile_slot ? Color{245,217,127,40} : panel);
+            text::drawText(("Perfil " + std::to_string(slot + 1)).c_str(), 315, y + 15, 24, slot == view.profile_slot ? white : muted);
+        }
+        text::drawText(view.status, 315, 500, 20, accent);
+        text::drawText("A CARGAR   Y GUARDAR   B VOLVER", 28, 679, 16, muted);
     } else {
         drawRoundRect(290, 110, 700, 500, 18, panel);
         const char *title = view.page == 1 ? "Guardar estado" :
-                            view.page == 2 ? "Cargar estado" : view.page == 5 ? "Este juego" : "Controles";
+                            view.page == 2 ? "Cargar estado" : view.page == 5 ? "Ajustes" : "Controles";
         text::drawText(title, 330, 138, 26, white);
         if (view.page == 3 || view.page == 5) {
             const std::string heading = "Mando " + std::to_string(view.control_port + 1) +
@@ -208,8 +283,10 @@ void menuOnGraphicsCore(void *argument)
         }
         text::drawText("A  Aceptar    B  Volver", 330, 570, 15, muted);
         if (view.capture) text::drawText("Suelta botones y pulsa el nuevo boton", 330, 540, 17, accent);
-        if (view.state_error)
-            text::drawText("No se pudo guardar el estado", 330, 540, 18, accent);
+    }
+    if (view.toast[0]) {
+        drawRoundRect(280, 618, 720, 48, 12, view.state_error ? Color{85,25,20,245} : Color{20,60,35,245});
+        text::drawText(text::fitText(view.toast, 19, 670).c_str(), 305, 631, 19, white);
     }
     endFrame();
     s_menu_drawn = true;
@@ -291,6 +368,7 @@ GX2ColorBuffer *shape(GX2ColorBuffer *frame)
 extern "C" int n64_video_menu_show(const N64MenuView *view)
 {
     if (!view) return 0;
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     s_menu_drawn = false;
     video_call(menuOnGraphicsCore, const_cast<N64MenuView *>(view));
     return s_menu_drawn ? 1 : 0;
@@ -298,11 +376,13 @@ extern "C" int n64_video_menu_show(const N64MenuView *view)
 
 extern "C" void n64_video_menu_hide(void)
 {
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     if (s_menu_ready) video_call(hideMenuOnGraphicsCore, nullptr);
 }
 
 extern "C" void n64_video_capture_thumb(uint16_t *pixels)
 {
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     if (pixels) video_call(captureThumbOnGraphicsCore, pixels);
 }
 
@@ -364,3 +444,6 @@ extern "C" void n64_video_release()
         s_copy_context = nullptr;
     }
 }
+
+extern "C" void n64_video_state_restore_begin(void) { s_state_restore_mutex.lock(); }
+extern "C" void n64_video_state_restore_end(void) { s_state_restore_mutex.unlock(); }

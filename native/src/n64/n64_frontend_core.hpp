@@ -47,6 +47,9 @@ public:
     void requestStop() { if (running_) session_->requestStop(); }
     int takeMenuRequest() { return session_->takeMenuRequest(); }
     uint32_t takeMenuButtons() { return session_->takeMenuButtons(); }
+    int takeMenuDevice() { return session_->takeMenuDevice(); }
+    unsigned connectedDevices() const { return session_->connectedDevices(); }
+    uint32_t deviceSources(int device) const { return session_->deviceSources(device); }
     bool menuPaused() const { return session_->menuPaused(); }
     void resumeMenu() { session_->resumeMenu(); }
     bool requestSave(int slot, const uint16_t *thumbnail) {
@@ -109,6 +112,7 @@ public:
     {
         devices_ = devices;
         channels_ = channels;
+        if (running_) session_->setDevices(devices);
     }
     void setVpadActionMap(const retrou::CoreActionMap &map) {
         vpadActionMap_ = map;

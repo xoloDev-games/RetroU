@@ -50,6 +50,7 @@ static int s_plugin_input_seen;
 static volatile int s_running;
 static volatile int s_stop_requested;
 static int s_rumble_allowed[4] = {1, 1, 1, 1};
+static int s_rumble_previous[4], s_rumble_traces;
 static OSTime s_next_vi;
 static OSTime s_vi_period;
 
@@ -105,6 +106,11 @@ uint32_t input_keys(int port)
 
 void our64_rumble(int port, int enabled)
 {
+    if (port >= 0 && port < 4 && s_rumble_previous[port] != !!enabled) {
+        if (s_rumble_traces++ < 64)
+            report_line("N64 vibracion VI=%u puerto=%d comando=%d permitido=%d", g_bench.vis, port + 1, !!enabled, s_rumble_allowed[port]);
+        s_rumble_previous[port] = !!enabled;
+    }
     if (s_host.on_rumble) s_host.on_rumble(s_host.user, port, enabled);
 }
 
@@ -225,6 +231,8 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     report_line("N64: ROM leida");
     if (init_memory()) { result = -6; goto done; }
     memory_up = 1;
+    s_rumble_traces = 0;
+    memset(s_rumble_previous, 0, sizeof(s_rumble_previous));
     player_plugins_init();
     player_set_paks(s_rumble_allowed);
     count_per_op = 2;
@@ -253,12 +261,17 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     if (host->on_stage) host->on_stage(host->user, 10);
     report_line("N64: ejecutando region=%c", ROM_HEADER.Country_code);
     for (;;) {
-        go();
+        if (!n64_states_load_pending()) go();
         if (s_stop_requested || !n64_states_load_pending()) break;
+        n64_video_state_restore_begin();
         gfx_reset();
         if (!n64_states_apply_load()) our64_dynarec_unlink();
+        n64_video_state_restore_end();
         s_next_vi = OSGetSystemTime();
         stop = 0;
+        // Re-enter the host pause before executing restored instructions. A
+        // second load can be requested here without entering go() in between.
+        if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports)) break;
     }
     s_running = 0;
     result = 0;

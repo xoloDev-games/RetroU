@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <cstddef>
 #include <map>
 
 namespace retrou::assets {
@@ -18,7 +19,7 @@ std::string libretroSystemFolder(const std::string &system);
 // Downloads `url` into `path`. Returns true on success (removes partial files).
 bool downloadToFile(const std::string &url, const std::string &path,
                     std::string *error = nullptr,
-                    const std::atomic<bool> *cancel = nullptr);
+                    const std::atomic<bool> *cancel = nullptr, size_t maxBytes = 0);
 
 // Downloads a thumbnail (Named_Boxarts) or backdrop (Named_Snaps) for the title
 // if it is not already present. `kind` is "thumbnails" or "backdrops".

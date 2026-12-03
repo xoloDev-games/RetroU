@@ -54,6 +54,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--local-build", "--test-build", dest="local_build", action="store_true", help="Package the current source snapshot without publishing or asserting hardware validation")
+    parser.add_argument("--stable", action="store_true", help="Package a stable release with the recorded WUHB/Aroma validation; RPX validation remains separate")
     parser.add_argument("--prerelease", action="store_true", help="Package committed sources for a prerelease; hardware limitations remain documented")
     args = parser.parse_args()
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?", args.version):
@@ -61,10 +62,8 @@ def main() -> None:
     dirty = bool(git("status", "--porcelain", "--untracked-files=no").strip())
     if dirty and not args.local_build:
         raise SystemExit("Commit the source changes before packaging")
-    if args.local_build and args.prerelease:
-        parser.error("Choose --local-build or --prerelease")
-    if not (args.local_build or args.prerelease):
-        raise SystemExit("Stable publication requires hardware validation; use --prerelease or --local-build")
+    if sum((args.local_build, args.prerelease, args.stable)) != 1:
+        parser.error("Choose exactly one of --local-build, --prerelease or --stable")
     output = ROOT / "dist" / "releases" / args.version
     output.mkdir(parents=True, exist_ok=True)
     dependency_dir = ROOT / "native/build/release-dependencies"
@@ -75,9 +74,9 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "Previous reports: Cemu/WUHB only; regenerated build and FBNeo games require validation; Wii U physical validation pending",
+                "tested_environment": "User confirmed the full correction round and N64-17/SAVE-3 on 2026-12-02; established environment Wii U WUHB/Aroma. RPX/Tiramisu not separately confirmed for this round",
                 "tiramisu": "RPX generated; validation pending for this build",
-                "validation_suite": "docs/hardware-validation.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/hardware-release-v0.2.2.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -134,11 +133,11 @@ def main() -> None:
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
             meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>RetroU {system.upper()}</name>'
-                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261201000000</release_date>'
+                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261202000000</release_date>'
                     f'<short_description>RetroU {system.upper()}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
-                    'Incluye C-BIOS libre para MSX. Validacion en Wii U pendiente.</long_description></app>\n')
+                    'Incluye C-BIOS libre para MSX. WUHB/Aroma validado en Wii U; RPX/Tiramisu pendiente en esta ronda.</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
             put(package, name, data)
@@ -149,7 +148,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("hardware-validation.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md"):
+        for name in ("hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

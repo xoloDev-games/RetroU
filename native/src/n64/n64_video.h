@@ -14,9 +14,19 @@ typedef struct {
     int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options */
     int slot;
     int state_error;
+    int thumbnail_generation;
+    char toast[128];
     int control_port;
     int control_row;
     int capture;
+    int map_device;
+    float pad_spots[18][3];
+    int capture_seconds;
+    int devices[4];
+    unsigned connected_devices;
+    int order_joined, order_needed, profile_slot;
+    char device_labels[4][64];
+    char status[96], rumble_label[64];
     char rom_title[96];
     char control_lines[18][96];
     const uint16_t *slot_thumbnails[4];
@@ -29,6 +39,9 @@ typedef struct {
 /* Synchronous graphics-thread calls while the N64 CPU is paused at a VI. */
 int n64_video_menu_show(const N64MenuView *view);
 void n64_video_menu_hide(void);
+/* Serialize UI submissions with engine graphics reset/state restore. */
+void n64_video_state_restore_begin(void);
+void n64_video_state_restore_end(void);
 void n64_video_capture_thumb(uint16_t *pixels); /* 160 x 120 RGB565 */
 
 #ifdef __cplusplus

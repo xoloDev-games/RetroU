@@ -1,6 +1,6 @@
-# Ampliación de seis apps (prueba local)
+# Seis apps — v0.2.2
 
-MSX/FBNeo y los cambios compartidos de esta tanda aún requieren Wii U. Se mantienen los binarios v0.1.0 publicados. Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
+MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. RPX/Tiramisu sigue pendiente para esta ronda (REL-4). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
 ```sh
 # Python 3 y Pillow en el host; en MSYS usar rutas POSIX
@@ -9,7 +9,7 @@ bash native/cores/build-static-cores.sh msx fbneo
 # Los motores NES/SNES/GBA y Our64 deben estar construidos como en la guía histórica
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PYTHON"
 cmake --build native/build --target stage_apps -j4
-python tools/package_release.py --version v0.2.0 --prerelease  # requiere commit limpio
+python tools/package_release.py --version v0.2.2 --stable  # requiere commit limpio
 ```
 
 `stage_apps` genera/stagea los seis pares WUHB/RPX. Nuevos targets: `retrou_msx_gx2`, `retrou_fbneo_gx2`. CMake genera assets y catálogo de 1.854 títulos en `native/build/`. FBNeo enlaza `burn.cpp` original con un registro filtrado de 1.850 drivers de Neo Geo/CD/Pocket/CPS (incluidos BIOS/sistemas); conserva guardas y orden upstream y no incorpora los drivers de consolas ajenas. El archivo estático completo aporta las implementaciones; una sola instancia del motor. CHD sigue habilitado. El ejecutable ELF pasó de unos 114 a 19 MB; el arranque requiere validación del usuario. `SPLIT_UP_LINK` upstream no resuelve el límite Windows: el script usa response file para `ar`, sin modificar el motor. Los logs/hashes quedan en `native/build/logs/`.
@@ -351,3 +351,15 @@ El mantenedor confirmó las funciones de las cuatro apps en Wii U con Aroma,
 incluidos HOME, reapertura N64, audio GBA y navegación por páginas (NAV-11).
 El usuario confirmó la ronda final de las cuatro WUHB (DOC-2) y los cuatro
 RPX en Tiramisu (REL-2) el 2026-11-23; véase [PENDIENTES.md](../PENDIENTES.md).
+
+FB-CAT-1 (2026-12-02): el escáner GX2 usa coincidencia exacta del catálogo FBNeo, limita el fallback `ngp_` a la raíz Pocket y exige la familia de la raíz de origen (también en subdirectorios y raíces mayúsculas). Solo Neo Geo acepta descriptores CD. Las omisiones escriben `rom_scan skipped reason=unknown_driver|wrong_family|wrong_media` en `retrou_fbneo.log`; no se toca el archivo. `library_test.cpp` cubre mezclas, aliases, archivos desconocidos, BIOS excluidas y reescaneos. Esta verificación de nombres/driver no valida CRC del contenido del ZIP.
+
+FB-ZIP-1 genera fingerprints Pocket desde el RomInfo del driver compilado; fbneo_content.hpp lee el directorio central ZIP con límites y sin extracción. RomEntry.content_driver separa driver y ruta física; RplCore prepara alias abreviado temporal cuando hace falta, sin cambiar identidad de guardados/opciones. FB-LOAD-1 detecta los archivos requeridos durante load: la GUI de error de FBNeo no se considera ROM ejecutándose. FB-AUD-1 usa salida automática 48 kHz y fase racional continua para deriva ±0,5 %, manteniendo sinc para ratios mayores y GBA. Métricas de ejecución/espera/cola cada 300 frames. Siete suites host; [ROMsets y límites](../docs/fbneo-romsets.md).
+
+BIOS-1/2/3: retrou_bios.cpp separa catálogo, transporte y validación. FBNeo y MSX lo enlazan; reutiliza zlib/Mbed TLS ya presentes. Catálogo de tres ZIP de revisión RetroBIOS fijada, SHA-256 de descarga y CRC real de miembros con límites. Trabaja en la cola de assets, deduplica solicitudes BIOS y conserva datos válidos/respaldos. Las otras cuatro apps no muestran opciones BIOS. MSX tiene 27 entradas (firmware, cuatro configuraciones de máquina y bases), con rutas/catálogo en msx-bios-catalog.json y generador reproducible; no se embebe firmware original. Tests host usan SHA-256 Mbed TLS del archivo de fuentes ya fijado y zlib vendorizada existente, más ZIP sintéticos sin firmware. No hay nuevas dependencias ni comandos remotos ejecutados.
+
+Ronda v0.2.2-fixes.1: uploadFrameTexture compara ancho/alto antes de actualizar y espera a GX2 antes de retirar una textura; reutiliza slots libres. Las macros FBNeo usan las acciones nativas L2/R2 del layout Classic, claves persistentes Punch3/Kick3 y sus tres puntos correspondientes. Los perfiles previos de 12 acciones se admiten sin macros asignadas. Los controles por-ROM guardan deltas de mapas y puertos; N64 conserva GX2 en su hilo gráfico y publica entrada/dispositivos mediante atómicos y cambios de mapas/puertos bajo la cola mutex existente. Su motor conserva pulsos de 25 ms sin esperas y permite parada inmediata de ciclo de vida; no es una frecuencia de autofire. Nueve suites host y seis pares WUHB/RPX son la verificación local; no equivalen a Wii U. Ver docs/hardware-suite-v0.2.2.md.
+
+N64-17: solicitudes de estado serializadas con indicador de operación pendiente, publicación de resultados solo tras consumir la solicitud y feedback UI de 3 segundos. Carga solicita stop al dynarec; el bucle del motor restaura en el límite seguro y vuelve al callback de pausa antes de ejecutar instrucciones restauradas. Las cargas consecutivas se procesan sin entrar en go entre ellas. Un mutex del puente gráfico serializa las llamadas UI con gfx_reset/restore; no se accede a GX2 desde un hilo nuevo. Actualización de texturas de miniaturas por generación sin acumular asignaciones. Tests host cubren pendiente/éxito/error, operación consecutiva y wrap del reloj; el renderizado y la restauración real requieren Wii U. No se implementa ni planifica netplay en esta tanda.
+
+SAVE-3: gx2_core_test_main.cpp reutiliza N64StateFeedback para las cinco apps Libretro, dibuja el mismo toast y lo limpia al cerrar el menú/cambiar de ROM. Se conservan el flujo del selector y las rutas/formato de estados. RplCore::saveState usa state_file.hpp para validar write/flush/close y registrar ok=0/1. Tests host simulan escritura parcial y flush fallido, además de archivo correcto y destino no escribible. No cambia la sincronización/pausa de los cores ni añade netplay.

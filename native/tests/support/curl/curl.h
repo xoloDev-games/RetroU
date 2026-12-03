@@ -51,7 +51,7 @@ inline CURLcode curl_easy_perform(CURL *curl) {
         if (fakecurl::failImage) { curl->status = 404; return CURLE_HTTP_RETURNED_ERROR; }
         data = fakecurl::png();
     } else data = "fixture metadata\n";
-    if (curl->write) curl->write(data.data(), 1, data.size(), curl->output);
+    if (curl->write && curl->write(data.data(), 1, data.size(), curl->output) != data.size()) return 23;
     return CURLE_OK;
 }
 inline void curl_easy_getinfo(CURL *curl, int, long *status) { *status = curl->status; }
