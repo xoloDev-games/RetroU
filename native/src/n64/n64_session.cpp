@@ -82,6 +82,7 @@ void N64Session::applyPendingMaps()
 bool N64Session::start(const std::string &romPath, const std::string &root)
 {
     if (started_ || romPath.empty() || root.empty()) return false;
+    stateBusy_ = false; stateAwaiting_ = false;
     startupStage_ = 0;
     resumeCount_ = -1;
     romPath_ = romPath;
@@ -116,8 +117,10 @@ void N64Session::requestStop()
 
 bool N64Session::requestSave(int slot, const uint16_t *thumbnail)
 {
-    if (!started_ || slot < 0 || slot >= 4 || pendingSave_ >= 0 || pendingLoad_ >= 0)
+    if (!started_ || slot < 0 || slot >= 4)
         return false;
+    bool idle = false;
+    if (!stateBusy_.compare_exchange_strong(idle, true)) return false;
     stateResult_ = 0;
     if (thumbnail) std::copy(thumbnail, thumbnail + pendingThumbnail_.size(),
                              pendingThumbnail_.begin());
@@ -128,8 +131,10 @@ bool N64Session::requestSave(int slot, const uint16_t *thumbnail)
 
 bool N64Session::requestLoad(int slot)
 {
-    if (!started_ || slot < 0 || slot >= 4 || pendingSave_ >= 0 || pendingLoad_ >= 0)
+    if (!started_ || slot < 0 || slot >= 4)
         return false;
+    bool idle = false;
+    if (!stateBusy_.compare_exchange_strong(idle, true)) return false;
     stateResult_ = 0;
     pendingLoad_ = slot;
     return true;
@@ -174,6 +179,22 @@ void N64Session::onStage(void *user, unsigned stage)
     static_cast<N64Session *>(user)->startupStage_ = stage;
 }
 
+void N64Session::processStateRequests()
+{
+    const int save = pendingSave_.exchange(-1);
+    const int load = pendingLoad_.exchange(-1);
+    if (save >= 0 || load >= 0) {
+        const int queued = save >= 0 ? n64_states_request_save(save, pendingThumbnail_.data()) : n64_states_request_load(load);
+        stateAwaiting_ = queued == 0;
+        if (queued < 0) { stateResult_ = queued; stateBusy_ = false; }
+    }
+    // An old completed result must never acknowledge a newly queued request.
+    if (stateAwaiting_) {
+        const int result = n64_states_result();
+        if (result) { stateAwaiting_ = false; stateBusy_ = false; stateResult_ = result; }
+    }
+}
+
 int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
 {
     auto *session = static_cast<N64Session *>(user);
@@ -215,14 +236,9 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
         session->connectedDevices_ = session->input_.connectedDevices();
         for (int i = 0; i < 5; ++i) session->devicePhysical_[i] = session->input_.deviceSources(i);
         session->menuButtons_.fetch_or(buttons);
-        const int save = session->pendingSave_.exchange(-1);
-        if (save >= 0) session->stateResult_ =
-            n64_states_request_save(save, session->pendingThumbnail_.data());
-        const int state = n64_states_result();
-        if (state) session->stateResult_ = state;
-        if (n64_states_save_pending()) {
-            // Let Not64 reach its next dispatcher boundary. It captures at
-            // the beginning of an interrupt, before the VI event is handled.
+        session->processStateRequests();
+        if (n64_states_save_pending() || n64_states_load_pending()) {
+            // Retain menuPaused while Not64 reaches its dispatcher/stop boundary.
             return 0;
         }
         OSSleepTicks(OSMillisecondsToTicks(16));
@@ -237,13 +253,7 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
         report_line("N64 input: menu reanudado; captura de 32 cambios activada");
         for (int port = 0; port < 4; ++port) ports[port] = 0;
     }
-    const int save = session->pendingSave_.exchange(-1);
-    if (save >= 0) session->stateResult_ =
-        n64_states_request_save(save, session->pendingThumbnail_.data());
-    const int load = session->pendingLoad_.exchange(-1);
-    if (load >= 0) session->stateResult_ = n64_states_request_load(load);
-    const int state = n64_states_result();
-    if (state) session->stateResult_ = state;
+    session->processStateRequests();
     return session->stopRequested_ ? 1 : 0;
 }
 

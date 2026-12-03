@@ -261,12 +261,17 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     if (host->on_stage) host->on_stage(host->user, 10);
     report_line("N64: ejecutando region=%c", ROM_HEADER.Country_code);
     for (;;) {
-        go();
+        if (!n64_states_load_pending()) go();
         if (s_stop_requested || !n64_states_load_pending()) break;
+        n64_video_state_restore_begin();
         gfx_reset();
         if (!n64_states_apply_load()) our64_dynarec_unlink();
+        n64_video_state_restore_end();
         s_next_vi = OSGetSystemTime();
         stop = 0;
+        // Re-enter the host pause before executing restored instructions. A
+        // second load can be requested here without entering go() in between.
+        if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports)) break;
     }
     s_running = 0;
     result = 0;

@@ -21,6 +21,7 @@
 #include <cstring>
 #include <algorithm>
 #include <string>
+#include <mutex>
 
 extern const unsigned char _binary_n64_png_start[];
 extern const unsigned char _binary_n64_png_end[];
@@ -61,6 +62,8 @@ namespace {
 GX2ContextState *s_copy_context;
 GX2ColorBuffer s_shaped;
 bool s_picture_43 = true;
+std::mutex s_state_restore_mutex;
+int s_slot_generation = -1;
 bool s_menu_ready = false;
 retrou::gx2::Texture s_pad = -1;
 bool s_menu_drawn = false;
@@ -73,7 +76,11 @@ void loadSlotTextures(const N64MenuView &view)
     auto *rgba = static_cast<uint8_t *>(MEMAllocFromDefaultHeapEx(160 * 120 * 4, 64));
     if (!rgba) return;
     for (int slot = 0; slot < 4; ++slot) {
-        if (!view.slot_thumbnails[slot]) continue;
+        if (!view.slot_thumbnails[slot]) {
+            if (s_slot_textures[slot] >= 0) destroyTexture(s_slot_textures[slot]);
+            s_slot_textures[slot] = -1;
+            continue;
+        }
         for (int i = 0; i < 160 * 120; ++i) {
             const uint16_t color = view.slot_thumbnails[slot][i];
             rgba[i * 4] = static_cast<uint8_t>(((color >> 11) & 31) * 255 / 31);
@@ -81,7 +88,8 @@ void loadSlotTextures(const N64MenuView &view)
             rgba[i * 4 + 2] = static_cast<uint8_t>((color & 31) * 255 / 31);
             rgba[i * 4 + 3] = 255;
         }
-        s_slot_textures[slot] = createTexture(160, 120, rgba);
+        if (s_slot_textures[slot] >= 0) updateTexture(s_slot_textures[slot], rgba);
+        else s_slot_textures[slot] = createTexture(160, 120, rgba);
     }
     MEMFreeToDefaultHeap(rgba);
 }
@@ -161,7 +169,12 @@ void menuOnGraphicsCore(void *argument)
         text::prewarm("A  Aceptar    B  Volver", 15);
         text::prewarm("No se pudo guardar el estado", 18);
         s_menu_ready = true;
+        s_slot_generation = -1;
+    }
+    if (view.thumbnail_generation != s_slot_generation) {
+        GX2DrawDone();
         loadSlotTextures(view);
+        s_slot_generation = view.thumbnail_generation;
     }
     setOutputMode(view.output_mode);
     const Color white{255, 255, 255, 255};
@@ -270,8 +283,10 @@ void menuOnGraphicsCore(void *argument)
         }
         text::drawText("A  Aceptar    B  Volver", 330, 570, 15, muted);
         if (view.capture) text::drawText("Suelta botones y pulsa el nuevo boton", 330, 540, 17, accent);
-        if (view.state_error)
-            text::drawText("No se pudo guardar el estado", 330, 540, 18, accent);
+    }
+    if (view.toast[0]) {
+        drawRoundRect(280, 618, 720, 48, 12, view.state_error ? Color{85,25,20,245} : Color{20,60,35,245});
+        text::drawText(text::fitText(view.toast, 19, 670).c_str(), 305, 631, 19, white);
     }
     endFrame();
     s_menu_drawn = true;
@@ -353,6 +368,7 @@ GX2ColorBuffer *shape(GX2ColorBuffer *frame)
 extern "C" int n64_video_menu_show(const N64MenuView *view)
 {
     if (!view) return 0;
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     s_menu_drawn = false;
     video_call(menuOnGraphicsCore, const_cast<N64MenuView *>(view));
     return s_menu_drawn ? 1 : 0;
@@ -360,11 +376,13 @@ extern "C" int n64_video_menu_show(const N64MenuView *view)
 
 extern "C" void n64_video_menu_hide(void)
 {
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     if (s_menu_ready) video_call(hideMenuOnGraphicsCore, nullptr);
 }
 
 extern "C" void n64_video_capture_thumb(uint16_t *pixels)
 {
+    std::lock_guard<std::mutex> lock(s_state_restore_mutex);
     if (pixels) video_call(captureThumbOnGraphicsCore, pixels);
 }
 
@@ -426,3 +444,6 @@ extern "C" void n64_video_release()
         s_copy_context = nullptr;
     }
 }
+
+extern "C" void n64_video_state_restore_begin(void) { s_state_restore_mutex.lock(); }
+extern "C" void n64_video_state_restore_end(void) { s_state_restore_mutex.unlock(); }

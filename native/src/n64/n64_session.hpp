@@ -76,6 +76,9 @@ private:
     std::array<uint16_t, 160 * 120> pendingThumbnail_{};
     std::atomic<int> pendingLoad_{-1};
     std::atomic<int> stateResult_{0};
+    std::atomic<bool> stateBusy_{false};
+    bool stateAwaiting_ = false; // emulation thread only
+    void processStateRequests();
     std::atomic<bool> stopRequested_{false};
     std::atomic<bool> menuPaused_{false};
     std::atomic<int> menuRequest_{0};

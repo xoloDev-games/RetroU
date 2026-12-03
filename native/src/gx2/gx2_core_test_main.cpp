@@ -1,3 +1,4 @@
+#include "n64/state_feedback.hpp"
 #include "action_mapping.hpp"
 #include "gx2/gx2_renderer.hpp"
 #include "gx2/gx2_text.hpp"
@@ -1964,7 +1965,8 @@ core.setPortDevices(n64Devices, slotChannels);
     bool n64NeedsGx2Restore = false;
     bool n64FirstFrameAfterRestore = false;
     bool n64MenuVisible = false;
-    bool n64MenuSaving = false;
+    N64StateFeedback n64StateFeedback;
+    int n64ThumbnailGeneration = 0;
     bool n64ExitToSystem = false;
     int n64MenuStateError = 0;
     int n64RestartRom = -1;
@@ -2307,7 +2309,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     n64MapCapture = n64MapArmed = false;
                     n64ControlPort = 0;
                     n64ControlRow = 0;
-                    n64MenuSaving = false;
+                    n64StateFeedback.reset();
                     n64MenuStateError = 0;
                     n64_video_capture_thumb(n64MenuThumbnail.data());
                     for (int slot = 0; slot < 4; ++slot)
@@ -2317,13 +2319,22 @@ core.setPortDevices(n64Devices, slotChannels);
                     bootLog("n64_menu_home_opened");
                 }
                 if (n64MenuVisible) {
-                    if (n64MenuSaving && core.stateResult() != 0) {
-                        const int result = core.stateResult();
-                        bootLog(("n64_menu_save_result=" + std::to_string(result)).c_str());
-                        n64MenuSaving = false;
-                        if (result > 0) closeMenu = true;
-                        else { n64MenuStateError = result; menuChanged = true; }
+                    if (n64StateFeedback.complete(core.stateResult(), SDL_GetTicks())) {
+                        bootLog(("n64_menu_state_result=" + std::to_string(core.stateResult())).c_str());
+                        n64MenuStateError = n64StateFeedback.error() ? core.stateResult() : 0;
+                        if (!n64StateFeedback.error() && n64StateFeedback.saving()) {
+                            for (int slot = 0; slot < 4; ++slot)
+                                n64HasSavedThumb[slot] = core.readStateThumbnail(slot, n64SavedThumbs[slot].data());
+                            ++n64ThumbnailGeneration;
+                        } else if (!n64StateFeedback.error()) {
+                            // A save made while this menu remains open must use
+                            // the loaded state's picture, not the pre-load one.
+                            if (!core.readStateThumbnail(slotIndex, n64MenuThumbnail.data()))
+                                n64MenuThumbnail.fill(0);
+                        }
+                        menuChanged = true;
                     }
+                    if (n64StateFeedback.tick(SDL_GetTicks())) { n64MenuStateError = 0; menuChanged = true; }
                     const uint32_t buttons = core.takeMenuButtons();
                     const int menuDevice = (buttons & 1) ? core.takeMenuDevice() : -1;
                     auto applyN64Rumble = [&]() {
@@ -2331,7 +2342,9 @@ core.setPortDevices(n64Devices, slotChannels);
                         for (int p = 0; p < 4; ++p) allowed[p] = editedOptions.getInt("rumble." + std::to_string(p), generalCoreOptions.getInt("rumble." + std::to_string(p), 1, 0, 1), 0, 1) != 0;
                         core.setRumbleSettings(allowed);
                     };
-                    if (buttons & 64) { if (slotMode == 7) { n64Devices = n64OrderBackup; core.setPortDevices(n64Devices, slotChannels); applyControlMaps(); } n64MapCapture = false; if (slotMode) slotMode = 0; else closeMenu = true; menuChanged = true; }
+                    if (n64StateFeedback.busy()) {
+                        // Finish the current operation before processing menu actions.
+                    } else if (buttons & 64) { if (slotMode == 7) { n64Devices = n64OrderBackup; core.setPortDevices(n64Devices, slotChannels); applyControlMaps(); } n64MapCapture = false; if (slotMode) slotMode = 0; else closeMenu = true; menuChanged = true; }
                     else if (n64MapCapture) {
                         uint32_t physical = 0;
                         if (mapDevice == 0) physical = core.deviceSources(0);
@@ -2429,8 +2442,6 @@ core.setPortDevices(n64Devices, slotChannels);
                             } else { n64RestartRom = activeRom; closeMenu = stopGame = true; }
                             menuChanged = true;
                         }
-                    } else if (n64MenuSaving) {
-                        // Keep the core at its VI boundary until the state is written.
                     } else if (buttons & 2) {
                         if (slotMode) { slotMode = slotMode == 3 ? 6 : 0; n64ControlRow = 0; menuChanged = true; }
                         else closeMenu = true;
@@ -2459,9 +2470,13 @@ core.setPortDevices(n64Devices, slotChannels);
                             bootLog(queued ? "n64_menu_state_queued" : "n64_menu_state_failed");
                             if (queued) {
                                 n64MenuStateError = 0;
-                                if (saving) n64MenuSaving = true;
-                                else closeMenu = true;
+                                n64StateFeedback.begin(saving, slotIndex);
+                            } else {
+                                n64StateFeedback.begin(saving, slotIndex);
+                                n64StateFeedback.complete(-1, SDL_GetTicks());
+                                n64MenuStateError = -1;
                             }
+                            menuChanged = true;
                         } else if (slotMode == 3) {
                             const int device = mapDevice == 0 ? 0 : n64Devices[n64ControlPort];
                             if (device >= 0) {
@@ -2499,7 +2514,7 @@ core.setPortDevices(n64Devices, slotChannels);
                             n64_video_menu_show(&loading);
                         } else n64_video_menu_hide();
                         n64MenuVisible = false;
-                        n64MenuSaving = false;
+                        n64StateFeedback.reset();
                         coreMenu = false;
                         slotMode = 0;
                         if (stopGame) {
@@ -2513,6 +2528,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         view.page = slotMode;
                         view.slot = slotIndex;
                         view.state_error = n64MenuStateError;
+                        view.thumbnail_generation = n64ThumbnailGeneration;
+                        std::snprintf(view.toast, sizeof(view.toast), "%s", n64StateFeedback.message().c_str());
                         view.control_port = n64ControlPort;
                         view.capture = n64MapCapture ? n64CaptureMode : 0;
                         view.map_device = mapDevice;

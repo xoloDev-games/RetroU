@@ -33,3 +33,6 @@ Completar BIOS-4 antes de los casos con firmware original. Conservar juegos y BI
 ## Distribución
 
 **REL-4:** validar las seis WUHB actualizadas con Aroma y los seis RPX con Tiramisu/HBL por separado: arranque, una ROM, HOME/menú rápido, cerrar ROM, abrir otra y salir al menú Wii U. Los resultados WUHB no confirman RPX. No hace falta repetir como fallidas las pruebas anteriores que ya se aprobaron: la suite anterior queda como registro y referencia para cualquier regresión adicional.
+
+
+Confirmación posterior del usuario, 2026-12-02: «Todas las pruebas OK». Se conserva el entorno explícito previo Wii U WUHB/Aroma; RPX sin confirmación por formato. La mejora adicional N64-17 se valida por separado en hardware-suite-v0.2.2-fixes.2.md.

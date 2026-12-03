@@ -3,6 +3,7 @@
 #include <sstream>
 #include <array>
 #include "n64/rumble_pulse.hpp"
+#include "n64/state_feedback.hpp"
 #include <cassert>
 #include <cstdint>
 #include <map>
@@ -51,6 +52,23 @@ int main()
     assert(!retrou::readActionMasks(partialProfile, masks.data(), 14, 12));
     std::istringstream invalidProfile("1 2 3 4 5 6 7 8 9 a b c 100000000 1");
     assert(!retrou::readActionMasks(invalidProfile, masks.data(), 14, 12));
+    N64StateFeedback feedback;
+    feedback.begin(true, 0);
+    assert(feedback.busy() && feedback.message() == "Guardando estado \xC2\xB7 Ranura 1");
+    assert(!feedback.complete(0, 10) && !feedback.tick(4000)); // pending is not success or timeout
+    assert(feedback.complete(1, 5000) && !feedback.busy() && !feedback.error());
+    assert(feedback.message() == "Estado guardado \xC2\xB7 Ranura 1");
+    assert(!feedback.tick(7999) && feedback.tick(8000) && feedback.message().empty());
+    assert(!feedback.complete(1, 8001)); // old results cannot produce another toast
+    feedback.begin(false, 3);
+    assert(feedback.complete(-2, 9000) && feedback.error());
+    assert(feedback.message() == "No se pudo cargar \xC2\xB7 Ranura 4");
+    feedback.begin(false, 1); // retry/load another slot without dismissing the menu
+    assert(!feedback.error() && feedback.busy());
+    assert(feedback.complete(1, 0xfffffff0u));
+    assert(feedback.message() == "Estado cargado \xC2\xB7 Ranura 2");
+    assert(!feedback.tick(0x100u) && feedback.tick(0x1000u)); // SDL tick wrap
+    feedback.reset(); assert(!feedback.busy() && feedback.message().empty());
     RumblePulse pulse;
     assert(!pulse.active(0));
     pulse.command(true, 100); pulse.command(false, 100); // RE2 same-VI on/off
@@ -60,5 +78,5 @@ int main()
     assert(pulse.active(244) && !pulse.active(245));
     pulse.command(true, 300); assert(pulse.active(1000)); // held motor stays on
     pulse.stop(); assert(!pulse.active(300)); // pause/exit/disconnect is immediate
-    std::cout << "OK: cross-system texture geometry/lifetime and short rumble pulses with immediate lifecycle stop\n";
+    std::cout << "OK: cross-system texture geometry/lifetime short rumble pulses and timed state feedback/results\n";
 }
