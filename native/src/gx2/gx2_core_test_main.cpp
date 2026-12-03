@@ -1999,7 +1999,8 @@ core.setPortDevices(n64Devices, slotChannels);
                 else bootLog("rom_map_invalid");
             }
         }
-        refreshControllers();
+        core.setPortDevices(n64Devices, slotChannels);
+        applyControlMaps();
     };
     auto persistControls = [&]() {
 #ifndef RETROU_N64_ENGINE
