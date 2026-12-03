@@ -50,6 +50,7 @@ static int s_plugin_input_seen;
 static volatile int s_running;
 static volatile int s_stop_requested;
 static int s_rumble_allowed[4] = {1, 1, 1, 1};
+static int s_rumble_previous[4], s_rumble_traces;
 static OSTime s_next_vi;
 static OSTime s_vi_period;
 
@@ -105,6 +106,11 @@ uint32_t input_keys(int port)
 
 void our64_rumble(int port, int enabled)
 {
+    if (port >= 0 && port < 4 && s_rumble_previous[port] != !!enabled) {
+        if (s_rumble_traces++ < 64)
+            report_line("N64 vibracion VI=%u puerto=%d comando=%d permitido=%d", g_bench.vis, port + 1, !!enabled, s_rumble_allowed[port]);
+        s_rumble_previous[port] = !!enabled;
+    }
     if (s_host.on_rumble) s_host.on_rumble(s_host.user, port, enabled);
 }
 
@@ -225,6 +231,8 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     report_line("N64: ROM leida");
     if (init_memory()) { result = -6; goto done; }
     memory_up = 1;
+    s_rumble_traces = 0;
+    memset(s_rumble_previous, 0, sizeof(s_rumble_previous));
     player_plugins_init();
     player_set_paks(s_rumble_allowed);
     count_per_op = 2;

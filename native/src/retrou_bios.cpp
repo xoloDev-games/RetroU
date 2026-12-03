@@ -1,5 +1,6 @@
 #include "retrou_bios.hpp"
 #include "rom_settings.hpp"
+#include "msx_machine.hpp"
 #include <mbedtls/sha256.h>
 #include <zlib.h>
 #include <algorithm>
@@ -23,8 +24,8 @@ bool readBounded(const std::string &path, size_t maximum, std::vector<unsigned c
     data.resize(static_cast<size_t>(in.tellg())); in.seekg(0);
     return bool(in.read(reinterpret_cast<char *>(data.data()), data.size()));
 }
-void log(const std::string &root, const std::string &message) {
-    std::ofstream out(root + "/retrou/retrou_fbneo.log", std::ios::app);
+void log(const std::string &root, const std::string &message, bool msx = false) {
+    std::ofstream out(root + (msx ? "/retrou/retrou_msx.log" : "/retrou/retrou_fbneo.log"), std::ios::app);
     if (out) out << "BIOS: " << message << "\n";
 }
 bool exists(const std::string &path) { struct stat s{}; return stat(path.c_str(), &s) == 0; }
@@ -55,6 +56,8 @@ const std::vector<Definition> &fbneoCatalog() {
     return catalog;
 }
 
+#include "msx_bios_catalog.inc"
+
 std::string sha256File(const std::string &path, size_t maximum) {
     std::vector<unsigned char> data; if (!readBounded(path, maximum, data)) return "";
     unsigned char digest[32];
@@ -66,6 +69,13 @@ std::string sha256File(const std::string &path, size_t maximum) {
 
 bool validArchive(const std::string &path, const Definition &def, std::string &error) {
     error.clear();
+    if (def.raw) {
+        // Preserve custom machine configs; only generated defaults are installed.
+        if (!def.embedded.empty()) { std::ifstream in(path, std::ios::binary | std::ios::ate); return in && in.tellg() > 0; }
+        const bool valid = sha256File(path, def.maxBytes) == def.sha256;
+        if (!valid) error = "ausente o SHA-256 distinto";
+        return valid;
+    }
     const auto fail = [&](const char *why) { error = why; return false; };
     std::vector<unsigned char> data;
     if (!readBounded(path, def.maxBytes, data) || data.size() < 22) return fail("ausente o tamano invalido");
@@ -122,12 +132,13 @@ bool validArchive(const std::string &path, const Definition &def, std::string &e
 Result ensure(const std::string &root, const std::vector<Content> &contents, const Fetch &fetch,
               const Status &status, std::atomic<int> &progress, std::atomic<int> &total,
               std::atomic<int> &failures, const std::atomic<bool> &cancel,
-              const std::vector<Definition> &catalog) {
+              const std::vector<Definition> &catalog, bool msx) {
     Result result; progress = 0; total = 0; failures = 0;
-    const std::string system = root + "/retrou/config/fbneo/system";
+    const std::string system = root + (msx ? "/retrou/config/msx/system" : "/retrou/config/fbneo/system");
     std::vector<const Definition *> needed;
     for (const auto &def : catalog) {
         std::set<std::string> candidates;
+        if (msx) candidates.insert(system + "/" + def.file);
         for (const auto &rom : contents) if (idFor(rom.platform) == def.id) {
             candidates.insert(directory(rom.path) + "/" + def.file);
             candidates.insert(system + "/fbneo/" + def.file); candidates.insert(system + "/" + def.file);
@@ -136,7 +147,7 @@ Result ensure(const std::string &root, const std::vector<Content> &contents, con
         ++result.checked; std::string error; bool valid = false;
         for (const auto &path : candidates) {
             if (cancel) break;
-            if (validArchive(path, def, error)) { valid = true; log(root, def.id + " valid " + path); break; }
+            if (validArchive(path, def, error)) { valid = true; log(root, def.id + " valid " + path, msx); break; }
         }
         if (!valid) needed.push_back(&def);
     }
@@ -145,12 +156,27 @@ Result ensure(const std::string &root, const std::vector<Content> &contents, con
         const auto &def = *definition;
         if (cancel) { result.cancelled = true; break; }
         status("Descargando BIOS: " + def.label);
-        const std::string destination = system + "/fbneo/" + def.file;
+        const std::string destination = system + (msx ? "/" : "/fbneo/") + def.file;
         const std::string temporary = destination + ".download";
         std::string error;
-        bool ok = makeDataDirectory(directory(destination));
-        if (!ok) error = "no se pudo crear directorio";
-        if (ok) ok = fetch(def, temporary, error, &cancel);
+        bool dependenciesReady = true;
+        if (msx && !def.embedded.empty()) {
+            size_t at = 0;
+            while ((at = def.embedded.find("\"Machines/", at)) != std::string::npos) {
+                const auto end = def.embedded.find('"', ++at);
+                if (end == std::string::npos) { dependenciesReady = false; break; }
+                std::ifstream rom(system + "/" + def.embedded.substr(at, end - at), std::ios::binary | std::ios::ate);
+                if (!rom || rom.tellg() <= 0) dependenciesReady = false;
+                at = end + 1;
+            }
+        }
+        bool ok = dependenciesReady && makeDataDirectory(directory(destination));
+        if (!ok) error = dependenciesReady ? "no se pudo crear directorio" : "faltan ROMs del perfil; reintenta BIOS";
+        if (ok && !def.embedded.empty()) {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out.write(def.embedded.data(), def.embedded.size()); out.flush(); ok = bool(out);
+            if (!ok) error = "no se pudo escribir perfil";
+        } else if (ok) ok = fetch(def, temporary, error, &cancel);
         if (ok && !cancel && sha256File(temporary, def.maxBytes) != def.sha256) { error = "SHA-256 no coincide"; ok = false; }
         if (ok && !cancel) ok = validArchive(temporary, def, error);
         if (cancel) { std::remove(temporary.c_str()); result.cancelled = true; break; }
@@ -181,13 +207,13 @@ Result ensure(const std::string &root, const std::vector<Content> &contents, con
             }
         }
         if (!ok) { std::remove(temporary.c_str()); ++result.failed; failures = static_cast<int>(result.failed); }
-        log(root, def.id + (ok ? " ready" : " failed " + error)); ++progress;
+        log(root, def.file + (ok ? " ready" : " failed " + error), msx); ++progress;
     }
     result.cancelled = result.cancelled || cancel;
     const std::string message = result.cancelled ? "Descarga BIOS cancelada" : result.failed ?
         "BIOS: " + std::to_string(result.failed) + " fallo(s). Reintenta desde Assets" :
         result.checked ? "BIOS verificadas: " + std::to_string(result.checked) + "; instaladas: " + std::to_string(result.installed) :
         "No hay juegos que requieran BIOS";
-    status(message); log(root, message); return result;
+    status(message); log(root, message, msx); return result;
 }
 } // namespace retrou::bios

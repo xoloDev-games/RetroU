@@ -2,6 +2,7 @@
 
 #include "player/source/input.h" // evaluador genérico del motor N64; sin lector de Our64
 
+#include "rumble_pulse.hpp"
 #include <array>
 #include <cstdint>
 #include <vpad/input.h>
@@ -23,18 +24,23 @@ public:
     void setRumbleAllowed(int port, bool allowed);
     void stopRumble();
     uint32_t physicalSources(int port) const;
+    uint32_t deviceSources(int device) const;
+    int pressedADevice() const { return pressed_a_device_; }
+    unsigned connectedDevices() const;
 
 private:
     std::array<int, 4> devices_{{0, -1, -1, -1}};
     std::array<int, 4> channels_{{-1, -1, -1, -1}};
     std::array<int, 4> types_{{-1, -1, -1, -1}};
     std::array<int, 4> present_{{-1, -1, -1, -1}};
-    std::array<bool, 4> rumble_{{false, false, false, false}};
+    std::array<RumblePulse, 4> rumble_{};
+    void updateMotor(int port, bool active);
     std::array<bool, 4> rumble_allowed_{{true, true, true, true}};
     std::array<bool, 4> motor_on_{{false, false, false, false}};
     std::array<input_map, INPUT_TYPES> maps_{};
     VPADStatus last_pad_{};
     bool gamepad_present_ = false;
+    int pressed_a_device_ = -1;
     std::array<uint32_t, 5> last_menu_bits_{};
     std::array<bool, 5> last_home_{};
 };

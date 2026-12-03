@@ -59,12 +59,24 @@ bool N64Session::setMap(int type, const input_map &map)
     return true;
 }
 
+void N64Session::setDevices(const std::array<int, 4> &devices)
+{
+    if (!started_ || !menuPaused_) return;
+    std::lock_guard<std::mutex> lock(mapMutex_);
+    pendingDevices_ = devices; devicesPending_ = true;
+}
+
 void N64Session::applyPendingMaps()
 {
     std::lock_guard<std::mutex> lock(mapMutex_);
     for (int type = 0; type < INPUT_TYPES; ++type)
         if (pendingMapMask_ & (1u << type)) input_.setMap(type, pendingMaps_[type]);
     pendingMapMask_ = 0;
+    if (devicesPending_) {
+        input_.stopRumble();
+        for (int port = 0; port < 4; ++port) input_.assign(port, pendingDevices_[port]);
+        devicesPending_ = false;
+    }
 }
 
 bool N64Session::start(const std::string &romPath, const std::string &root)
@@ -82,7 +94,7 @@ bool N64Session::start(const std::string &romPath, const std::string &root)
     suppressConfirm_ = false;
     traceLastRaw_ = traceLastPort_ = 0;
     traceCount_ = 0;
-    menuButtons_ = 0;
+    menuButtons_ = 0; menuDevice_ = -1; connectedDevices_ = 0; devicesPending_ = false;
     const uint32_t codegenCore = OSGetCodegenCore();
     if (!OSCreateThread(&thread_, threadMain, 0, this,
                         stack_ + sizeof(stack_), sizeof(stack_), 16,
@@ -197,7 +209,12 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
         session->input_.poll(menuPorts);
         for (int port = 0; port < 4; ++port) session->physical_[port] = session->input_.physicalSources(port);
         if (session->input_.homePressed()) session->menuButtons_.fetch_or(64);
-        session->menuButtons_.fetch_or(session->input_.menuPressed());
+        const auto buttons = session->input_.menuPressed();
+        const int device = session->input_.pressedADevice();
+        if (device >= 0) session->menuDevice_ = device;
+        session->connectedDevices_ = session->input_.connectedDevices();
+        for (int i = 0; i < 5; ++i) session->devicePhysical_[i] = session->input_.deviceSources(i);
+        session->menuButtons_.fetch_or(buttons);
         const int save = session->pendingSave_.exchange(-1);
         if (save >= 0) session->stateResult_ =
             n64_states_request_save(save, session->pendingThumbnail_.data());

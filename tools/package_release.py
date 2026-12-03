@@ -75,9 +75,9 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "Previous reports: Cemu/WUHB only; regenerated build and FBNeo games require validation; Wii U physical validation pending",
+                "tested_environment": "Previous v0.2.1-bios.1: Wii U WUHB/Aroma confirmed except MSX and Resident Evil 2 rumble; this regenerated build requires hardware validation",
                 "tiramisu": "RPX generated; validation pending for this build",
-                "validation_suite": "docs/hardware-validation.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/hardware-suite-v0.2.2.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -149,7 +149,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("hardware-validation.md", "hardware-suite-v0.2.1.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

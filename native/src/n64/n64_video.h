@@ -17,6 +17,14 @@ typedef struct {
     int control_port;
     int control_row;
     int capture;
+    int map_device;
+    float pad_spots[18][3];
+    int capture_seconds;
+    int devices[4];
+    unsigned connected_devices;
+    int order_joined, order_needed, profile_slot;
+    char device_labels[4][64];
+    char status[96], rumble_label[64];
     char rom_title[96];
     char control_lines[18][96];
     const uint16_t *slot_thumbnails[4];

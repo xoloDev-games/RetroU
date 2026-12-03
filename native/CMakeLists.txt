@@ -286,7 +286,7 @@ function(add_gx2_retrou target system label app_name core)
         "${ICON_OBJ_${system}}"
         "${PAD_OBJ_${system}}"
     )
-    if(system STREQUAL "fbneo")
+    if(system STREQUAL "fbneo" OR system STREQUAL "msx")
         target_sources(${target} PRIVATE src/retrou_bios.cpp)
     endif()
     set_source_files_properties("${FONT_REGULAR_OBJ}"
@@ -350,6 +350,7 @@ add_gx2_retrou(retrou_fbneo_gx2 fbneo "FBNeo" "RetroU FBNeo" "${FBNEO_CORE}")
 target_sources(retrou_fbneo_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro-common/file/retro_dirent.c")
 target_include_directories(retrou_fbneo_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro-common/include")
 target_compile_definitions(retrou_fbneo_gx2 PRIVATE RETROU_FBNEO=1)
+target_compile_definitions(retrou_msx_gx2 PRIVATE RETROU_MSX=1)
 
 # Use the same upstream module/ABI with a family-only registry. The full archive
 # remains the source of CPU, audio, video and driver implementations.

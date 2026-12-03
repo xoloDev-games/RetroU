@@ -67,7 +67,7 @@ Usar preset **Automático** para cartuchos. C-BIOS es firmware libre independien
 
 ### BIOS originales aportadas por el usuario
 
-El core también admite las máquinas y BIOS originales compatibles con blueMSX. El usuario puede aportar firmware que tenga derecho a utilizar; RetroU no incorpora ni descarga automáticamente BIOS originales de fabricantes en sus paquetes públicos. Redistribuir un archivo requiere verificar la autorización correspondiente: que figure en una descarga de Internet o junto a un emulador no acredita por sí solo ese permiso. C-BIOS se conserva como alternativa libre para cartuchos.
+El core también admite las máquinas y BIOS originales compatibles con blueMSX. El usuario puede aportar firmware que tenga derecho a utilizar; El ZIP público no incorpora BIOS originales de fabricantes. En la consola, MSX comprueba y descarga los archivos faltantes al iniciar (opción desactivable) y desde Ajustes → Assets → Descargar BIOS faltantes; X cancela. También se pueden instalar manualmente. Redistribuir un archivo requiere verificar la autorización correspondiente: que figure en una descarga de Internet o junto a un emulador no acredita por sí solo ese permiso. C-BIOS se conserva como alternativa libre para cartuchos.
 
 Instalar el árbol de máquinas blueMSX conservando exactamente las rutas de sus `config.ini`. Ejemplo de ubicación para la definición estándar MSX2:
 
@@ -82,7 +82,7 @@ Estos son ejemplos de rutas, no una lista completa de firmware: cada máquina pu
 
 En la ROM seleccionada, abrir **+ → Este juego → Preset de máquina** y elegir MSX, MSX2, MSX2+ o turboR según el juego y la máquina instalada; iniciar la ROM o usar **Reiniciar y aplicar** si ya estaba abierta. **Automático** deja elegir al core y puede recurrir a C-BIOS si falta la máquina original. Discos, cintas y programas BASIC requieren la máquina y el firmware que les correspondan; no basta con el paquete C-BIOS de cartuchos. Probar una BIOS original puede ayudar a comparar compatibilidad, pero no constituye una corrección demostrada de los bloqueos reportados.
 
-No se exige un archivo manual por juego. Seleccionar la ROM → **+ → Este juego** → preset Automático/MSX/MSX2/MSX2+/turboR. Automático deja decidir al motor; si un juego requiere otra máquina, guardar la excepción. Las demás opciones que publica blueMSX aparecen debajo. Durante la partida: HOME → Este juego → **Abrir teclado virtual**. El teclado propio de blueMSX usa el mando y Select alterna su visibilidad. X/Y/R pueden enviar Espacio, Enter, F1..F5 o Escape por ROM; soltar el botón suelta la tecla. HOME queda reservado para RetroU. Para M3U con varios discos, **Disco n / total** cambia el medio con expulsión e inserción.
+No se exige un archivo manual por juego. Seleccionar la ROM → **+ → Este juego** → preset Automático/MSX/MSX2/MSX2+/turboR. Automático deja decidir al motor; si un juego requiere otra máquina, guardar la excepción. Las demás opciones que publica blueMSX aparecen debajo. Durante la partida: HOME → Ajustes → **Abrir teclado virtual**. El teclado propio de blueMSX usa el mando y Select alterna su visibilidad. X/Y/R pueden enviar Espacio, Enter, F1..F5 o Escape por ROM; soltar el botón suelta la tecla. HOME queda reservado para RetroU. Para M3U con varios discos, **Disco n / total** cambia el medio con expulsión e inserción.
 
 ## Datos y navegación FBNeo
 
@@ -125,7 +125,7 @@ Tema, biblioteca, salida TV/GamePad y frecuencia/búfer de audio son generales. 
 
 ## Vibración N64
 
-Ajustes → Controles → seleccionar Mando 1..4 → **Vibración mando n** cambia la preferencia general. + → Este juego o HOME → Este juego permite General/Sí/No por puerto. Se usa el Rumble Pak del motor con su comportamiento original de Controller Pak; no se inventa vibración en juegos sin soporte. Se detiene al pausar, desconectar, reasignar y cerrar. Los estados antiguos se conservan.
+Ajustes → Controles → seleccionar Mando 1..4 → **Vibración mando n** cambia la preferencia general. + → Este juego o HOME → Ajustes permite General/Sí/No por puerto. Se usa el Rumble Pak del motor con su comportamiento original de Controller Pak; no se inventa vibración en juegos sin soporte. Se detiene al pausar, desconectar, reasignar y cerrar. Los estados antiguos se conservan.
 
 Todas estas funciones deben pasar la [suite de hardware](hardware-validation.md) antes de declararse estables.
 
@@ -152,3 +152,9 @@ Instalación: `retrou/config/fbneo/system/fbneo/ngp.zip`, `neogeo.zip`, `neocdz.
 Esta comprobación cubre las BIOS estándar requeridas; si eliges una variante opcional de BIOS desde el core, su imagen también debe estar en tu romset. Las claves y datos CPS-2 forman parte de cada juego: este gestor no los descarga como BIOS. C-BIOS MSX sigue incluida de fábrica; no se descargan automáticamente BIOS MSX originales.
 
 Las BIOS originales **no están incluidas en los ZIP de distribución ni en las fuentes**. La [licencia del repositorio](https://github.com/Abdess/retrobios/blob/main/LICENSE) excluye esos archivos de sus términos MIT; su descarga no concede derechos nuevos. PS1 y Dreamcast quedan para sus ramas/alcances futuros, sin motores ni descargas de esos sistemas activados en esta tanda. [Suite completa de hardware](hardware-suite-v0.2.1.md).
+
+### Actualización de BIOS MSX y controles
+
+El catálogo fijado de RetroBIOS instala las referencias completas de los perfiles **MSX, MSX2, MSX2+ y MSXturboR** de nuestra revisión de blueMSX, incluidas ROMs de disco/música cuando el perfil las requiere. Destino: `sd:/retrou/config/msx/system/Machines/Shared Roms/`; las configuraciones se sitúan en `Machines/<perfil>/config.ini` y las bases en `Databases/`. Se verifican SHA-256 y límites antes de instalar. Un archivo reemplazado conserva su copia `.bak.n`; las configuraciones de máquina existentes no se reemplazan. C-BIOS permanece intacta y sigue incluida en el ZIP. Si faltan componentes o falla la red, reintentar desde Assets; un perfil explícito incompleto se rechaza antes de iniciar el motor, indicando la referencia faltante. La compilación/distribución no descarga ni empaqueta ese firmware.
+
+Durante una ROM, **HOME → Ajustes → Controles** permite asignar puertos, cambiar orden y mapear con el flujo de Ajustes principales. Guarda excepciones para esa ROM; al cerrar se restauran generales. En FBNeo se añaden **Puño ×3** y **Patada ×3**, inicialmente sin asignar. A/Y/X operan igual que en otras acciones; se iluminan los tres botones del combo seleccionado. El efecto depende de que el driver FBNeo ofrezca esa macro de lucha. No son secuencias ni autofire.

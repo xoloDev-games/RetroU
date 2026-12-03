@@ -6,6 +6,9 @@
 #include <padscore/wpad.h>
 #include <vpad/input.h>
 #include <cstring>
+#include <algorithm>
+#include <coreinit/time.h>
+#include "report.h"
 
 extern "C" void player_port_present(int port, int present);
 
@@ -209,7 +212,7 @@ void N64InputBridge::poll(uint32_t ports[4], bool suppressConfirm)
             player_port_present(port, nowPresent);
             present_[port] = nowPresent;
         }
-        if (!connected) { rumble(port, false); ports[port] = 0; continue; }
+        if (!connected) { rumble_[port].stop(); updateMotor(port, false); ports[port] = 0; continue; }
         if (device == 0) {
             input_raw raw = gamepadRaw(last_pad_);
             if (suppressConfirm) raw.buttons &= ~(source(SRC_A) | source(SRC_B));
@@ -221,49 +224,60 @@ void N64InputBridge::poll(uint32_t ports[4], bool suppressConfirm)
             ports[port] = input_eval(&maps_[mapType(state.type)], &raw);
         }
     }
-    int gamepadPort = -1;
-    for (int port = 0; port < 4; ++port)
-        if (devices_[port] == 0) gamepadPort = port;
-    if (gamepad_present_ && gamepadPort >= 0 && rumble_[gamepadPort]) {
-        static const uint8_t pattern[15] = {0xff, 0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-        VPADControlMotor(VPAD_CHAN_0, const_cast<uint8_t *>(pattern), sizeof(pattern));
+    const auto now = OSTicksToMilliseconds(OSGetTime());
+    for (int port = 0; port < 4; ++port) updateMotor(port, rumble_[port].active(now));
+}
+
+void N64InputBridge::updateMotor(int port, bool active)
+{
+    const int device = devices_[port];
+    if (device == 0) {
+        if (active) {
+            static const uint8_t pattern[15] = {0xff, 0xff, 0xff, 0xff, 0xff,
+                0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+            VPADControlMotor(VPAD_CHAN_0, pattern, 15);
+        } else if (motor_on_[port]) VPADStopMotor(VPAD_CHAN_0);
+    } else if (device > 0) {
+        const int channel = channels_[device - 1];
+        if (channel >= 0 && motor_on_[port] != active)
+            WPADControlMotor(static_cast<WPADChan>(channel), active);
     }
+    motor_on_[port] = active;
 }
 
 void N64InputBridge::rumble(int port, bool enabled)
 {
     if (port < 0 || port >= 4) return;
-    enabled = enabled && rumble_allowed_[port];
-    rumble_[port] = enabled;
-    const int device = devices_[port];
-    if (device == 0) {
-        if (!enabled) VPADStopMotor(VPAD_CHAN_0);
-    } else if (device > 0) {
-        const int channel = channels_[device - 1];
-        if (channel >= 0 && motor_on_[port] != enabled) {
-            WPADControlMotor(static_cast<WPADChan>(channel), enabled);
-            motor_on_[port] = enabled;
-        }
+    if (!rumble_allowed_[port]) {
+        rumble_[port].stop(); updateMotor(port, false); return;
     }
+    const auto now = OSTicksToMilliseconds(OSGetTime());
+    rumble_[port].command(enabled, now);
+    // RE2 can send on/off in the same VI. Submit on immediately and latch
+    // it briefly instead of losing it before the next input poll.
+    updateMotor(port, rumble_[port].active(now));
 }
 
 void N64InputBridge::setRumbleAllowed(int port, bool allowed)
 {
     if (port < 0 || port >= 4) return;
     rumble_allowed_[port] = allowed;
-    if (!allowed) rumble(port, false);
+    if (!allowed) { rumble_[port].stop(); updateMotor(port, false); }
 }
 
 void N64InputBridge::stopRumble()
 {
-    for (int port = 0; port < 4; ++port) rumble(port, false);
+    for (int port = 0; port < 4; ++port) { rumble_[port].stop(); updateMotor(port, false); }
 }
 
 uint32_t N64InputBridge::physicalSources(int port) const
 {
     if (port < 0 || port >= 4) return 0;
-    const int device = devices_[port];
+    return deviceSources(devices_[port]);
+}
+
+uint32_t N64InputBridge::deviceSources(int device) const
+{
     uint32_t mask = 0; float lx = 0, ly = 0, rx = 0, ry = 0;
     if (device == 0 && gamepad_present_) {
         mask = (last_pad_.hold & 0x000fffffu) & ~VPAD_BUTTON_HOME;
@@ -287,8 +301,17 @@ uint32_t N64InputBridge::physicalSources(int port) const
     return mask;
 }
 
+unsigned N64InputBridge::connectedDevices() const
+{
+    unsigned result = gamepad_present_ ? 1u : 0u;
+    const auto &external = wpad_input_states();
+    for (int i = 0; i < 4; ++i) if (channels_[i] >= 0 && external[channels_[i]].connected) result |= 2u << i;
+    return result;
+}
+
 uint32_t N64InputBridge::menuPressed()
 {
+    pressed_a_device_ = -1;
     uint32_t pressed = 0;
     uint32_t bits = 0;
     if (gamepad_present_) {
@@ -297,8 +320,16 @@ uint32_t N64InputBridge::menuPressed()
         if (last_pad_.hold & VPAD_BUTTON_UP || last_pad_.leftStick.y > 0.55f) bits |= 4;
         if (last_pad_.hold & VPAD_BUTTON_DOWN || last_pad_.leftStick.y < -0.55f) bits |= 8;
         if (last_pad_.hold & VPAD_BUTTON_LEFT) bits |= 16;
-        if (last_pad_.hold & VPAD_BUTTON_RIGHT) bits |= 32;
+        if (last_pad_.hold & VPAD_BUTTON_RIGHT || last_pad_.leftStick.x > 0.55f) bits |= 32;
+        if (last_pad_.leftStick.x < -0.55f) bits |= 16;
+        if (last_pad_.hold & VPAD_BUTTON_X) bits |= 128;
+        if (last_pad_.hold & VPAD_BUTTON_Y) bits |= 256;
+        if (last_pad_.hold & VPAD_BUTTON_MINUS) bits |= 512;
+        if (last_pad_.hold & VPAD_BUTTON_PLUS) bits |= 1024;
+        if (last_pad_.hold & VPAD_BUTTON_L) bits |= 2048;
+        if (last_pad_.hold & VPAD_BUTTON_R) bits |= 4096;
     }
+    if ((bits & ~last_menu_bits_[0]) & 1) pressed_a_device_ = 0;
     pressed |= bits & ~last_menu_bits_[0];
     last_menu_bits_[0] = bits;
     const auto &external = wpad_input_states();
@@ -314,8 +345,19 @@ uint32_t N64InputBridge::menuPressed()
             const uint32_t right = pro ? static_cast<uint32_t>(WPAD_PRO_BUTTON_RIGHT) :
                                    static_cast<uint32_t>(sideways ? WPAD_BUTTON_DOWN : WPAD_BUTTON_RIGHT);
             if (pad.buttons & left) bits |= 16;
-            if (pad.buttons & right) bits |= 32;
+            if (pad.buttons & right || pad.left_x > 18000) bits |= 32;
+            if (pad.left_x < -18000) bits |= 16;
+            if (pro) {
+                if (pad.buttons & WPAD_PRO_BUTTON_X) bits |= 128;
+                if (pad.buttons & WPAD_PRO_BUTTON_Y) bits |= 256;
+                if (pad.buttons & WPAD_PRO_BUTTON_MINUS) bits |= 512;
+                if (pad.buttons & WPAD_PRO_BUTTON_PLUS) bits |= 1024;
+                if (pad.buttons & WPAD_PRO_BUTTON_L) bits |= 2048;
+                if (pad.buttons & WPAD_PRO_BUTTON_R) bits |= 4096;
+            }
         }
+        if ((bits & ~last_menu_bits_[ch + 1]) & 1)
+            for (int slot = 0; slot < 4; ++slot) if (channels_[slot] == ch) pressed_a_device_ = slot + 1;
         pressed |= bits & ~last_menu_bits_[ch + 1];
         last_menu_bits_[ch + 1] = bits;
     }

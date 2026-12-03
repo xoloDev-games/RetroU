@@ -31,6 +31,10 @@ public:
     }
     int takeMenuRequest() { return menuRequest_.exchange(0); } // 0: none; 1..5: device
     uint32_t takeMenuButtons() { return menuButtons_.exchange(0); }
+    int takeMenuDevice() { return menuDevice_.exchange(-1); }
+    unsigned connectedDevices() const { return connectedDevices_.load(); }
+    uint32_t deviceSources(int device) const { return device >= 0 && device < 5 ? devicePhysical_[device].load() : 0; }
+    void setDevices(const std::array<int, 4> &devices);
     bool menuPaused() const { return menuPaused_.load(); }
     void resumeMenu() { menuPaused_ = false; }
     bool requestSave(int slot, const uint16_t *thumbnail);
@@ -52,6 +56,11 @@ private:
     int resumeCount_ = -1;
     N64InputBridge input_;
     std::array<std::atomic<uint32_t>, 4> physical_{};
+    std::array<std::atomic<uint32_t>, 5> devicePhysical_{};
+    std::atomic<int> menuDevice_{-1};
+    std::atomic<unsigned> connectedDevices_{0};
+    std::array<int, 4> pendingDevices_{};
+    bool devicesPending_ = false;
     std::mutex mapMutex_;
     std::array<input_map, INPUT_TYPES> pendingMaps_{};
     unsigned pendingMapMask_ = 0;

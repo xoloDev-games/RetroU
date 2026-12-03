@@ -122,7 +122,7 @@ Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu
 |---|---|---|
 | CFG-ROM-1 | En generales cambiar mapa/imagen. En ROM A crear una excepción; abrir ROM B sin excepción, volver a A. Cambiar luego el ajuste general. | A conserva solo sus excepciones; B hereda el cambio. No quedan opciones de la ROM anterior. En N64 usar vibración/mapas; en MSX añadir preset. |
 | CFG-ROM-2 | Seleccionar A, + → Este juego; salir, seleccionar B y repetir. Abrir desde las tres vistas. | Título/contexto correctos; los generales siguen accesibles desde biblioteca. La edición no ejecuta la ROM. |
-| CFG-ROM-3 | En partida HOME → Este juego → Controles; navegar, mapear y volver. Mantener A un instante al cerrar. | Juego pausado, ningún botón del menú llega al core; al soltar vuelve el control. Solo opciones de esa ROM, sin tema/biblioteca/frecuencia globales. |
+| CFG-ROM-3 | En partida HOME → Ajustes → Controles; navegar, mapear y volver. Mantener A un instante al cerrar. | Juego pausado, ningún botón del menú llega al core; al soltar vuelve el control. Solo opciones de esa ROM, sin tema/biblioteca/frecuencia globales. |
 | CFG-ROM-4 | Cambiar una opción de máquina/core durante partida; usar Reiniciar y aplicar. Repetir desde biblioteca antes de cargar. | Se indica necesidad de reinicio; el reinicio carga el mismo juego con la opción guardada. No se ejecutan dos motores. N64 reinicia su sesión completa. |
 | CFG-ROM-5 | Guardar excepciones, cerrar app y volver. Restablecer ajustes del juego. Probar una ROM que ya tuviera rom-maps/ y un estado antiguo. | Persisten excepciones, «General» vuelve a heredar. Reset no borra SRAM/estados/favoritos/mapas históricos. Las acciones sin mapear siguen sin mapear. |
 
@@ -132,7 +132,7 @@ Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu
 |---|---|---|
 | MSX-1 | Cartuchos MSX y MSX2 con Auto; probar juegos compatibles con presets MSX/MSX2/MSX2+/turboR. Probar sin carpeta Machines y después con una definición cuyo firmware falte. | Inicio con BIOS correctas; el preset se limita a esa ROM. El error vuelve a biblioteca sin bloqueo ni falso éxito; log identificable. Auto no promete detectar todos los dumps. |
 | MSX-2 | DSK, CAS y M3U de dos discos en subcarpeta. Cambiar Disco desde Este juego, continuar. Probar CUE/M3U con una referencia faltante. | Una entrada por conjunto; orden de medios conservado; expulsión/cambio/inserción real. Mensaje claro si falta un archivo. Las cintas que requieran comandos usan teclado, sin scripts automáticos ocultos. |
-| MSX-3 | Dos mandos en juego compatible. HOME → Este juego → Abrir teclado virtual; escribir/Enter y cerrar con Select. Asignar X a Espacio y Y a F1 en una ROM; mantener/soltar. | OSK navegable con mando, un solo teclado visible, joystick y teclas funcionan, no quedan teclas sostenidas al pausar/salir. Otra ROM hereda sin esos atajos. |
+| MSX-3 | Dos mandos en juego compatible. HOME → Ajustes → Abrir teclado virtual; escribir/Enter y cerrar con Select. Asignar X a Espacio y Y a F1 en una ROM; mantener/soltar. | OSK navegable con mando, un solo teclado visible, joystick y teclas funcionan, no quedan teclas sostenidas al pausar/salir. Otra ROM hereda sin esos atajos. |
 | MSX-4 | En juego con SRAM guardar internamente; cerrar y reabrir. Guardar/cargar cuatro slots, revisar miniaturas; verificar progreso de disco cuando el motor lo soporte. | Datos/miniaturas recuperados y separados de otros juegos del mismo nombre en otra ruta. No anunciar escritura de medios si ese juego/core no la permite. |
 | MSX-5 | Descargar portadas/fondos de cartucho MSX y MX2 con nombre del catálogo. Cancelar/salir y volver. | Assets de MSX/MSX2 correctos; fallo individual visible sin dañar archivos anteriores. |
 | MSX-6 | Jugar 30 minutos; HOME varias veces; salir del juego, abrirlo de nuevo y luego otro. HOME en biblioteca/ajustes y Cerrar aplicación desde partida. | Audio continuo, sin basura visual, mandos activos, sin congelamiento y regreso correcto al sistema. |
@@ -470,3 +470,7 @@ Solo compilación y pruebas host; no hay OK nuevo de Wii U. Consultar [ROMsets y
 ## Suite actual consolidada — v0.2.1-bios.1
 
 La lista completa vigente para las seis apps es [hardware-suite-v0.2.1.md](hardware-suite-v0.2.1.md): 45 pruebas de Wii U, incluyendo BIOS-1/2/3, más LIC-1 documental. Conserva todos los pendientes MSX/FBNeo, ajustes por ROM, rumble N64, descargas y formatos WUHB/RPX. No marca OK físicos a partir de Cemu o pruebas host.
+
+### Resultado Wii U y nueva ronda — 2026-12-02
+
+El usuario aclaró que los resultados de v0.2.1-bios.1 fueron WUHB/Aroma en Wii U física; aprobó las pruebas salvo MSX-1..8 y la vibración de Resident Evil 2. Los fallos nuevos de textura FBNeo entre sistemas, textos Assets, etiqueta Ajustes y controles rápidos se registran por separado en PENDIENTES. No extender ese OK al nuevo código ni a RPX. Suite acotada de repetición: [v0.2.2-fixes.1](hardware-suite-v0.2.2.md).

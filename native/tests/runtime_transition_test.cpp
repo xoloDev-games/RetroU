@@ -1,0 +1,64 @@
+#include "frame_texture.hpp"
+#include "action_mapping.hpp"
+#include <sstream>
+#include <array>
+#include "n64/rumble_pulse.hpp"
+#include <cassert>
+#include <cstdint>
+#include <map>
+#include <vector>
+#include <utility>
+#include <iostream>
+
+int main()
+{
+    struct Backend {
+        std::map<int, std::pair<int,int>> sizes;
+        int next = 1, creates = 0, updates = 0, destroys = 0;
+        bool finished = false;
+        std::pair<int,int> size(int id) { auto i = sizes.find(id); return i == sizes.end() ? std::make_pair(0,0) : i->second; }
+        void finish() { finished = true; }
+        void destroy(int id) { assert(finished); finished = false; assert(sizes.erase(id) == 1); ++destroys; }
+        void update(int id, const void *) { assert(sizes.count(id)); ++updates; }
+        int create(int w, int h, const void *) { ++creates; sizes[next] = {w,h}; return next++; }
+    } backend;
+    int texture = -1;
+    // Neo Geo -> Pocket -> CPS-2 -> CPS-3 -> Neo Geo, and reverse. Include
+    // equal-area/different-stride modes and repeated games at the same size.
+    const std::pair<int,int> modes[] = {{320,224},{160,152},{384,224},{384,240},
+        {320,224},{384,240},{384,224},{160,152},{320,224},{224,320},{224,320}};
+    for (auto mode : modes) {
+        std::vector<uint8_t> rgba(mode.first * mode.second * 4, 255);
+        texture = retrou::uploadFrameTexture(backend, texture, mode.first, mode.second, rgba.data());
+        assert(backend.size(texture) == mode);
+        assert(backend.sizes.size() == 1); // no stale allocation remains live
+    }
+    assert(backend.creates == 10 && backend.destroys == 9 && backend.updates == 1);
+    std::string action, values;
+    assert(retrou::splitActionBinding("  Stick Izquierda = 0x10000000 none", action, values));
+    assert(action == "Stick Izquierda");
+    assert(retrou::splitActionBinding("Punch3 = 0x80", action, values) && action == "Punch3");
+    std::array<uint32_t, 18> masks{};
+    masks[12] = 0x80; masks[13] = 0x100;
+    assert(retrou::mappedJoypadState(masks.data(), 18, 0x80) == (1u << 12));
+    assert(retrou::mappedJoypadState(masks.data(), 18, 0x180) == ((1u << 12) | (1u << 13)));
+    assert(!retrou::mappedJoypadState(masks.data(), 18, 0)); // release both macros
+    std::istringstream oldProfile("1 2 3 4 5 6 7 8 9 a b c"); masks.fill(0);
+    assert(retrou::readActionMasks(oldProfile, masks.data(), 14, 12) && masks[11] == 12 && !masks[12] && !masks[13]);
+    std::istringstream newProfile("1 2 3 4 5 6 7 8 9 a b c 80 100");
+    assert(retrou::readActionMasks(newProfile, masks.data(), 14, 12) && masks[12] == 0x80 && masks[13] == 0x100);
+    std::istringstream partialProfile("1 2 3 4 5 6 7 8 9 a b c 80");
+    assert(!retrou::readActionMasks(partialProfile, masks.data(), 14, 12));
+    std::istringstream invalidProfile("1 2 3 4 5 6 7 8 9 a b c 100000000 1");
+    assert(!retrou::readActionMasks(invalidProfile, masks.data(), 14, 12));
+    RumblePulse pulse;
+    assert(!pulse.active(0));
+    pulse.command(true, 100); pulse.command(false, 100); // RE2 same-VI on/off
+    assert(pulse.active(100) && pulse.active(116) && !pulse.active(125));
+    pulse.command(true, 200); pulse.command(false, 210);
+    pulse.command(true, 220); pulse.command(false, 220);
+    assert(pulse.active(244) && !pulse.active(245));
+    pulse.command(true, 300); assert(pulse.active(1000)); // held motor stays on
+    pulse.stop(); assert(!pulse.active(300)); // pause/exit/disconnect is immediate
+    std::cout << "OK: cross-system texture geometry/lifetime and short rumble pulses with immediate lifecycle stop\n";
+}

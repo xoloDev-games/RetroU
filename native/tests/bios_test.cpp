@@ -1,5 +1,6 @@
 #include "retrou_bios.hpp"
 #include "rom_settings.hpp"
+#include "msx_machine.hpp"
 #include "bios_fixtures.h"
 #include <cassert>
 #include <chrono>
@@ -96,6 +97,31 @@ int main(int argc, char **argv) {
     }); assert(!result.installed && !result.failed && sha256File(racePath, definition.maxBytes) == originalHash);
     const auto folder = scenario("folder-target"); fs::create_directories(folder + "/retrou/config/fbneo/system/fbneo/ngp.zip");
     result = run(folder, fetch); assert(result.failed == 1 && fs::is_directory(folder + "/retrou/config/fbneo/system/fbneo/ngp.zip"));
+    const auto msx = scenario("msx-raw");
+    const std::string abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    std::vector<Definition> raw{
+        {"msx", "Synthetic ROM", "Machines/Shared Roms/test.rom", "https://fixture/msx", abc, 64, {}, true, {}},
+        {"msx", "Free profile", "Machines/MSX/config.ini", "", "", 1024, {}, true,
+            "[Slots]\n0 0 0 4 20 \"Machines/Shared Roms/test.rom\" \"\"\n"}};
+    auto configTemp = base / "profile.txt"; std::ofstream(configTemp, std::ios::binary) << raw[1].embedded;
+    raw[1].sha256 = sha256File(configTemp.generic_string(), 1024);
+    Fetch rawFetch = [&](const Definition &, const std::string &path, std::string &, const std::atomic<bool> *) {
+        std::ofstream(path, std::ios::binary) << "abc"; return true;
+    };
+    std::string missing;
+    const auto system = msx + "/retrou/config/msx/system";
+    assert(!retrou::msxMachineReady(system, "MSX", missing));
+    result = ensure(msx, {}, rawFetch, status, progress, total, failed, cancel, raw, true);
+    assert(result.installed == 2 && !result.failed && retrou::msxMachineReady(system, "MSX", missing));
+    std::ofstream(system + "/Machines/MSX/config.ini") << "[custom machine]\n";
+    result = ensure(msx, {}, rawFetch, status, progress, total, failed, cancel, raw, true);
+    assert(!result.installed && !result.failed); // preserve a user machine config
+    const auto incomplete = scenario("msx-offline");
+    result = ensure(incomplete, {}, [&](const Definition &, const std::string &, std::string &, const std::atomic<bool> *) { return false; },
+                    status, progress, total, failed, cancel, raw, true);
+    assert(result.failed == 2 && !fs::exists(incomplete + "/retrou/config/msx/system/Machines/MSX/config.ini"));
+    assert(msxCatalog().size() == 27);
+    for (const auto &d : msxCatalog()) assert(d.raw && d.sha256.size() == 64 && d.file.find("..") == std::string::npos);
     assert(fbneoCatalog().size() == 3);
     for (const auto &d : fbneoCatalog()) assert(d.url.find("f51802ab31570675f8a5fd1d846b79d869538075") != std::string::npos && d.sha256.size() == 64);
     std::cout << "OK: BIOS required-family selection, SHA/ZIP/CRC, skip valid, atomic install/backups, failures, cancellation, retry and adjacent firmware\n";

@@ -1,3 +1,5 @@
+#include "action_mapping.hpp"
+#include "msx_machine.hpp"
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
@@ -473,11 +475,7 @@ void RplCore::inputPollCallback()
 // cualquiera de ellas está pulsada. Acción == bit retro (0..11).
 static void applyActionMap(const CoreActionMap &m, uint32_t hold, uint16_t &state)
 {
-    for (int a = 0; a < CoreActionMap::kMaxActions; ++a) {
-        if (m.sources[a] != 0 && (m.sources[a] & hold)) {
-            state |= static_cast<uint16_t>(1u << a);
-        }
-    }
+    state |= mappedJoypadState(m.sources.data(), CoreActionMap::kMaxActions, hold);
 }
 
 // Direcciones de los sticks L/R como fuentes pseudo (misma convención de
@@ -797,6 +795,14 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
                 error = std::string("Falta ") + folder + " en retrou/config/msx/system";
                 log(error); return false;
             }
+        }
+    }
+    if (content_system_ == "msx" || content_system_ == "msx2") {
+        const char *selected = core_options_.get("bluemsx_msxtype");
+        std::string machine = selected ? selected : "Auto", missing;
+        if (machine != "Auto" && !msxMachineReady(system_directory_, machine, missing)) {
+            error = "BIOS MSX incompleta: " + missing + ". Revisa Assets > BIOS";
+            log(error); return false;
         }
     }
     retro_game_info game{};
