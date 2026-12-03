@@ -466,3 +466,7 @@ Solo compilación y pruebas host; no hay OK nuevo de Wii U. Consultar [ROMsets y
 | FB-AUD-1 / CPS-5 | Reiniciar FBNeo en frecuencia Automática; jugar CPS-3 30 min y alternar HOME/cierre/segunda ROM. | Audio estable; comparar FPS y guardar logs FBNeo timing. No declarar velocidad completa sin medida Wii U. Repetir si se elige frecuencia manual. |
 | ROM-3 | Revisar arcade-systems.csv y respaldos de la auditoría local; abrir SFA2 europeo y Puzzle Bobble. | Ningún original perdido; 45 arcade ajenos conservados, fuera del registro reducido. Variante SFA2 antigua fuera de biblioteca. |
 | REG-FB-1 | Abrir MSX con C-BIOS, NES, SNES, GBA y N64; revisar audio/HOME, carga y ajustes por ROM. | Sin regresión; N64-15, AS-10, NEO-2/4/5/6, CPS-2/3/4 y REL-4 conservan sus verificaciones pendientes. |
+
+## Suite actual consolidada — v0.2.1-bios.1
+
+La lista completa vigente para las seis apps es [hardware-suite-v0.2.1.md](hardware-suite-v0.2.1.md): 45 pruebas de Wii U, incluyendo BIOS-1/2/3, más LIC-1 documental. Conserva todos los pendientes MSX/FBNeo, ajustes por ROM, rumble N64, descargas y formatos WUHB/RPX. No marca OK físicos a partir de Cemu o pruebas host.

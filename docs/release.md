@@ -109,3 +109,7 @@ histórico, aunque no se enlace en ninguna de las apps del release.
 ## Correcciones locales v0.2.1-fbneo.1
 
 Seis WUHB y seis RPX con C-BIOS MSX de fábrica en el mismo ZIP. No incluye juegos ni BIOS originales. Pocket reconoce ZIP descriptivos por tamaño/CRC y conserva rutas de ajustes/guardados; los faltantes vuelven a la biblioteca con diagnóstico. FBNeo pasa a 48 kHz automático y remuestreo de deriva de reloj; reiniciar la app para aplicarlo. Ver `docs/fbneo-romsets.md` para las BIOS Pocket exactas, romsets CPS-2 y placas arcade no incluidas. Compilación local y pruebas host; no constituye validación de hardware ni nueva publicación GitHub.
+
+## Paquete local v0.2.1-bios.1
+
+Incluye seis WUHB/RPX, C-BIOS MSX y docs/hardware-suite-v0.2.1.md con la suite completa actual (45 pruebas físicas y LIC-1 documental). FBNeo añade comprobación/descarga BIOS al arrancar y desde Assets; ver docs/fbneo-romsets.md. Las descargas se validan por SHA-256 y CRC de contenido y se instalan en la SD del usuario; no se incluyen BIOS originales en este ZIP ni en fuentes. Pruebas host/build no sustituyen resultados Wii U. PS1/Dreamcast siguen fuera de esta compilación.

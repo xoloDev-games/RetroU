@@ -286,6 +286,9 @@ function(add_gx2_retrou target system label app_name core)
         "${ICON_OBJ_${system}}"
         "${PAD_OBJ_${system}}"
     )
+    if(system STREQUAL "fbneo")
+        target_sources(${target} PRIVATE src/retrou_bios.cpp)
+    endif()
     set_source_files_properties("${FONT_REGULAR_OBJ}"
         PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     set_source_files_properties("${ICON_OBJ_${system}}"

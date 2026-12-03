@@ -8,7 +8,10 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 
 | ID | Prueba | Estado |
 |---|---|---|
-| FB-ZIP-1 | Detectar cartuchos Pocket ZIP por CRC y conservar ruta de opciones/guardados | 🔧; implementado 2026-12-02, pruebas host OK; escáner real 120 (Neo Geo 63, Pocket 10, CPS 47). Tennis CRC distinto; BIOS propias ausentes; carga Cemu/Wii U pendiente |
+| BIOS-1 | Comprobación/descarga automática de BIOS requeridas al arrancar FBNeo | 🔧; implementado 2026-12-02; catálogo ngp/neogeo/neocdz fijado, familias con juegos, salta BIOS válidas y worker compartido; host OK; Wii U pendiente |
+| BIOS-2 | Descarga manual y cancelación desde Assets, junto a portadas/fondos | 🔧; implementado: A BIOS faltantes, auto independiente persistente, X cancela, siete filas mando/touch y cola serial; Wii U pendiente |
+| BIOS-3 | Verificar hashes/CRC, errores de red, preservación y recuperación | 🔧; SHA-256, ZIP/CRC real, límites, respaldos .bak.n y recuperación con fixtures host OK; ocho suites locales; prueba física pendiente |
+| FB-ZIP-1 | Detectar cartuchos Pocket ZIP por CRC y conservar ruta de opciones/guardados | 🔧; escáner real 120 (63/10/47), host OK; Tennis CRC distinto; BIOS Pocket completas verificadas en Cemu. Carga/hardware pendientes |
 | FB-LOAD-1 | Faltantes CPS/Pocket con diagnóstico y retorno a biblioteca | 🔧; implementado, parser probado con logs reales; volver a biblioteca ante GUI de error sin guardar SRAM. Requiere prueba Cemu/Wii U con faltantes y juego válido consecutivo |
 | FB-AUD-1 | Audio y rendimiento CPS-3 | 🔧; salida auto FBNeo 48 kHz, deriva de reloj con fase racional, pruebas continuidad/volumen/reinicio OK; métricas por 300 frames. Rendimiento/audio prolongado Cemu/Wii U pendiente |
 | ROM-3 | Clasificar arcade y retirar únicamente duplicados demostrados | 🔧; auditoría local/SHA verificados 2026-12-02: 45 arcade ajenos preservados, ningún ZIP payload idéntico. avsp/avspu reparados por CRC; SFA2 completo activo/USA antiguo respaldado; pbobblen renombrado. Verificar juegos por usuario |
@@ -27,7 +30,7 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | MSX-6 | Audio prolongado, HOME, reapertura y salida de aplicación | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
 | NEO-1 | AES/MVS y detección de romset/BIOS incorrectos | 🔧; usuario confirma juegos Neo Geo y color en Cemu/WUHB; Wii U/RPX y diagnóstico de datos incorrectos pendientes |
 | NEO-2 | CD/CDZ, pistas y cambio de disco/formato habilitado | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
-| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; nueva detección local de diez cartuchos; ngp.zip propio ausente (6232df8d/6eeb6f40), Tennis CRC no compatible; ejecución Cemu/Wii U pendiente |
+| NEO-3 | Pocket/Color desde pocket mediante subsistema explícito | 🔧; diez cartuchos identificados, BIOS completas instaladas y CRC verificados en SD Cemu. Falta confirmar ejecución; Wii U/RPX pendientes |
 | NEO-4 | Mandos y acciones según juego, orden y reconexión | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | NEO-5 | Assets y títulos sin renombrar ZIP/7z | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | NEO-6 | Guardados, estados, audio, HOME y reapertura | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
@@ -41,7 +44,7 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes | 🔧; FBNeo pendiente de probar en Cemu/WUHB y Wii U; sin OK de juegos |
 | N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir | 🔧; OK reportado en Cemu/WUHB 2026-12-01; vibración física y RPX pendientes |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
-| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato | 🔧; prueba parcial Cemu/WUHB; FBNeo, Wii U física, RPX y LIC-1 pendientes; sin publicación nueva |
+| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato | 🔧; v0.2.1-bios.1 local con C-BIOS y suite consolidada; ninguna BIOS original incluida. Wii U física, seis RPX/WUHB y revisión LIC-1 pendientes de esta tanda |
 | BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque | 🔧; arranque OK previo en Cemu/WUHB; juegos FBNeo y Wii U pendientes |
 | BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |
 | MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos | 🔧; OK usuario en Cemu/WUHB 2026-12-01; Wii U física y RPX pendientes |

@@ -31,3 +31,9 @@ if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\fbneo_content_test.cpp /Fo:native\build\ /Fe:native\build\fbneo-content-test.exe > native\build\fbneo-content-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\fbneo-content-test.exe native/build/fbneo-content-fixtures
+if not "%errorlevel%"=="0" exit /b 1
+"C:\Users\Lenovo\AppData\Local\Programs\Python\Python311\python.exe" native\tests\prepare_bios_tests.py
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W3 /D_CRT_SECURE_NO_WARNINGS /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\src /I native\tests /I native\build\bios-test-deps /I native\build\bios-test-deps\include /I .cores\mgba\src\third-party\zlib native\tests\bios_test.cpp native\src\retrou_bios.cpp native\src\rom_settings.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c .cores\mgba\src\third-party\zlib\adler32.c .cores\mgba\src\third-party\zlib\crc32.c .cores\mgba\src\third-party\zlib\inflate.c .cores\mgba\src\third-party\zlib\inftrees.c .cores\mgba\src\third-party\zlib\inffast.c .cores\mgba\src\third-party\zlib\zutil.c /Fo:native\build\ /Fe:native\build\bios-test.exe > native\build\bios-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\bios-test.exe native/build/bios-fixtures

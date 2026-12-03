@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -353,9 +354,15 @@ std::vector<const CatalogEntry *> findCatalogMatches(const std::vector<CatalogEn
     return matches;
 }
 
+struct DownloadLimit { FILE *file; size_t maximum, written = 0; };
 size_t curlWriteFile(void *ptr, size_t size, size_t nmemb, void *userdata)
 {
-    return std::fwrite(ptr, size, nmemb, static_cast<FILE *>(userdata));
+    auto &limit = *static_cast<DownloadLimit *>(userdata);
+    if (size && nmemb > SIZE_MAX / size) return 0;
+    const size_t bytes = size * nmemb;
+    if (limit.maximum && (limit.written > limit.maximum || bytes > limit.maximum - limit.written)) return 0;
+    const size_t written = std::fwrite(ptr, 1, bytes, limit.file);
+    limit.written += written; return written;
 }
 
 int curlCancelTransfer(void *userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
@@ -401,7 +408,7 @@ std::string libretroSystemFolder(const std::string &system)
 }
 
 bool downloadToFile(const std::string &url, const std::string &path,
-                    std::string *error, const std::atomic<bool> *cancel)
+                    std::string *error, const std::atomic<bool> *cancel, size_t maxBytes)
 {
     if (cancel && cancel->load()) {
         if (error) *error = "cancelado";
@@ -413,6 +420,7 @@ bool downloadToFile(const std::string &url, const std::string &path,
         return false;
     }
     CURL *curl = curl_easy_init();
+    DownloadLimit limit{fp, maxBytes};
     bool ok = false;
     if (curl) {
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
@@ -425,7 +433,7 @@ bool downloadToFile(const std::string &url, const std::string &path,
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curlWriteFile);
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &limit);
         if (cancel) {
             curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
             curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, curlCancelTransfer);
@@ -443,7 +451,7 @@ bool downloadToFile(const std::string &url, const std::string &path,
     } else if (error) {
         *error = "curl_easy_init";
     }
-    std::fclose(fp);
+    if (std::fclose(fp) != 0) { ok = false; if (error) *error = "no se pudo completar el archivo"; }
     if (!ok) {
         std::remove(path.c_str());
     }

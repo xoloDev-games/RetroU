@@ -4,6 +4,7 @@
 #include "gx2/retrou_data.hpp"
 #include "asset_names.hpp"
 #include "retrou_assets.hpp"
+#include "retrou_bios.hpp"
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
@@ -1095,9 +1096,26 @@ struct AssetJob {
     bool covers;
     bool backdrops;
     bool force;
+    bool bios = false;
+    std::vector<retrou::bios::Content> biosContents;
 };
 static std::mutex g_downloadMutex;
 static std::deque<AssetJob> g_assetQueue;
+static std::atomic<bool> g_biosDownloading{false};
+#ifdef RETROU_FBNEO
+static std::mutex g_biosStatusMutex;
+static std::string g_biosStatus;
+static void setBiosStatus(const std::string &value) { std::lock_guard<std::mutex> lock(g_biosStatusMutex); g_biosStatus = value; }
+static std::string biosStatus() { std::lock_guard<std::mutex> lock(g_biosStatusMutex); return g_biosStatus; }
+#endif
+static constexpr int assetItemCount() {
+#ifdef RETROU_FBNEO
+    return 7;
+#else
+    return 5;
+#endif
+}
+static constexpr float assetRowStep() { return assetItemCount() > 5 ? 48.0f : 70.0f; }
 
 static bool loadAutoDownload(const std::string &sdRoot)
 {
@@ -1115,18 +1133,23 @@ static void saveAutoDownload(const std::string &sdRoot, bool on)
 
 static void startAssetDownload(const std::string &sdRoot, const std::string &system,
                                std::vector<std::string> titles, bool covers,
-                               bool backdrops, bool force)
+                               bool backdrops, bool force,
+                               std::vector<retrou::bios::Content> biosContents = {}, bool bios = false)
 {
     AssetJob job{sdRoot, system, std::move(titles), covers, backdrops, force};
+    job.bios = bios; job.biosContents = std::move(biosContents);
     bool queued = false;
     {
         std::lock_guard<std::mutex> lock(g_downloadMutex);
         if (g_downloading) {
+            if (g_downloadCancel) return; // Wait for cancellation before accepting a new batch.
+            if (bios && (g_biosDownloading || std::any_of(g_assetQueue.begin(), g_assetQueue.end(), [](const AssetJob &j) { return j.bios; }))) return;
             g_assetQueue.push_back(std::move(job));
             g_downloadQueued = static_cast<int>(g_assetQueue.size());
             queued = true;
         } else {
             g_downloading = true;
+            g_biosDownloading = bios;
         }
     }
     if (queued) {
@@ -1137,22 +1160,39 @@ static void startAssetDownload(const std::string &sdRoot, const std::string &sys
     g_downloadCancel = false;
     g_downloadThread = std::thread([job = std::move(job)]() mutable {
         for (;;) {
-            if (g_downloadCancel) break;
+            if (g_downloadCancel) {
+                std::lock_guard<std::mutex> lock(g_downloadMutex);
+                g_downloading = false; g_biosDownloading = false; g_downloadDone = true;
+                return;
+            }
             g_downloadDone = false;
             g_downloadProgress = 0;
             g_downloadFailures = 0;
             g_downloadTotal = retrou::assets::pendingAssetCount(
                 job.sdRoot, job.system, job.titles, job.covers, job.backdrops, job.force);
+            g_biosDownloading = job.bios;
+#ifdef RETROU_FBNEO
+            if (job.bios) {
+                setBiosStatus("Comprobando BIOS...");
+                retrou::bios::ensure(job.sdRoot, job.biosContents,
+                    [](const retrou::bios::Definition &definition, const std::string &path, std::string &error, const std::atomic<bool> *cancel) {
+                        return retrou::assets::downloadToFile(definition.url, path, &error, cancel, definition.maxBytes);
+                    }, setBiosStatus, g_downloadProgress, g_downloadTotal, g_downloadFailures, g_downloadCancel);
+            } else
+#endif
+            {
             const int coversChanged = retrou::assets::downloadAll(job.sdRoot, job.system, job.titles,
                                         job.covers, job.backdrops, job.force,
                                         &g_downloadProgress, &g_downloadFailures,
                                         &g_downloadCancel);
             if (coversChanged > 0) ++g_coverGeneration;
+            }
             std::lock_guard<std::mutex> lock(g_downloadMutex);
             if (g_downloadCancel || g_assetQueue.empty()) {
                 g_downloading = false;
+                g_biosDownloading = false;
                 g_downloadDone = true;
-                break;
+                return;
             }
             job = std::move(g_assetQueue.front());
             g_assetQueue.pop_front();
@@ -1160,6 +1200,14 @@ static void startAssetDownload(const std::string &sdRoot, const std::string &sys
         }
     });
 }
+
+#ifdef RETROU_FBNEO
+static void cancelAssetDownloads() {
+    g_downloadCancel = true;
+    std::lock_guard<std::mutex> lock(g_downloadMutex);
+    g_assetQueue.clear(); g_downloadQueued = 0;
+}
+#endif
 
 static void stopAssetDownload()
 {
@@ -1468,6 +1516,17 @@ int main()
     g_bgMusicOn = bgMusicOn;
     g_sfxOn = sfxOn;
     bool autoDownload = loadAutoDownload(library.sd_root);
+#ifdef RETROU_FBNEO
+    const std::string biosOptionsPath = library.sd_root + "/retrou/config/fbneo/bios.conf";
+    RomSettings biosOptions; biosOptions.load(biosOptionsPath);
+    bool autoBios = biosOptions.getInt("auto", 1, 0, 1) != 0;
+    auto requestBios = [&]() {
+        std::vector<retrou::bios::Content> contents;
+        for (const auto &rom : library.roms) contents.push_back({rom.platform, rom.path});
+        startAssetDownload(library.sd_root, RETROU_CORE_SYSTEM, {}, false, false, false, std::move(contents), true);
+    };
+    if (autoBios) requestBios();
+#endif
     bool downloadAllMode = false;
     std::vector<std::string> autoTitles;
     if (autoDownload)
@@ -2602,11 +2661,11 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 } else if (settingsOpen && settingsSection >= 0 &&
                            tx >= 350 && tx < 1240 && ty >= 210 && ty < 625) {
-                        const int counts[] = {5, 5, controlItemCount(), 5, 3, 1};
+                        const int counts[] = {5, assetItemCount(), controlItemCount(), 5, 3, 1};
                         settingsItem = std::min(counts[settingsSection] - 1,
                                                 static_cast<int>((ty - 210) /
-                                                    (settingsSection == 2 ? 60 : 70)));
-                        navTrigger |= settingsSection == 1 && settingsItem >= 3 ? VPAD_BUTTON_A : VPAD_BUTTON_RIGHT;
+                                                    (settingsSection == 2 ? 60 : settingsSection == 1 ? assetRowStep() : 70)));
+                        navTrigger |= settingsSection == 1 && settingsItem >= 3 && settingsItem <= 5 ? VPAD_BUTTON_A : VPAD_BUTTON_RIGHT;
                         if (settingsSection == 2 && settingsItem >= (hasSecondCorePort() ? 2 : 1))
                             navTrigger |= VPAD_BUTTON_A;
                 } else if (sidebarOpen && tx >= 36 && tx < 350 && ty >= 140 && ty < 330) {
@@ -3066,7 +3125,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     {
                     int itemCount = 1;
                     if (settingsSection == 0) itemCount = 5;
-                    else if (settingsSection == 1) itemCount = 5;
+                    else if (settingsSection == 1) itemCount = assetItemCount();
                     else if (settingsSection == 2) itemCount = controlItemCount();
                     else if (settingsSection == 3) itemCount = 5;
                     else if (settingsSection == 4) itemCount = 3;
@@ -3077,6 +3136,10 @@ core.setPortDevices(n64Devices, slotChannels);
                         settingsItem = (settingsItem + itemCount - 1) % itemCount;
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
                         settingsItem = (settingsItem + 1) % itemCount;
+#ifdef RETROU_FBNEO
+                    } else if (settingsSection == 1 && (navTrigger & VPAD_BUTTON_X) && g_downloading) {
+                        cancelAssetDownloads();
+#endif
                     } else if (navTrigger & VPAD_BUTTON_A) {
                         if (settingsSection == 0 && settingsItem == 3) {
                             dynamicBg = !dynamicBg;
@@ -3089,6 +3152,9 @@ core.setPortDevices(n64Devices, slotChannels);
                                                downloadAllMode);
                             metaApplied = false;
                         }
+#ifdef RETROU_FBNEO
+                        else if (settingsSection == 1 && settingsItem == 5) requestBios();
+#endif
                     } else if ((navTrigger & VPAD_BUTTON_LEFT) || (navTrigger & VPAD_BUTTON_RIGHT)) {
                         const int dir = (navTrigger & VPAD_BUTTON_RIGHT) ? 1 : -1;
                         if (settingsSection == 0 && settingsItem == 0) {
@@ -3118,6 +3184,11 @@ core.setPortDevices(n64Devices, slotChannels);
                             saveAutoDownload(library.sd_root, autoDownload);
                         } else if (settingsSection == 1 && settingsItem == 2) {
                             downloadAllMode = !downloadAllMode;
+#ifdef RETROU_FBNEO
+                        } else if (settingsSection == 1 && settingsItem == 6) {
+                            autoBios = !autoBios; biosOptions.set("auto", autoBios ? "1" : "0");
+                            if (!biosOptions.save(biosOptionsPath)) error = "No se pudo guardar la descarga automatica de BIOS";
+#endif
                         } else if (settingsSection == 3 && settingsItem == 0) {
                             uiVolume = std::max(0, std::min(100, uiVolume + dir * 10));
                             g_uiVolume = uiVolume;
@@ -3781,11 +3852,14 @@ core.setPortDevices(n64Devices, slotChannels);
                         }
                     }
                 } else if (settingsSection == 1) {
-                    const char *labels[5] = {"Carátulas", "Auto-descarga", "Modo", "Descargar portadas (A)", "Descargar backdrops (A)"};
-                    std::string vals[5] = {showCovers ? "Sí" : "No", autoDownload ? "Sí" : "No",
+                    const char *labels[7] = {"Carátulas", "Auto-descarga", "Modo", "Descargar portadas (A)", "Descargar backdrops (A)", "Descargar BIOS faltantes (A)", "BIOS al iniciar"};
+                    std::string vals[7] = {showCovers ? "Sí" : "No", autoDownload ? "Sí" : "No",
                                            downloadAllMode ? "Descargar todo" : "Solo faltantes", "", ""};
-                    for (int i = 0; i < 5; ++i) {
-                        const float y = 220.0f + i * 70.0f;
+#ifdef RETROU_FBNEO
+                    vals[6] = autoBios ? "Sí" : "No";
+#endif
+                    for (int i = 0; i < assetItemCount(); ++i) {
+                        const float y = 220.0f + i * assetRowStep();
                         if (settingsItem == i) drawRoundRect(356.0f, y - 8.0f, 884.0f, 44.0f, 8.0f, Color{245, 217, 127, 40});
                         std::string line = labels[i];
                         if (!vals[i].empty()) line += ": " + vals[i];
@@ -3797,7 +3871,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         if (total > 0) {
                             drawRoundRect(370.0f, 590.0f, 700.0f, 16.0f, 8.0f, cardPanel);
                             drawRoundRect(370.0f, 590.0f, 700.0f * done / total, 16.0f, 8.0f, accent);
-                            const std::string status = std::string(g_downloading ? "Procesadas " :
+                            const std::string status = std::string(g_biosDownloading ? "BIOS " : g_downloading ? "Procesadas " :
                                 "Última tanda: ") + std::to_string(done) + "/" +
                                 std::to_string(total) + "  Fallos: " +
                                 std::to_string(g_downloadFailures.load()) +
@@ -3807,10 +3881,17 @@ core.setPortDevices(n64Devices, slotChannels);
                         } else {
                             text::drawText(g_downloadQueued.load() > 0 ?
                                                "Actualizando datos; descarga en cola" :
-                                               "Actualizando datos; no faltan imágenes", 370.0f,
+                                               g_biosDownloading ? "Comprobando BIOS..." : "Actualizando datos; no faltan imágenes", 370.0f,
                                            560.0f, 20, accent);
                         }
                     }
+#ifdef RETROU_FBNEO
+                    const std::string biosLine = biosStatus();
+                    if (!biosLine.empty()) text::drawText(biosLine.substr(0, 90).c_str(), 370, 620, 16, accent);
+#endif
+#ifdef RETROU_FBNEO
+                    if (g_downloading) text::drawText("X  CANCELAR DESCARGAS", 370, 643, 15, muted);
+#endif
                 } else if (settingsSection == 4) {
                     const char *labels[3] = {"Aspecto", "Escala", "Salida de pantalla"};
                     const char *outputOpts[3] = {"TV + GamePad", "Solo TV", "Solo GamePad"};
@@ -4046,6 +4127,10 @@ core.setPortDevices(n64Devices, slotChannels);
             }
         }
 
+#ifdef RETROU_FBNEO
+        if (g_biosDownloading && error.empty() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode)
+            text::drawText(biosStatus().substr(0, 100).c_str(), 28, 646, 15, accent);
+#endif
         if (!error.empty() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode)
             text::drawText(error.substr(0, 115).c_str(), 28, 646, 15, accent);
         if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && !inGame && !settingsOpen && !romOptionsOpen && !mapMode && !orderMode && !searchActive) {
