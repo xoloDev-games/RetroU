@@ -583,3 +583,6 @@ Confirmación 2026-12-02: usuario declara todas las pruebas de v0.2.2-fixes.1 OK
 
 
 SAVE-3 autorizado 2026-12-02: el usuario solicita replicar toasts de estados en todos los RetroU. Se reutiliza el componente de feedback N64 en NES/SNES/GBA/MSX/FBNeo y se verifica write/flush/close antes del éxito. Textos/colores/ranura y duración de 3 segundos compartidos; se conserva su flujo de menús. Nueva suite docs/hardware-suite-v0.2.2-fixes.3.md; SAVE-3 y N64-17 siguen pendientes de hardware hasta confirmación. El debate de netplay contempla host directo y menús diferenciados, pero no autoriza implementarlo ni elaborar un plan.
+
+
+Publicación v0.2.2 autorizada el 2026-12-02: el usuario confirma las pruebas pendientes de estados (N64-17/SAVE-3) OK y pide integrar todas las correcciones en main y generar el release. WUHB/Aroma en Wii U física es el entorno explícito previo; RPX/Tiramisu sigue pendiente de confirmación para esta ronda. Se publican seis pares WUHB/RPX, C-BIOS libre integrada, fuentes correspondientes, manifiesto y hashes bajo xoloDev-games. La publicación estable no afirma validación RPX ni añade netplay. PS1/SEGA/Saturn/Dreamcast continúan fuera del alcance. Resumen vigente: docs/hardware-release-v0.2.2.md.

@@ -1,5 +1,7 @@
 # Pruebas pendientes — v0.2.2-fixes.2
 
+> Actualización 2026-12-02: el usuario confirmó la ronda y las pruebas pendientes de estados OK en continuidad con Wii U WUHB/Aroma. Esta suite conserva los casos originales; prevalece el [registro v0.2.2](hardware-release-v0.2.2.md). RPX/Tiramisu sigue pendiente de confirmación para esta ronda (REL-4).
+
 El usuario confirmó todas las pruebas de v0.2.2-fixes.1 el 2026-12-02. Se conserva la referencia explícita previa de Wii U con WUHB/Aroma; RPX queda sin confirmación por formato hasta aclaración. Esta tanda solo modifica el menú de estados de N64. Las pruebas nuevas no están confirmadas en hardware.
 
 Instalar el ZIP en la raíz de la SD combinando carpetas, sin borrar partidas/configuraciones. Contiene seis WUHB/RPX y C-BIOS integrada; no contiene BIOS originales. No incluye funciones de juego en línea.

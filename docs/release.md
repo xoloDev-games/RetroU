@@ -1,115 +1,67 @@
-# Paquete local FB-CAT-1 — v0.2.1-pocket.1
+# RetroU v0.2.2 — instalación y reconstrucción
 
-Compilación para probar en hardware la clasificación de Neo Geo/Pocket/CPS por su carpeta raíz. ZIP: `dist/releases/v0.2.1-pocket.1/RetroU-v0.2.1-pocket.1.zip`, acompañado de fuentes, manifiesto y SHA256SUMS. No es un release publicado ni sustituye v0.2.0 en GitHub. Contiene seis pares WUHB/RPX y la misma C-BIOS libre de MSX; no incluye juegos ni BIOS originales.
+Distribución oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.2, publicada por xoloDev-games. Incluye seis apps independientes: NES, SNES, GBA, N64, MSX y FBNeo. Desarrollado con asistencia de IA (OpenAI Codex); autores y condiciones de los motores en CREDITS.md y LICENSES.md.
 
-Para comprobar solo la corrección, actualizar `wiiu/apps/RetroFBNeoU/RetroFBNeoU.wuhb` (Aroma) o `RetroFBNeoU.rpx` (Tiramisu). Conservar ROMs/configuración/partidas. Rutas: `retrou/roms/neogeo/`, `pocket/`, `cps/`; no hacen falta subcarpetas ni renombrar romsets. Archivo incompatible/desconocido se omite con motivo en `retrou/retrou_fbneo.log`. El contenido de ZIP/BIOS sigue verificándose por el core al cargar; esta corrección no suministra el firmware Pocket faltante.
+## Archivos
 
-Pruebas pendientes inmediatas: FB-CAT-1 y NEO-3. Seguir la sección FB-CAT-1 de `docs/hardware-validation.md` y registrar Wii U/WUHB o Wii U/RPX por separado. Los OK previos de Cemu no acreditan este binario en hardware. La siguiente sección conserva las instrucciones y el historial del release base.
+- `RetroU-v0.2.2.zip`: seis WUHB y seis RPX, iconos/metadatos, C-BIOS 0.23 libre integrada, licencias y guías.
+- `RetroU-v0.2.2-sources.zip`: fuentes correspondientes de RetroU, los seis motores y dependencias/avisos necesarios para reconstruir.
+- `SHA256SUMS.txt`: integridad de ambos ZIP; `build-manifest.json`: revisión, hashes, herramientas y componentes.
 
----
+No se incluyen juegos ni BIOS originales de fabricantes. C-BIOS es de sus autores originales y no una BIOS creada por RetroU. Su inclusión no exige un ZIP adicional.
 
-# RetroU v0.2.0 — pre-release
+## Instalar o actualizar
 
-Salida local: `dist/releases/v0.2.0/RetroU-v0.2.0.zip`, acompañada de fuentes, manifiesto y SHA256SUMS. Contiene seis WUHB para Aroma, seis RPX para Homebrew Launcher/Tiramisu y **C-BIOS 0.23 libre integrada de fábrica** con Machines/Databases y avisos. No se suministra una descarga separada de C-BIOS. No contiene juegos ni BIOS originales de fabricantes.
+1. Descomprimir `RetroU-v0.2.2.zip` y copiar su contenido directamente a la raíz de la SD. Deben quedar `wiiu/` y `retrou/`, sin otra carpeta contenedora.
+2. Combinar carpetas conservando las ROMs, configuración y partidas existentes. Al actualizar, respetar las BIOS propias instaladas y los avisos de reemplazo del sistema de archivos.
+3. Con Aroma, ejecutar los WUHB desde el menú Wii U. Con Tiramisu/Homebrew Launcher, ejecutar los RPX; ambos formatos están juntos en `wiiu/apps/<app>/`.
+4. Copiar juegos propios a las rutas siguientes; la app crea configuración y guardados bajo `sd:/retrou/`.
 
-## Instalar en la SD
+| App | ROMs bajo `sd:/retrou/roms/` | Formatos |
+|---|---|---|
+| NES/FDS | `nes/` | `.nes`, `.unf`, `.fds` (FDS requiere BIOS) |
+| SNES | `snes/` | `.sfc`, `.smc`, `.fig` |
+| GBA/GB/Color | `gba/` | `.gba`, `.gb`, `.gbc` |
+| N64 | `n64/` | `.z64`, `.n64`, `.v64` |
+| MSX1/2/2+/turboR | `msx/` | `.rom`, `.ri`, `.mx1`, `.mx2`, `.dsk`, `.cas`, `.m3u` |
+| Neo Geo AES/MVS | `neogeo/` o `neogeo/aes-mvs/` | `.zip`, `.7z` |
+| Neo Geo CD/CDZ | `neogeo/` o `neogeo/cd/` | `.cue`, `.ccd`, `.chd`, `.m3u` y pistas necesarias |
+| Pocket/Color | `pocket/`, opcionalmente `mono/` o `color/` | `.zip`, `.7z` compatibles con el romset FBNeo |
+| CPS-1/2/3 | `cps/`, opcionalmente `cps1/`, `cps2/`, `cps3/` | `.zip`, `.7z` compatibles con el romset FBNeo |
 
-1. Extraer el ZIP directamente en la raíz de la SD: deben quedar `wiiu/` y `retrou/`, sin carpetas contenedoras Aroma/Tiramisu ni un nivel adicional RetroU.
-2. Los WUHB y RPX quedan juntos en `wiiu/apps/<app>/`; usar WUHB con Aroma y RPX con Homebrew Launcher/Tiramisu. Iconos y meta.xml acompañan los RPX.
-3. C-BIOS queda instalada en `retrou/config/msx/system/Machines/` y `Databases/`. En MSX usar Automático para cartuchos compatibles.
-4. Copiar juegos y BIOS propias siguiendo la [tabla de extensiones y rutas](expansion-usage.md). El ZIP crea carpetas de ROMs vacías, separando las familias FBNeo. Se recomienda instalar las BIOS MSX propias compatibles para juegos que necesiten funciones que C-BIOS no proporciona.
-5. Al actualizar, combinar carpetas y conservar configuración, juegos, saves y estados anteriores.
+Extraer ZIP/7z antes de copiar contenido de MSX y de las otras apps que no son FBNeo. En FBNeo conservar los nombres de los romsets y sus dependencias padre; una clave o ROM requerida ausente no se corrige cambiando de extensión. La detección se limita a las familias integradas.
 
-El usuario autorizó rama, merge y tag de liberación bajo **xoloDev-games** el 2026-12-01. La distribución se prepara como **pre-release** en `https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.0`, conservando v0.1.0 como versión estable anterior. Los resultados son Cemu/WUHB de las apps probadas y color FBNeo; siguen pendientes las pruebas FBNeo restantes, descargas AS-10 e instalación/Wii U/RPX de [la suite](hardware-validation.md). LIC-1 documenta avisos/fuentes y ausencia de solicitudes de apoyo en el proyecto. Un tag no acredita validación física.
+## BIOS de MSX y FBNeo
 
-## Reconstruir el paquete
+C-BIOS libre viene instalada en `sd:/retrou/config/msx/system/Machines/` y `Databases/`: usar Automático para cartuchos compatibles. C-BIOS no proporciona BASIC ni firmware de disco/cinta/turboR.
 
-`python tools/package_release.py --version v0.2.0 --prerelease` (desde el commit limpio del tag; `--local-build` conserva el modo de snapshot sin publicar).
+Se recomiendan BIOS propias compatibles para esos casos: definiciones de máquina en `sd:/retrou/config/msx/system/Machines/<máquina>/config.ini`, firmware en sus rutas referenciadas, normalmente `Machines/Shared Roms/`, y bases de datos en `Databases/`. No basta con una BIOS suelta sin definición compatible.
 
-El modo pre-release exige fuentes comiteadas y registra la revisión exacta; el modo local permite una instantánea modificada. Ninguno publica por sí solo ni afirma hardware validado. WUHB/RPX deben coincidir con staging. Se verifican ZIP/CRC y SHA-256. C-BIOS se toma exclusivamente de las tres máquinas libres de la revisión blueMSX fijada, con lista permitida de archivos y avisos completos; también se conserva en el ZIP de fuentes para reconstruir el paquete. Las otras BIOS upstream permanecen excluidas. La herramienta interna `package_msx_cbios.py` prepara archivos, sin generar otro ZIP de instalación.
+FBNeo usa `sd:/retrou/config/fbneo/system/fbneo/`: `neogeo.zip`, `neocdz.zip` y `ngp.zip` según la familia utilizada. MSX/FBNeo ofrecen comprobación y descarga automática/manual desde Assets, verificación de integridad, cancelación y respaldos. Las BIOS originales se instalan en la SD del usuario; no están en los ZIP del release.
 
-## Historial: release inicial
+Detalle: [guía de uso](docs/expansion-usage.md) y [romsets FBNeo](docs/fbneo-romsets.md) dentro del ZIP; en el repositorio están en esta misma carpeta.
 
-# Distribución y reconstrucción
+## Validación
 
-El release inicial es `v0.1.0`. Lo publica xoloDev; sus archivos incluyen:
+El usuario confirmó las seis apps y las mejoras pendientes de estados en Wii U física con WUHB/Aroma el 2026-12-02. **REL-4: RPX/Tiramisu continúa pendiente de confirmación para esta ronda**, aunque se compila y se incluye. La validación de cuatro RPX de v0.1.0 no sustituye esa prueba. Registro vigente: `docs/hardware-release-v0.2.2.md`; las suites anteriores incluidas conservan los casos históricos.
 
-- `RetroU-v0.1.0.zip`: cuatro WUHB, cuatro RPX, metadatos de Homebrew Launcher,
-  guía de instalación, créditos y licencias.
-- `RetroU-v0.1.0-sources.zip`: fuentes de RetroU y de los cuatro motores
-  utilizados, sus modificaciones, parches y bibliotecas cubiertas por copyleft.
-- `SHA256SUMS.txt`: sumas de integridad de ambos ZIP.
-
-## Instalación
-
-Extraer **solo la carpeta del entorno elegido**, copiando su carpeta `wiiu`
-a la raíz de una SD FAT32. No copiar `Aroma` o `Tiramisu` literalmente a la SD.
-
-- **Aroma:** usar `Aroma/wiiu/apps/`. Iniciar las WUHB desde el menú Wii U.
-- **Tiramisu:** usar `Tiramisu/wiiu/apps/`. Iniciar los RPX desde Homebrew
-  Launcher; cada app acompaña `meta.xml` e `icon.png`.
-
-Los RPX se generan de los mismos targets que las WUHB y contienen sus motores
-enlazados; no son cores para cargar desde otra app. Aroma ha sido probado por
-el mantenedor. **Los cuatro RPX en Tiramisu también fueron confirmados por
-el usuario en Wii U el 2026-11-23 (REL-2)**: arranque, ROM, controles, audio,
-HOME, guardados y cierre. La ronda final de las cuatro WUHB está confirmada
-en la misma fecha (DOC-2).
-
-Crear estas rutas y copiar allí los juegos propios:
-
-```text
-sd:/retrou/roms/nes/     .nes
-sd:/retrou/roms/snes/    .sfc / .smc
-sd:/retrou/roms/gba/     .gba
-sd:/retrou/roms/n64/     .z64 / .n64 / .v64
-```
-
-La app crea las carpetas de configuración y guardados bajo `sd:/retrou/`.
-Al actualizar, conservar esa carpeta. No se incluyen juegos ni BIOS.
-HOME durante una partida abre RetroU; en biblioteca/Ajustes abre HOME de Wii U.
+Nueve suites host verificadas y seis pares WUHB/RPX compilados. No se incluyen netplay, PS1, SEGA, Saturn ni Dreamcast.
 
 ## Reconstrucción
 
-Instalar devkitPro/devkitPPC, WUT y los portlibs Wii U/PowerPC indicados en
-`build-manifest.json` dentro del paquete. Con MSYS2/bash:
+Instalar devkitPro/devkitPPC, WUT y los portlibs indicados en `build-manifest.json`. Python 3 y Pillow se usan para empaquetado y recursos gráficos. Desde MSYS2/bash, en la raíz de las fuentes:
 
 ```sh
 bash native/cores/build-static-cores.sh
+bash native/cores/build-static-cores.sh msx fbneo
 bash native/cores/build-n64-engine.sh
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
-cmake --build native/build --target stage_wuhb stage_n64 -j4
-python tools/package_release.py --version v0.1.0
+cmake --build native/build --target stage_apps -j4
+python tools/package_release.py --version v0.2.2 --stable
 ```
 
-El ZIP completo de fuentes incluye `.cores/` sin los motores compilados.
-Incluye aparte el SDK precompilado de CafeGLSL que se enlazó, con sus cabeceras
-y licencias, para conservar exactamente esa dependencia de shaders.
-Our64 se incluye con marcador de su revisión adaptada. Al clonar RetroU de
-GitHub, el script obtiene la revisión pública `2670a4c` de Our64 y aplica
-`native/cores/our64-retrou.patch`, que reproduce el snapshot local `d3c56db`.
-Los parches gráficos y AX adicionales se aplican durante el build del motor.
-Los cores Libretro se fijan a las revisiones del manifiesto. CafeGLSL se obtiene
-con el descargador y la verificación SHA-256 heredados de Our64.
+El empaquetador exige fuentes comiteadas y registra la revisión exacta; `--local-build` permite snapshots de desarrollo y `--prerelease` genera paquetes de prueba. Ningún modo publica por sí mismo. Se comprueba que los doce ejecutables coincidan con staging, las revisiones y fuentes de motores, los ZIP y SHA-256. Los binarios compilados no se comitean.
 
-`tools/package_release.py` verifica los ocho ejecutables, crea los dos ZIP,
-registra revisiones, hashes y versiones de portlibs y comprueba su contenido.
-El empaquetado de fuentes parte de un commit limpio de RetroU y conserva los
-archivos cubiertos por licencias ajenas. Los binarios nunca se comitean.
-El empaquetador utiliza Python 3 y Pillow (también usado por las herramientas
-gráficas del proyecto); genera iconos de Homebrew Launcher de 128×48 píxeles.
+El ZIP de fuentes conserva los motores en `.cores/` sin juegos/BIOS originales ni archivos compilados; C-BIOS usa una lista permitida de nueve ROMs libres. Incluye las fuentes auxiliares de FreeType/Mbed TLS y el SDK CafeGLSL exacto con cabeceras/avisos para la dependencia de shaders. Revisiones y hashes se registran en el manifiesto. Our64 se reconstruye desde su revisión pública fijada y los parches RetroU, sin introducir su interfaz histórica.
 
-Las fuentes auxiliares de Mbed TLS y FreeType se guardan en
-`native/build/release-dependencies/` antes de empaquetar. El manifiesto registra
-su procedencia y hash. Las licencias completas acompañan ambos formatos.
-Para reutilizar código o redistribuir binarios consultar [LICENSES.md](../LICENSES.md).
-El paquete de fuentes conserva también libmocha `50fefdf` por el prototipo
-histórico, aunque no se enlace en ninguna de las apps del release.
-
-## Correcciones locales v0.2.1-fbneo.1
-
-Seis WUHB y seis RPX con C-BIOS MSX de fábrica en el mismo ZIP. No incluye juegos ni BIOS originales. Pocket reconoce ZIP descriptivos por tamaño/CRC y conserva rutas de ajustes/guardados; los faltantes vuelven a la biblioteca con diagnóstico. FBNeo pasa a 48 kHz automático y remuestreo de deriva de reloj; reiniciar la app para aplicarlo. Ver `docs/fbneo-romsets.md` para las BIOS Pocket exactas, romsets CPS-2 y placas arcade no incluidas. Compilación local y pruebas host; no constituye validación de hardware ni nueva publicación GitHub.
-
-## Paquete local v0.2.1-bios.1
-
-Incluye seis WUHB/RPX, C-BIOS MSX y docs/hardware-suite-v0.2.1.md con la suite completa actual (45 pruebas físicas y LIC-1 documental). FBNeo añade comprobación/descarga BIOS al arrancar y desde Assets; ver docs/fbneo-romsets.md. Las descargas se validan por SHA-256 y CRC de contenido y se instalan en la SD del usuario; no se incluyen BIOS originales en este ZIP ni en fuentes. Pruebas host/build no sustituyen resultados Wii U. PS1/Dreamcast siguen fuera de esta compilación.
+Las aportaciones propias son MIT. Los motores y componentes ajenos mantienen sus licencias y restricciones, incluidas las de Snes9x y FBNeo; el conjunto no concede permiso comercial irrestricto. Consultar LICENSES.md y las licencias completas antes de redistribuir.

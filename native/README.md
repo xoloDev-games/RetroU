@@ -1,6 +1,6 @@
-# Ampliación de seis apps (prueba local)
+# Seis apps — v0.2.2
 
-MSX/FBNeo y los cambios compartidos de esta tanda aún requieren Wii U. Se mantienen los binarios v0.1.0 publicados. Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
+MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. RPX/Tiramisu sigue pendiente para esta ronda (REL-4). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
 ```sh
 # Python 3 y Pillow en el host; en MSYS usar rutas POSIX
@@ -9,7 +9,7 @@ bash native/cores/build-static-cores.sh msx fbneo
 # Los motores NES/SNES/GBA y Our64 deben estar construidos como en la guía histórica
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PYTHON"
 cmake --build native/build --target stage_apps -j4
-python tools/package_release.py --version v0.2.0 --prerelease  # requiere commit limpio
+python tools/package_release.py --version v0.2.2 --stable  # requiere commit limpio
 ```
 
 `stage_apps` genera/stagea los seis pares WUHB/RPX. Nuevos targets: `retrou_msx_gx2`, `retrou_fbneo_gx2`. CMake genera assets y catálogo de 1.854 títulos en `native/build/`. FBNeo enlaza `burn.cpp` original con un registro filtrado de 1.850 drivers de Neo Geo/CD/Pocket/CPS (incluidos BIOS/sistemas); conserva guardas y orden upstream y no incorpora los drivers de consolas ajenas. El archivo estático completo aporta las implementaciones; una sola instancia del motor. CHD sigue habilitado. El ejecutable ELF pasó de unos 114 a 19 MB; el arranque requiere validación del usuario. `SPLIT_UP_LINK` upstream no resuelve el límite Windows: el script usa response file para `ar`, sin modificar el motor. Los logs/hashes quedan en `native/build/logs/`.

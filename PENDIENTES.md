@@ -2,7 +2,7 @@
 
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
-Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Paquete local de distribución: v0.2.2-fixes.3, con C-BIOS integrada; pruebas SAVE-3/N64-17 en docs/hardware-suite-v0.2.2-fixes.3.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
+Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
 
 Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB**. AS-9/MSX-8 y CFG-ROM-5 OK; el resto del OK corresponde a las apps probadas y **excluye la validación de FBNeo**, que sigue pendiente. Actualización 2026-12-02: el usuario confirmó esta ronda en Wii U física con WUHB/Aroma; RPX sigue pendiente. Se conservan abajo los fallos nuevos y las excepciones MSX/N64. El bloqueo de descargas queda levantado. LIC-1 registra la revisión documental antes del pre-release autorizado; las pruebas funcionales siguen independientes.
 
@@ -61,8 +61,8 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | CTRL-14 | Controles del menú rápido: tarjetas, orden y editor iguales a Ajustes principales | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | CTRL-15 | FBNeo: Puño ×3 y Patada ×3 asignables; tres indicadores verdes y persistencia | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | N64-16 | Resident Evil 2: diagnóstico de detección de Rumble Pak | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
-| N64-17 | Guardar/cargar sin cerrar menú rápido, confirmación real y miniatura actualizada | 🔧; implementado localmente 2026-12-02: menú persistente, toast de resultado real y miniatura; pruebas locales/compilación, Wii U pendiente |
-| SAVE-3 | Toast de guardado/carga real, ranura y error en NES/SNES/GBA/MSX/FBNeo | 🔧; implementado localmente 2026-12-02; avisos compartidos y escritura verificada; host/compilación, hardware pendiente |
+| N64-17 | Guardar/cargar sin cerrar menú rápido, confirmación real y miniatura actualizada | ✅ 2026-12-02; usuario confirma las pruebas pendientes de estados OK; continuidad con Wii U física WUHB/Aroma. RPX/Tiramisu sin confirmación explícita de esta ronda |
+| SAVE-3 | Toast de guardado/carga real, ranura y error en NES/SNES/GBA/MSX/FBNeo | ✅ 2026-12-02; usuario confirma las pruebas pendientes de estados OK; continuidad con Wii U física WUHB/Aroma. RPX/Tiramisu sin confirmación explícita de esta ronda |
 
 Fuente única de pendientes del proyecto, pensada para que **varios agentes
 queden alineados**. Antes de empezar cualquier actividad, revisar este

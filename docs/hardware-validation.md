@@ -1,5 +1,7 @@
 # Suite de pruebas — MSX/FBNeo y ajustes por ROM (2026-12-01)
 
+> Actualización 2026-12-02: el usuario confirmó la ronda y las pruebas pendientes de estados OK en continuidad con Wii U WUHB/Aroma. Esta suite conserva los casos originales; prevalece el [registro v0.2.2](hardware-release-v0.2.2.md). RPX/Tiramisu sigue pendiente de confirmación para esta ronda (REL-4).
+
 **Esta compilación está pendiente de Wii U física.** Las marcas OK de v0.1.0 más abajo son históricas y no validan esta tanda. Paquete actual: `v0.2.0`, con C-BIOS integrada; binarios de la ronda anterior, sin cambios de motor. Preparado para pre-release autorizado bajo xoloDev-games; no representa validación física.
 
 ## Resultado comunicado de la ronda anterior — 2026-12-01

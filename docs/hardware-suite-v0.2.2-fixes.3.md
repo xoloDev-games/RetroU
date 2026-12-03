@@ -1,5 +1,7 @@
 # Pruebas pendientes — v0.2.2-fixes.3
 
+> Actualización 2026-12-02: el usuario confirmó la ronda y las pruebas pendientes de estados OK en continuidad con Wii U WUHB/Aroma. Esta suite conserva los casos originales; prevalece el [registro v0.2.2](hardware-release-v0.2.2.md). RPX/Tiramisu sigue pendiente de confirmación para esta ronda (REL-4).
+
 SAVE-3 replica los avisos de estados en NES, SNES, GBA, MSX y FBNeo, con el mismo texto, ranura, duración y colores de N64. El flujo de ranuras de las cinco apps se mantiene: al terminar vuelve al menú rápido. N64 conserva la pantalla de ranuras de N64-17. El éxito de escritura se comprueba tras write/flush/close. Esta tanda no añade funciones de red.
 
 El ZIP contiene seis WUHB/RPX, fuentes/avisos y C-BIOS integrada; no contiene BIOS originales. Combinar carpetas al instalar y conservar juegos, configuración y partidas. La prueba física nueva continúa pendiente; los OK anteriores no confirman estas modificaciones.
