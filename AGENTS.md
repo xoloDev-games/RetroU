@@ -580,3 +580,6 @@ Ronda autorizada 2026-12-02, v0.2.2-fixes.1: usuario confirmó la suite anterior
 
 
 Confirmación 2026-12-02: usuario declara todas las pruebas de v0.2.2-fixes.1 OK; se mantienen el entorno previo explícito WUHB/Aroma/Wii U y la aclaración de RPX pendiente por formato. Autoriza N64-17: estados no cierran automáticamente el menú, confirmación temporal con ranura/resultados reales y error específico. Carga conserva la secuencia de salida del recompilador/restauración segura y vuelve a la pausa antes de ejecutar; UI y restauración gráfica se serializan. Suite nueva docs/hardware-suite-v0.2.2-fixes.2.md; no marcar N64-17 hardware hasta respuesta. Investigación de juego en línea solicitada solo como explicación, sin plan, código ni dependencias netplay.
+
+
+SAVE-3 autorizado 2026-12-02: el usuario solicita replicar toasts de estados en todos los RetroU. Se reutiliza el componente de feedback N64 en NES/SNES/GBA/MSX/FBNeo y se verifica write/flush/close antes del éxito. Textos/colores/ranura y duración de 3 segundos compartidos; se conserva su flujo de menús. Nueva suite docs/hardware-suite-v0.2.2-fixes.3.md; SAVE-3 y N64-17 siguen pendientes de hardware hasta confirmación. El debate de netplay contempla host directo y menús diferenciados, pero no autoriza implementarlo ni elaborar un plan.

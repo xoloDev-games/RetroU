@@ -2142,6 +2142,7 @@ core.setPortDevices(n64Devices, slotChannels);
         g_contentPorts = std::max(1, std::min(4, library.roms[index].players));
     };
     bool coreMenu = false;
+    N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
     int coreMenuIndex = 0;
     int slotMode = 0; // 0 = menú, 1 = guardar, 2 = cargar
     int slotIndex = 0;
@@ -2927,14 +2928,14 @@ core.setPortDevices(n64Devices, slotChannels);
                         else if (navTrigger & VPAD_BUTTON_UP) slotIndex = (slotIndex + 3) % 4;
                         else if (navTrigger & VPAD_BUTTON_B) slotMode = 0;
                         else if (navTrigger & VPAD_BUTTON_A) {
-                            if (slotMode == 1) {
-                                if (core.saveState(snapPath(slotIndex))) {
-                                    saveFrameThumbnail(core, slotThumbPath(slotIndex));
-                                    refreshSlotThumbs();
-                                }
-                            } else {
-                                core.loadState(snapPath(slotIndex));
+                            const bool saving = slotMode == 1;
+                            stateToast.begin(saving, slotIndex);
+                            const bool ok = saving ? core.saveState(snapPath(slotIndex)) : core.loadState(snapPath(slotIndex));
+                            if (saving && ok) {
+                                saveFrameThumbnail(core, slotThumbPath(slotIndex));
+                                refreshSlotThumbs();
                             }
+                            stateToast.complete(ok ? 1 : -1, SDL_GetTicks());
                             slotMode = 0;
                         }
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
@@ -3579,6 +3580,8 @@ core.setPortDevices(n64Devices, slotChannels);
             if (!restoreGx2AfterN64()) break;
         }
 #endif
+        if (!inGame || !coreMenu) stateToast.reset();
+        else stateToast.tick(SDL_GetTicks());
         uiStage(UiStage::Audio);
         bool wpadReleased = true;
         for (const WpadSnapshot &s : wpadStates) wpadReleased &= !s.connected || s.buttons == 0;
@@ -4296,6 +4299,11 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText(categories[i], x + 12, 56, 17, i == systemFilter ? white : muted);
             }
             text::drawText("ZL/ZR Sistema", 28, 57, 15, muted);
+        }
+        if (inGame && coreMenu && !stateToast.message().empty()) {
+            drawRoundRect(280, 618, 720, 48, 12,
+                          stateToast.error() ? Color{85,25,20,245} : Color{20,60,35,245});
+            text::drawText(text::fitText(stateToast.message().c_str(), 19, 670).c_str(), 305, 631, 19, white);
         }
         uiStage(UiStage::Present);
         endFrame();

@@ -1,3 +1,4 @@
+#include "state_file.hpp"
 #include "action_mapping.hpp"
 #include "msx_machine.hpp"
 #include "rpl_core.hpp"
@@ -997,12 +998,9 @@ bool RplCore::saveState(const std::string &path)
     if (size == 0) return false;
     std::vector<uint8_t> buf(size);
     if (!serialize_(buf.data(), size)) return false;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(reinterpret_cast<const char *>(buf.data()),
-              static_cast<std::streamsize>(size));
-    log("saveState " + path);
-    return true;
+    const bool ok = writeStateFile(path, buf.data(), size);
+    log("saveState " + path + " ok=" + (ok ? "1" : "0"));
+    return ok;
 }
 
 bool RplCore::loadState(const std::string &path)

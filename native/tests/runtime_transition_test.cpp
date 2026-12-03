@@ -1,4 +1,7 @@
 #include "frame_texture.hpp"
+#include "state_file.hpp"
+#include <filesystem>
+#include <iterator>
 #include "action_mapping.hpp"
 #include <sstream>
 #include <array>
@@ -69,6 +72,22 @@ int main()
     assert(feedback.message() == "Estado cargado \xC2\xB7 Ranura 2");
     assert(!feedback.tick(0x100u) && feedback.tick(0x1000u)); // SDL tick wrap
     feedback.reset(); assert(!feedback.busy() && feedback.message().empty());
+    struct ShortWrite : std::stringbuf {
+        std::streamsize xsputn(const char *, std::streamsize count) override { return count ? count - 1 : 0; }
+    } shortBuffer;
+    std::ostream shortStream(&shortBuffer);
+    assert(!retrou::writeStateBuffer(shortStream, "state", 5));
+    struct FlushFailure : std::stringbuf { int sync() override { return -1; } } flushBuffer;
+    std::ostream flushStream(&flushBuffer);
+    assert(!retrou::writeStateBuffer(flushStream, "state", 5));
+    std::ostringstream goodStream;
+    assert(retrou::writeStateBuffer(goodStream, "state", 5) && goodStream.str() == "state");
+    const std::filesystem::path stateDir("native/build/state-write-fixtures");
+    std::filesystem::create_directories(stateDir);
+    assert(retrou::writeStateFile((stateDir / "slot.state").generic_string(), "state", 5));
+    std::ifstream stateFile(stateDir / "slot.state", std::ios::binary);
+    assert(std::string(std::istreambuf_iterator<char>(stateFile), {}) == "state");
+    assert(!retrou::writeStateFile(stateDir.generic_string(), "state", 5));
     RumblePulse pulse;
     assert(!pulse.active(0));
     pulse.command(true, 100); pulse.command(false, 100); // RE2 same-VI on/off
@@ -78,5 +97,5 @@ int main()
     assert(pulse.active(244) && !pulse.active(245));
     pulse.command(true, 300); assert(pulse.active(1000)); // held motor stays on
     pulse.stop(); assert(!pulse.active(300)); // pause/exit/disconnect is immediate
-    std::cout << "OK: cross-system texture geometry/lifetime short rumble pulses and timed state feedback/results\n";
+    std::cout << "OK: cross-system texture geometry/lifetime short rumble pulses and timed state feedback/results and verified state writes\n";
 }
