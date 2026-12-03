@@ -2476,7 +2476,11 @@ core.setPortDevices(n64Devices, slotChannels);
                                 n64StateFeedback.complete(-1, SDL_GetTicks());
                                 n64MenuStateError = -1;
                             }
-                            menuChanged = true;
+                            // Keep the current scanout while the CPU leaves the
+                            // VI to save/restore. Do not submit UI graphics work
+                            // concurrently with the engine's graphics producer.
+                            // Completion redraws the menu and its result toast.
+                            menuChanged = !queued;
                         } else if (slotMode == 3) {
                             const int device = mapDevice == 0 ? 0 : n64Devices[n64ControlPort];
                             if (device >= 0) {
