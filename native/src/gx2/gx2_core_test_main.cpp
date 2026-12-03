@@ -1149,6 +1149,7 @@ static void startAssetDownload(const std::string &sdRoot, const std::string &sys
             queued = true;
         } else {
             g_downloading = true;
+            g_downloadDone = false;
             g_biosDownloading = bios;
         }
     }
