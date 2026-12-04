@@ -341,7 +341,28 @@ function(add_gx2_retrou target system label app_name core)
     )
 endfunction()
 
-add_gx2_retrou(retrou_atari2600_gx2 atari2600 "Atari 2600" "RetroU Atari 2600" "${STELLA2014_CORE}")
+# Three isolated static engines, one published Atari application/installation.
+set(ATARI_ISOLATED_CORES)
+foreach(ATARI_SPEC "atari2600;${STELLA2014_CORE}" "atari5200;${CMAKE_CURRENT_SOURCE_DIR}/../.cores/a5200/a5200_libretro_wiiu.a" "atari7800;${CMAKE_CURRENT_SOURCE_DIR}/../.cores/prosystem/prosystem_libretro_wiiu.a")
+    list(GET ATARI_SPEC 0 ATARI_SYSTEM)
+    list(GET ATARI_SPEC 1 ATARI_INPUT)
+    set(ATARI_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/isolated/${ATARI_SYSTEM}.a")
+    add_custom_command(OUTPUT "${ATARI_OUTPUT}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/isolate_core_symbols.py"
+            "${ATARI_INPUT}" "${ATARI_OUTPUT}" "${ATARI_SYSTEM}_"
+            --nm "${CMAKE_NM}" --objcopy "${CMAKE_OBJCOPY}" --ranlib "${CMAKE_RANLIB}"
+        DEPENDS "${ATARI_INPUT}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/isolate_core_symbols.py" VERBATIM)
+    list(APPEND ATARI_ISOLATED_CORES "${ATARI_OUTPUT}")
+endforeach()
+add_custom_target(atari_isolated_cores DEPENDS ${ATARI_ISOLATED_CORES})
+add_gx2_retrou(retrou_atari2600_gx2 atari2600 "Atari" "RetroU Atari" "${ATARI_ISOLATED_CORES}")
+add_dependencies(retrou_atari2600_gx2 atari_isolated_cores)
+target_compile_definitions(retrou_atari2600_gx2 PRIVATE RETROU_ATARI_MULTI=1)
+# a5200 expects these helpers from its matching libretro-common revision.
+set(A5200_COMMON "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/a5200/libretro/libretro-common")
+target_sources(retrou_atari2600_gx2 PRIVATE "${A5200_COMMON}/utils/md5.c" "${A5200_COMMON}/time/rtime.c")
+set_source_files_properties("${A5200_COMMON}/utils/md5.c" "${A5200_COMMON}/time/rtime.c"
+    PROPERTIES INCLUDE_DIRECTORIES "${A5200_COMMON}/include")
 target_compile_definitions(retrou_atari2600_gx2 PRIVATE RETROU_ATARI2600=1)
 
 add_gx2_retrou(retrou_nes_gx2 nes "NES" "RetroU NES" "${FCEUMM_CORE}")

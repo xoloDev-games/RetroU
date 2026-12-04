@@ -114,5 +114,27 @@ int main(int argc, char **argv) {
         assert(rom.system == "atari2600" && rom.path.find("roms/atari2600/") != std::string::npos);
         assert(coverPath(root, "atari2600", rom.title).find("thumbnails/atari2600/") != std::string::npos);
     }
+    Library multi; multi.sd_root = root + "/atari-family";
+    auto multiFile = [&](const std::string &name, const std::string &body) {
+        auto path = multi.sd_root + "/retrou/roms/" + name;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+        std::ofstream(path,std::ios::binary).write(body.data(),body.size());
+    };
+    std::string raw(8192,'R'), a78(128+4096,'Q');
+    std::fill(a78.begin(),a78.begin()+128,0); a78.replace(1,9,"ATARI7800"); a78[51]=16;
+    multiFile("atari2600/legacy.a26",raw); multiFile("atari5200/valid.A52",raw);
+    multiFile("atari7800/valid.a78",a78); multiFile("atari7800/raw.bin",raw);
+    multiFile("atari2600/wrong.bin",a78); multiFile("atari5200/wrong.bin",a78);
+    multiFile("atari5200/wrong.a78",a78); multiFile("atari7800/truncated.a78",raw);
+    multiFile("atari5200/5200.rom",raw); multiFile("atari7800/archive.zip",raw);
+    multiFile("atari5200/garbage.bin","short");
+    scanRoms(multi,"atari"); assert(multi.roms.size()==4);
+    int a2600=0,a5200=0,a7800=0;
+    for(const auto &rom:multi.roms) {
+        a2600+=rom.platform=="atari2600";a5200+=rom.platform=="atari5200";a7800+=rom.platform=="atari7800";
+        const auto path=coverPath(multi.sd_root,"atari2600",romAssetTitle(rom));
+        assert(path.find("thumbnails/"+rom.platform+"/")!=std::string::npos);
+    }
+    assert(a2600==1 && a5200==1 && a7800==2);
     std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets and favorites\n";
 }

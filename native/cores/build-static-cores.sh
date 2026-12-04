@@ -20,8 +20,10 @@ if [ -z "${PYTHON:-}" ]; then
     elif command -v python >/dev/null 2>&1; then PYTHON=python
     else echo "Set PYTHON to a Python 3 interpreter"; exit 1; fi
 fi
-targets=" ${*:-nes snes gba msx fbneo atari2600} "
+targets=" ${*:-nes snes gba msx fbneo atari} "
 want() { case "$targets" in *" $1 "*) return 0;; *) return 1;; esac; }
+
+if want atari; then targets="$targets atari2600 atari5200 atari7800 "; fi
 
 clone() {
     name=$1
@@ -40,6 +42,14 @@ clone() {
     fi
 }
 
+if want atari5200; then
+    clone a5200 https://github.com/libretro/a5200.git 40c6f2f1ad4a3145b328d5baaf010fae6c7e752b
+    make -C "$cores/a5200" platform=wiiu -j4
+fi
+if want atari7800; then
+    clone prosystem https://github.com/libretro/prosystem-libretro.git 8a88014287c7a01cd568067e5a557d0a2b2a051f
+    make -C "$cores/prosystem" platform=wiiu -j4
+fi
 if want atari2600; then
     clone stella2014 https://github.com/libretro/stella2014-libretro.git 7d1361e407e63f29e52892655069e5fb4096e691
     make -C "$cores/stella2014" platform=wiiu -j4

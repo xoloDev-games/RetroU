@@ -22,7 +22,7 @@ FONT_BOLD = ROOT / "native" / "content" / "ui-bold.ttf"
 FONT_REGULAR = ROOT / "native" / "content" / "ui.ttf"
 
 CONSOLES = {
-    "atari2600": {"name": "Atari 2600", "app": "RATARI2600U", "controller": "atari2600"},
+    "atari2600": {"name": "Atari", "app": "RATARI2600U", "controller": "atari2600"},
     "msx": {"name": "MSX", "app": "RMSXU", "controller": "msx"},
     "fbneo": {"name": "FBNeo", "app": "RFBNEOU", "controller": "fbneo"},
     "nes": {

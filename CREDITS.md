@@ -77,3 +77,5 @@ El catálogo de descargas BIOS consulta [RetroBIOS de Abdess y colaboradores](ht
 
 
 Atari 2600: motor Stella 2014 (`libretro/stella2014-libretro`, 7d1361e407e63f29e52892655069e5fb4096e691), basado en Stella de Bradford W. Mott, Stephen Anthony y los demás autores indicados en sus fuentes/avisos. Port Libretro y contribuciones de sus mantenedores. Joystick CX40 aportado por el usuario como referencia; ilustración generada con image_gen y procedencia en assets/generated/atari2600-prompts.json. La integración y la interfaz son RetroU; no se atribuye el motor ni el diseño original del mando a RetroU.
+
+Atari multicore: a5200 (alekmaul y colaboradores libretro), basado en Atari800 y su equipo; Altirra 5200 OS de Avery Lee; ProSystem de Greg Stanton, Brian Berlin, Leonis, Greg DeMent y colaboradores libretro. Se conservan créditos y licencias upstream completos. MD5 de Alexander Peslyak (Solar Designer) y utilidades libretro-common. Integración, selector y diagramas nativos de controles de RetroU realizados con asistencia de IA bajo dirección de xoloDev.

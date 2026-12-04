@@ -1,3 +1,9 @@
+# Paquete de desarrollo Atari multicore
+
+La rama codex/atari-multicore genera v0.4.0-atari.1 como paquete de prueba local, no release estable. Una sola aplicación RetroU Atari incluye 2600/5200/7800 con cambio de core. La validación física AT-MC-1..8 sigue pendiente. Instalar combinando wiiu/ y retrou/ en la raíz de la SD y conservando datos. Guía vigente: atari-multicore-usage.md; pruebas: atari-multicore-validation.md. Las instrucciones y confirmaciones v0.3.0 inferiores son históricas y no validan los binarios multicore nuevos.
+
+---
+
 # RetroU v0.3.0 — instalación y reconstrucción
 
 Release oficial bajo https://github.com/xoloDev-games/RetroU/releases/tag/v0.3.0. Siete apps: NES, SNES, GBA, N64, MSX, FBNeo y Atari 2600. Descomprimir `RetroU-v0.3.0.zip` en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando ROMs, partidas, configuración y BIOS propias. WUHB/Aroma y RPX/Tiramisu se incluyen juntos por app. No se distribuyen juegos ni BIOS originales.

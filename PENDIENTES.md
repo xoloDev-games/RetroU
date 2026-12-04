@@ -1,5 +1,20 @@
 # PENDIENTES.md — RetroU
 
+## Atari multicore — desarrollo autorizado 2026-12-03
+
+v0.3.0 publicado en main/tag bf432d8 por xoloDev-games, con cuatro assets remotos verificados por SHA-256. El usuario autoriza integrar 5200/7800 dentro del mismo RetroU Atari con cambio de core; no crear apps separadas. Rama codex/atari-multicore; PLAN TASK-401..421.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| AT-MC-1 | Un RetroU Atari con Stella 2014, a5200 y ProSystem aislados y un motor activo | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-2 | Catálogo Todos/2600/5200/7800, carpetas y validación de formatos/cabeceras | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-3 | Cambio de core sin cerrar app; reaperturas y recuperación de errores | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-4 | Mandos, analógico/teclado 5200 y dos botones/switches 7800 | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-5 | Configuración, SRAM y estados aislados por sistema/motor; datos 2600 conservados | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-6 | BIOS interna libre 5200 y BIOS propias opcionales donde corresponda | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-7 | Portadas/fondos/info, splash y rendimiento de biblioteca | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+| AT-MC-8 | HOME, salida, audio prolongado y regresiones de las otras apps | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+
 ## Ajustes N64 posteriores a Atari — 2026-12-03
 
 El usuario confirma todas las pruebas Atari y posteriormente N64-18/NAV-14 OK en Wii U WUHB/Aroma. La regresión general queda aprobada con la incidencia adicional N64-19 registrada abajo; esa prueba de reinicio fue sustituida por NAV-14 al retirar la opción redundante.

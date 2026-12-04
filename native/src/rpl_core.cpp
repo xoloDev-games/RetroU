@@ -1,3 +1,7 @@
+#ifdef RETROU_ATARI_MULTI
+#include "atari_core_api.hpp"
+#include "atari_family.hpp"
+#endif
 #include "state_file.hpp"
 #include "action_mapping.hpp"
 #include "atari_controls.hpp"
@@ -737,6 +741,31 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     mkdir("/vol/external01/retrou/saves/default/save", 0777);
     log("RplCore::loadStaticCore");
 
+#ifdef RETROU_ATARI_MULTI
+    const auto *api = atariCoreApi(atari_system_);
+    if (!api) { error = "Sistema Atari desconocido"; return false; }
+    api_version_ = api->api_version;
+    init_ = api->init;
+    deinit_ = api->deinit;
+    set_environment_ = api->set_environment;
+    set_video_ = api->set_video_refresh;
+    set_audio_ = api->set_audio_sample;
+    set_audio_batch_ = api->set_audio_sample_batch;
+    set_input_poll_ = api->set_input_poll;
+    set_input_state_ = api->set_input_state;
+    get_system_info_ = api->get_system_info;
+    get_av_info_ = api->get_system_av_info;
+    load_game_ = api->load_game;
+    load_special_ = api->load_game_special;
+    unload_game_ = api->unload_game;
+    run_ = api->run;
+    reset_ = api->reset;
+    serialize_size_ = api->serialize_size;
+    serialize_ = api->serialize;
+    unserialize_ = api->unserialize;
+    get_memory_data_ = api->get_memory_data;
+    get_memory_size_ = api->get_memory_size;
+#else
     api_version_ = retro_api_version;
     init_ = retro_init;
     deinit_ = retro_deinit;
@@ -758,6 +787,7 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     unserialize_ = retro_unserialize;
     get_memory_data_ = retro_get_memory_data;
     get_memory_size_ = retro_get_memory_size;
+#endif
     loaded_ = true;
 
     set_environment_(environmentCallback);
@@ -779,18 +809,63 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     init_();
     initialized_ = true;
     log("RplCore after retro_init (static)");
+#ifdef RETROU_ATARI_MULTI
+    if (atari_system_ == "atari5200")
+        for (unsigned port = 0; port < 2; ++port) api->set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
+#endif
     initial_core_options_ = core_options_;
     return true;
 }
 #endif
 
+#ifdef RETROU_ATARI_MULTI
+bool RplCore::selectAtariCore(const std::string &system, std::string &error)
+{
+    if (!isAtariSystem(system)) { error = "Sistema Atari desconocido"; return false; }
+    if (atari_system_ == system && loaded_) return true;
+    if (game_loaded_) { error = "Cierra el juego antes de cambiar de motor"; return false; }
+    auto *tv = tv_; auto *drc = drc_;
+    unload();
+    core_options_ = CoreOptions{}; initial_core_options_ = CoreOptions{};
+    subsystems_.clear(); disk_ = {}; keyboard_event_ = nullptr;
+    input_states_.fill(0); input_state_ = 0; analog_states_ = {};
+    keys_.fill(false); input_actions_.clear();
+    frame_width_ = frame_height_ = 0; frame_pitch_ = 0;
+    pixel_format_ = RETRO_PIXEL_FORMAT_RGB565;
+    rotation_ = 0; rotated_frame_.clear(); content_data_.clear(); last_message_.clear();
+    atari_system_ = system;
+    log("atari_core_switch system=" + system + " engine=" + atariEngine(system));
+    return loadStaticCore(tv, drc, error);
+}
+#endif
+
 bool RplCore::loadGame(const std::string &rom_path, std::string &error)
 {
+#ifdef RETROU_ATARI_MULTI
+    struct stat cartridge{};
+    if (stat(rom_path.c_str(), &cartridge) || !atariContentFile(rom_path, atari_system_, cartridge.st_size)) {
+        error = "Formato o cabecera incompatible con el sistema Atari"; return false;
+    }
+#endif
     if (!loaded_ || !load_game_) {
         error = "Core no cargado";
         return false;
     }
     if (game_loaded_) unloadGame();
+#ifdef RETROU_ATARI_MULTI
+    if (content_system_ != atari_system_) { error = "Motor incompatible con el sistema de la ROM"; return false; }
+    if (atari_system_ == "atari5200" && !core_options_.values().count("a5200_bios")) {
+        std::ifstream bios(system_directory_ + "/5200.rom", std::ios::binary);
+        core_options_.set("a5200_bios", bios ? "official" : "internal");
+    }
+    if (atari_system_ == "atari5200" && std::string(core_options_.get("a5200_bios")) == "official") {
+        std::ifstream bios(system_directory_ + "/5200.rom", std::ios::binary | std::ios::ate);
+        if (!bios || bios.tellg() != 2048) {
+            error = "BIOS 5200 original ausente o invalida. Instala 5200.rom (2048 bytes) o elige Interna en Ajustes.";
+            return false;
+        }
+    }
+#endif
     if (content_system_ == "msx" || content_system_ == "msx2" || content_system_ == "neocd") {
         const auto dot = rom_path.find_last_of('.');
         std::string extension = dot == std::string::npos ? "" : rom_path.substr(dot);
@@ -1022,7 +1097,13 @@ bool RplCore::saveState(const std::string &path)
     if (size == 0) return false;
     std::vector<uint8_t> buf(size);
     if (!serialize_(buf.data(), size)) return false;
-    const bool ok = writeStateFile(path, buf.data(), size);
+#ifdef RETROU_ATARI_MULTI
+    if (atari_system_ != "atari2600") {
+        const std::string tag = atariStateTag(atari_system_);
+        buf.insert(buf.begin(), tag.begin(), tag.end());
+    }
+#endif
+    const bool ok = writeStateFile(path, buf.data(), buf.size());
     log("saveState " + path + " ok=" + (ok ? "1" : "0"));
     return ok;
 }
@@ -1035,7 +1116,13 @@ bool RplCore::loadState(const std::string &path)
     std::vector<uint8_t> buf((std::istreambuf_iterator<char>(in)),
                              std::istreambuf_iterator<char>());
     if (buf.empty()) return false;
-    const bool ok = unserialize_(buf.data(), buf.size());
+    size_t offset = 0;
+#ifdef RETROU_ATARI_MULTI
+    if (!atariStatePayload(atari_system_, buf.data(), buf.size(), offset)) {
+        log("loadState rejected incompatible Atari engine tag"); return false;
+    }
+#endif
+    const bool ok = unserialize_(buf.data() + offset, buf.size() - offset);
     log("loadState " + path + " ok=" + (ok ? "1" : "0"));
     return ok;
 }

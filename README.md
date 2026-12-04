@@ -1,7 +1,7 @@
 # RetroU
 
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
-Cada consola tiene una aplicación independiente. NES, SNES y GBA enlazan
+Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
 FCEUmm, Snes9x y mGBA mediante Libretro; N64 utiliza el motor Not64 + GLideN64
 y audio AX adaptado a Wii U por Our64, integrado en el frontend de RetroU.
 
@@ -233,3 +233,7 @@ El usuario confirmó ATARI-1..8/REG-ATARI en Wii U WUHB/Aroma el 2026-12-03: [gu
 En la rama Atari, N64 vuelve al menú rápido principal al terminar de guardar/cargar, conservando la pausa, miniaturas y confirmación. N64 aplica vibración y mandos al momento y ya no muestra «Reiniciar y aplicar». Las seis apps Libretro conservan esa acción porque su flujo actual carga las opciones guardadas al iniciar/reiniciar la ROM. El usuario confirmó también N64-18/NAV-14 el 2026-12-03; [registro de pruebas](docs/n64-menu-validation.md).
 
 La siguiente ampliación autorizada agrupará Atari 2600/5200/7800 en el mismo RetroU Atari con cambio de core y un motor activo. Se desarrollará después de v0.3.0; no forma parte de esta liberación.
+
+## Desarrollo Atari multicore
+
+En codex/atari-multicore, el mismo RetroU Atari agrupa 2600/5200/7800 con Stella 2014, a5200 y ProSystem. Conserva la carpeta de instalación y datos 2600; el catálogo Todos/sistemas cambia de motor automáticamente al abrir una ROM, con un motor activo y datos nuevos por sistema/motor. Paquete local experimental, sin validación Wii U todavía: [guía](docs/atari-multicore-usage.md) y [pruebas AT-MC-1..8](docs/atari-multicore-validation.md). v0.3.0 permanece como release estable publicado.

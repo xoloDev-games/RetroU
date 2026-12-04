@@ -137,6 +137,10 @@ public:
 
 #ifdef RETROU_STATIC_CORE
     bool loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &error);
+#ifdef RETROU_ATARI_MULTI
+    bool selectAtariCore(const std::string &system, std::string &error);
+    const std::string &atariSystem() const { return atari_system_; }
+#endif
 #endif
 
 private:
@@ -197,6 +201,9 @@ private:
     double perf_run_ms_ = 0, perf_max_ms_ = 0, perf_audio_wait_ms_ = 0;
     CoreOptions core_options_;
     CoreOptions initial_core_options_;
+#ifdef RETROU_ATARI_MULTI
+    std::string atari_system_ = "atari2600";
+#endif
     unsigned rotation_ = 0;
     std::vector<uint8_t> rotated_frame_;
     MsxKeyboard msx_keyboard_;

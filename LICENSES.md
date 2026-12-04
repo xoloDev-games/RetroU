@@ -55,3 +55,7 @@ libre de restricciones comerciales: en particular, el motor Snes9x conserva
 su condición no comercial. Los avisos originales prevalecen en cada archivo.
 
 La ampliación MSX/FBNeo se detalla en [el inventario de procedencia](docs/expansion-licenses.md). Para MSX se elige GPL v2 en FreeType/Mbed TLS; para FBNeo, FreeType License y Apache-2.0. El paquete local de prueba contiene los textos completos. El código propio MIT no anula las restricciones de FBNeo. LIC-1 registra la revisión documental: no se incorpora una solicitud de apoyo al perfil ni un botón de patrocinio en el repositorio; no se invoca ninguna excepción a la licencia de FBNeo.
+
+## Atari multicore (rama de desarrollo)
+
+a5200 (40c6f2f1) y ProSystem (8a880142), GPL v2; ver licenses/A5200.txt y licenses/ProSystem.txt y fuentes completas en el ZIP. Stella 2014 conserva su licencia existente. Altirra 5200 OS de Avery Lee está integrada por a5200 con permiso de copia/distribución conservando sus avisos, en licenses/Altirra-5200.txt; no es BIOS creada por RetroU ni firmware original Atari. Los helpers MD5 (Solar Designer, dominio público/licencia permisiva de respaldo) y rtime (equipo libretro, MIT) conservan los avisos íntegros en sus fuentes. El prefijado de símbolos modifica solo los archivos estáticos derivados; fuentes y herramienta de transformación se suministran para reproducirlo. Los binarios multicore se distribuyen bajo las condiciones combinadas GPL v2 de sus motores y dependencias compatibles; las aportaciones propias mantienen MIT. No se incorpora BIOS propietaria ni juegos.
