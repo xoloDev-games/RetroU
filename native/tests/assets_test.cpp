@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
     assert(metadata.at("Sonic the Hedgehog: Pocket Adventure (World)") == "1999");
     assert(!metadata.count("Ambiguous (World)") && !metadata.count("Metal Slug"));
     assert(metadata.at("Ambiguous (USA)") == "1998");
-    for (const char *system : {"msx", "gba", "snes", "n64", "atari2600"}) {
+    for (const char *system : {"msx", "gba", "snes", "n64", "atari2600", "atari5200", "atari7800"}) {
         fakecurl::requests.clear(); progress = 0; failed = 0;
         assert(downloadAll(online, system, {"Test (USA)"}, true, true, true, &progress, &failed) == 1);
         assert(progress == 2 && failed == 0);
@@ -40,6 +40,11 @@ int main(int argc, char **argv) {
         assert(std::none_of(fakecurl::requests.begin(), fakecurl::requests.end(), [](const std::string &s) {
             return s.find("thumbnails.libretro.com") != std::string::npos; }));
     }
+    fakecurl::requests.clear(); progress=0;failed=0;
+    assert(downloadAll(prepare("atari-mixed"),"atari2600",{"Test (USA)","atari5200|Test (USA)","atari7800|Test (USA)"},true,true,true,&progress,&failed)==3);
+    assert(progress==6 && failed==0);
+    for(const char *repo:{"Atari_-_2600","Atari_-_5200","Atari_-_7800"})
+        assert(std::any_of(fakecurl::requests.begin(),fakecurl::requests.end(),[&](const std::string &url){return url.find(repo)!=std::string::npos;}));
     for (const char *system : {"fb-neogeo", "fb-neocd", "fb-pocket", "fb-pocketcolor",
                               "fb-cps1", "fb-cps2", "fb-cps3"}) {
         fakecurl::requests.clear(); progress = 0; failed = 0;

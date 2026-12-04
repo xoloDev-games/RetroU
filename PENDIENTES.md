@@ -1,5 +1,28 @@
 # PENDIENTES.md — RetroU
 
+## Corrección N64 posterior a v0.4.0 — autorizada 2026-12-03
+
+| ID | Actividad | Estado |
+|---|---|---|
+| N64-20 | Aplicar aspecto Original/4:3/16:9 y escala Ajustar/Entero/Estirar al vídeo real del motor N64 | ⬜ Incidencia confirmada por el usuario; corregir solo después de publicar v0.4.0. Las pruebas N64 previas se reportan OK, sin cubrir esta nueva excepción |
+
+## Atari multicore — validado y liberación autorizada 2026-12-03
+
+v0.3.0 publicado en main/tag bf432d8 por xoloDev-games, con cuatro assets remotos verificados por SHA-256. El usuario autoriza integrar 5200/7800 dentro del mismo RetroU Atari con cambio de core; no crear apps separadas. Rama codex/atari-multicore; PLAN TASK-401..429.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| AT-MC-1 | Un RetroU Atari con Stella 2014, a5200 y ProSystem aislados y un motor activo | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-2 | Catálogo Todos/2600/5200/7800, carpetas y validación de formatos/cabeceras | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-3 | Cambio de core sin cerrar app; reaperturas y recuperación de errores | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-4 | Mandos, analógico/teclado 5200 y dos botones/switches 7800 | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-5 | Configuración, SRAM y estados aislados por sistema/motor; datos 2600 conservados | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-6 | BIOS interna libre 5200 y BIOS propias opcionales donde corresponda | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-7 | Portadas/fondos/info, splash y rendimiento de biblioteca | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+| AT-MC-8 | HOME, salida, audio prolongado y regresiones de las otras apps | ✅ 2026-12-03; el usuario confirma todas las pruebas Atari OK en Wii U WUHB/Aroma |
+
+Verificación local multicore: tres cores y su alias de compilación OK, siete pares WUHB/RPX, diez suites host, APIs estáticas aisladas y paquete de prueba con fuentes/avisos/C-BIOS verificado. Splash inspeccionado; no se operó Cemu ni se escribió en SD. Proteger SRAM al abrir Ajustes forma parte de AT-MC-5. El usuario confirmó AT-MC-1..8 y las pruebas N64, y autoriza publicar v0.4.0 con los mismos binarios. N64-20 es una nueva incidencia de vídeo cuya corrección solicita después de la publicación.
+
 ## Ajustes N64 posteriores a Atari — 2026-12-03
 
 El usuario confirma todas las pruebas Atari y posteriormente N64-18/NAV-14 OK en Wii U WUHB/Aroma. La regresión general queda aprobada con la incidencia adicional N64-19 registrada abajo; esa prueba de reinicio fue sustituida por NAV-14 al retirar la opción redundante.

@@ -20,9 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 GIT = r"C:\Program Files\Git\cmd\git.exe" if os.name == "nt" else shutil.which("git")
 APPS = {"nes": "RetroNESU", "snes": "RetroSNESU", "gba": "RetroGBAU", "n64": "RetroN64U",
         "msx": "RetroMSXU", "fbneo": "RetroFBNeoU", "atari2600": "RetroAtari2600U"}
-ROM_DIRECTORIES = ("atari2600", "nes", "snes", "gba", "n64", "msx", "neogeo/aes-mvs", "neogeo/cd",
+ROM_DIRECTORIES = ("atari2600", "atari5200", "atari7800", "nes", "snes", "gba", "n64", "msx", "neogeo/aes-mvs", "neogeo/cd",
                    "pocket/mono", "pocket/color", "cps/cps1", "cps/cps2", "cps/cps3")
 CORES = {
+    "a5200": ("https://github.com/libretro/a5200", "40c6f2f1ad4a3145b328d5baaf010fae6c7e752b"),
+    "prosystem": ("https://github.com/libretro/prosystem-libretro", "8a88014287c7a01cd568067e5a557d0a2b2a051f"),
     "stella2014": ("https://github.com/libretro/stella2014-libretro", "7d1361e407e63f29e52892655069e5fb4096e691"),
     "fceumm": ("https://github.com/libretro/libretro-fceumm", "e0f3086a8104f8fbbe49a2615b10401504a9533f"),
     "snes9x": ("https://github.com/libretro/snes9x", "fae2fea08f74180759ef540ee94259213f503480"),
@@ -32,7 +34,7 @@ CORES = {
     "fbneo": ("https://github.com/libretro/FBNeo", "20acf9f515c7e3f6efa48c10b5dd5b180db709af"),
 }
 EXCLUDED = {".o", ".a", ".elf", ".rpx", ".wuhb", ".nes", ".sfc", ".smc", ".gba", ".gb", ".gbc", ".z64", ".n64", ".v64", ".nds"}
-EXCLUDED.update({".a26", ".mvc", ".rom", ".mx1", ".mx2", ".dsk", ".cas", ".bin", ".zip", ".7z", ".chd", ".iso", ".img", ".cue", ".ccd"})
+EXCLUDED.update({".a52", ".a78", ".car", ".a26", ".mvc", ".rom", ".mx1", ".mx2", ".dsk", ".cas", ".bin", ".zip", ".7z", ".chd", ".iso", ".img", ".cue", ".ccd"})
 
 
 def git(*args: str, cwd: Path = ROOT) -> bytes:
@@ -75,9 +77,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "Seven apps including Atari 2600, N64-18 and NAV-14 confirmed by user on Wii U WUHB/Aroma on 2026-12-03; RPX/Tiramisu testing discarded by user",
+                "tested_environment": "Atari multicore AT-MC-1..8 and prior N64 tests confirmed by user on Wii U WUHB/Aroma on 2026-12-03. Known N64 aspect/scale issue N64-20 is deferred to a post-release fix. RPX testing discarded by user",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/hardware-release-v0.3.0.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/hardware-release-v0.4.0.md",
+                "known_issues": ["N64-20: native N64 aspect/scale settings are not applied; fix scheduled after v0.4.0 publication"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -129,16 +132,16 @@ def main() -> None:
             draw = ImageDraw.Draw(launcher_icon)
             font = ImageFont.truetype(str(ROOT / "native/content/ui.ttf"), 15)
             draw.text((52, 3), "RetroU", font=font, fill="white")
-            draw.text((52, 25), "2600" if system == "atari2600" else system.upper(), font=font, fill=(130, 190, 245))
+            draw.text((52, 25), "Atari" if system == "atari2600" else system.upper(), font=font, fill=(130, 190, 245))
             icon_data = io.BytesIO()
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
-            meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>RetroU {system.upper()}</name>'
+            meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>RetroU {"Atari" if system == "atari2600" else system.upper()}</name>'
                     f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261203000000</release_date>'
-                    f'<short_description>RetroU {system.upper()}</short_description>'
+                    f'<short_description>RetroU {"Atari" if system == "atari2600" else system.upper()}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
-                    'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
-                    'Incluye C-BIOS libre para MSX. Atari 2600 y siete apps confirmadas en WUHB/Aroma; pruebas RPX descartadas por el usuario.</long_description></app>\n')
+                    'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
+                    'Incluye C-BIOS libre para MSX. Atari multicore 2600/5200/7800 validado en WUHB/Aroma; RPX descartado como prueba. Incidencia N64-20 de aspecto/escalado pendiente de correccion posterior.</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
             put(package, name, data)
@@ -149,7 +152,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

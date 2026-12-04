@@ -1,3 +1,4 @@
+#include "atari_family.hpp"
 #include "retrou_data.hpp"
 #include "asset_names.hpp"
 
@@ -47,9 +48,7 @@ bool endsWithNoCase(const std::string &value, const std::string &suffix)
 
 bool isRomExtension(const std::string &name, const std::string &system)
 {
-    if (system == "atari2600") {
-        return endsWithNoCase(name, ".a26") || endsWithNoCase(name, ".bin") || endsWithNoCase(name, ".mvc");
-    }
+    if (isAtariSystem(system)) return atariExtension(name, system);
     if (system == "msx") {
         for (const char *ext : {".rom", ".ri", ".mx1", ".mx2", ".dsk", ".cas", ".m3u"})
             if (endsWithNoCase(name, ext)) return true;
@@ -118,7 +117,8 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         if (stat(path.c_str(), &info)) continue;
 #endif
         if (S_ISDIR(info.st_mode)) { scanDirectory(library, path, system, platform, depth + 1); continue; }
-        if (!S_ISREG(info.st_mode) || !isRomExtension(name, system)) continue;
+        if (!S_ISREG(info.st_mode) || !isRomExtension(name, system == "atari" ? platform : system)) continue;
+        if (system == "atari" && !atariContentFile(path, platform, info.st_size)) continue;
         const std::string stem = stripExtension(name);
         std::string driver = stem; std::transform(driver.begin(), driver.end(), driver.begin(), [](unsigned char c) { return std::tolower(c); });
         if (system == "fbneo" && (driver == "neogeo" || driver == "aes" || driver == "neocdz" || driver == "neocd" || driver == "ngp" || driver == "ngp_ngp")) continue;
@@ -215,7 +215,8 @@ void scanRoms(Library &library, const std::string &system)
         if (stat(root.c_str(), &info)) { std::string upper = folder; for (char &c : upper) c = std::toupper(static_cast<unsigned char>(c)); root = joinPath(base, upper); }
         scanDirectory(library, root, system, platform, 0);
     };
-    if (system == "fbneo") { scan("neogeo", "neogeo"); scan("pocket", "pocket"); scan("cps", "cps"); }
+    if (system == "atari") { scan("atari2600", "atari2600"); scan("atari5200", "atari5200"); scan("atari7800", "atari7800"); }
+    else if (system == "fbneo") { scan("neogeo", "neogeo"); scan("pocket", "pocket"); scan("cps", "cps"); }
     else scan(system, system);
     std::set<std::string> subordinate;
     for (const auto &rom : library.roms) {
@@ -247,6 +248,8 @@ void scanRoms(Library &library, const std::string &system)
 const char *platformLabel(const std::string &platform)
 {
     if (platform == "atari2600") return "Atari 2600";
+    if (platform == "atari5200") return "Atari 5200";
+    if (platform == "atari7800") return "Atari 7800";
     if (platform == "cps1") return "CPS-1";
     if (platform == "cps2") return "CPS-2";
     if (platform == "cps3") return "CPS-3";
@@ -261,7 +264,7 @@ const char *platformLabel(const std::string &platform)
 
 std::string romAssetTitle(const RomEntry &rom)
 {
-    return rom.system == "fbneo" || rom.system == "msx" ? rom.platform + "|" + rom.title : rom.title;
+    return rom.system == "fbneo" || rom.system == "msx" || (rom.system == "atari" && rom.platform != "atari2600") ? rom.platform + "|" + rom.title : rom.title;
 }
 
 std::string coverPath(const std::string &sdRoot, const std::string &system,
@@ -273,6 +276,7 @@ std::string coverPath(const std::string &sdRoot, const std::string &system,
     std::string resource = system, actual = title;
     const size_t split = title.find('|');
     if (system == "fbneo" && split != std::string::npos) { resource = "fb-" + title.substr(0, split); actual = title.substr(split + 1); }
+    if (system == "atari2600" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
     if (system == "msx" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
     const std::string safe = assetFileStem(actual);
     return joinPath(joinPath(joinPath(sdRoot, "retrou"), "thumbnails"), resource) + "/" + safe + ".png";

@@ -1,3 +1,4 @@
+#include "atari_family.hpp"
 #include "n64/state_feedback.hpp"
 #include "action_mapping.hpp"
 #include "gx2/gx2_renderer.hpp"
@@ -260,6 +261,13 @@ static void loadMetaMap(const std::string &root, const std::string &system,
                         const Library &library)
 {
     loadMetaFile(root, system, kind, out);
+#ifdef RETROU_ATARI_MULTI
+    for (const char *atari : {"atari5200", "atari7800"}) {
+        std::map<std::string,std::string> group;
+        loadMetaFile(root, atari, kind, group);
+        for (const auto &entry : group) out[std::string(atari) + "|" + entry.first] = entry.second;
+    }
+#endif
     if (system == "msx") loadMetaFile(root, "msx2", kind, out);
     if (system == "fbneo") for (const char *group : {"neogeo", "neocd", "pocket", "pocketcolor", "cps", "cps1", "cps2", "cps3"})
         loadMetaFile(root, std::string("fb-") + group, kind, out);
@@ -377,6 +385,24 @@ static const PhysBtn kProButtons[] = {
 constexpr int kVpadBtnCount = static_cast<int>(sizeof(kVpadButtons) / sizeof(kVpadButtons[0]));
 constexpr int kProBtnCount = static_cast<int>(sizeof(kProButtons) / sizeof(kProButtons[0]));
 
+#ifdef RETROU_ATARI_MULTI
+static std::string g_atariSystem = "atari2600";
+#endif
+static bool multiSystemLibrary() {
+#ifdef RETROU_ATARI_MULTI
+    return true;
+#else
+    return std::string(RETROU_CORE_SYSTEM) == "fbneo";
+#endif
+}
+static std::string gameDataSystem(const RomEntry &rom) {
+#ifdef RETROU_ATARI_MULTI
+    return retrou::atariDataNamespace(rom.platform);
+#else
+    (void)rom; return RETROU_CORE_SYSTEM;
+#endif
+}
+
 // Fuentes físicas por acción (máscara del dispositivo; 0 = sin mapear).
 // Es el mismo tipo que aplica el core (retrou::CoreActionMap).
 using ActionSources = retrou::CoreActionMap;
@@ -462,6 +488,13 @@ static ActionSources defaultActionMap(const PhysBtn *btns, int n)
     bind(kStickSrcLeft, 6);
     bind(kStickSrcRight, 7);
 #ifdef RETROU_ATARI2600
+#ifdef RETROU_ATARI_MULTI
+    if (g_atariSystem != "atari2600") {
+        m.sources[12] = btns[6].mask; m.sources[13] = btns[7].mask;
+        m.sources[14] = btns[14].mask; m.sources[15] = btns[15].mask;
+        return m;
+    }
+#endif
     m.sources[0] = btns[0].mask | btns[1].mask; // A or B: joystick fire.
     m.sources[1] = m.sources[0]; // The same button fires a detected paddle.
     m.sources[8] = 0;
@@ -507,7 +540,11 @@ static void setAssignByMask(std::array<int8_t, 16> &assign, const PhysBtn *btns,
 static const char *retroName(int id);
 static const char *actionToken(int id) {
 #ifdef RETROU_ATARI2600
+#ifdef RETROU_ATARI_MULTI
+    return retrou::atariActionToken(id, g_atariSystem);
+#else
     return retrou::atariActionToken(id);
+#endif
 #endif
 #ifdef RETROU_FBNEO
     if (id == 12) return "Punch3";
@@ -691,7 +728,11 @@ static const PadSpot *padSpots()
 // Formats v1 and pre-v1 (one line of 13 ints) are migrated on load.
 static std::string controlConfigDir(const std::string &sdRoot)
 {
+#ifdef RETROU_ATARI_MULTI
+    return sdRoot + "/retrou/config/" + retrou::atariDataNamespace(g_atariSystem);
+#else
     return sdRoot + "/retrou/config/" RETROU_CORE_SYSTEM;
+#endif
 }
 
 static std::string romControlPath(const std::string &sdRoot, const std::string &romPath)
@@ -897,6 +938,10 @@ static std::vector<int> consoleActions()
     if (s == "n64") return {0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
                             10, 11, 12, 13, 14, 15, 16, 17};
 #endif
+#ifdef RETROU_ATARI_MULTI
+    if (g_atariSystem == "atari7800") return {0,8,2,3,9,4,5,6,7,10,11};
+    if (g_atariSystem == "atari5200") return {8,0,2,3,4,5,6,7,10,1,9,11,12,13,14,15};
+#endif
     if (s == "atari2600") return {0, 2, 3, 4, 5, 6, 7, 10, 12, 11, 13, 14, 15, 1, 8, 9};
     if (s == "nes") return {0, 8, 2, 3, 4, 5, 6, 7};
     if (s == "fbneo") return {0, 1, 8, 9, 10, 11, 12, 13, 2, 3, 4, 5, 6, 7};
@@ -978,7 +1023,11 @@ static uint32_t wpadNavBits(const WpadSnapshot &s, uint32_t &lastBits)
 static const char *retroName(int id)
 {
 #ifdef RETROU_ATARI2600
+#ifdef RETROU_ATARI_MULTI
+    return retrou::atariActionName(id, g_atariSystem);
+#else
     return retrou::atariActionName(id);
+#endif
 #endif
 #ifdef RETROU_N64_ENGINE
     static const char *const names[18] = {
@@ -1442,7 +1491,11 @@ int main()
     initUiAudio(audioOutput);
     bootLog("audio_ready");
     bootLog("rom_scan_begin");
+#ifdef RETROU_ATARI_MULTI
+    scanRoms(library, "atari");
+#else
     scanRoms(library, RETROU_CORE_SYSTEM);
+#endif
     bootLog("rom_scan_ready");
     loadFavorites(library, RETROU_CORE_SYSTEM);
     int themeIndex = loadThemeIndex(library.sd_root);
@@ -1619,6 +1672,9 @@ int main()
         visible.clear();
         const std::string q = toLower(searchQuery);
         for (int i = 0; i < static_cast<int>(library.roms.size()); ++i) {
+#ifdef RETROU_ATARI_MULTI
+            if (systemFilter && library.roms[i].platform != (systemFilter == 1 ? "atari2600" : systemFilter == 2 ? "atari5200" : "atari7800")) continue;
+#endif
             if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && systemFilter) {
                 const std::string &p = library.roms[i].platform;
                 if (systemFilter == 1 && p != "neogeo" && p != "neocd") continue;
@@ -1651,14 +1707,14 @@ int main()
                 const int ob = kb == 0 ? 4 : kb;
                 if (oa != ob) return oa < ob;
             } else if (sortMode == 2) {
-                auto ita = ra.platform == "neocd" ? metaYear.end() : metaYear.find(ra.title);
-                auto itb = rb.platform == "neocd" ? metaYear.end() : metaYear.find(rb.title);
+                auto ita = ra.platform == "neocd" ? metaYear.end() : metaYear.find(ra.system == "atari" ? romAssetTitle(ra) : ra.title);
+                auto itb = rb.platform == "neocd" ? metaYear.end() : metaYear.find(rb.system == "atari" ? romAssetTitle(rb) : rb.title);
                 const std::string ya = ita != metaYear.end() ? ita->second : titleYear(ra.title);
                 const std::string yb = itb != metaYear.end() ? itb->second : titleYear(rb.title);
                 if (ya != yb) return ya < yb;
             } else if (sortMode == 3) {
-                auto ita = ra.platform == "neocd" ? metaDev.end() : metaDev.find(ra.title);
-                auto itb = rb.platform == "neocd" ? metaDev.end() : metaDev.find(rb.title);
+                auto ita = ra.platform == "neocd" ? metaDev.end() : metaDev.find(ra.system == "atari" ? romAssetTitle(ra) : ra.title);
+                auto itb = rb.platform == "neocd" ? metaDev.end() : metaDev.find(rb.system == "atari" ? romAssetTitle(rb) : rb.title);
                 const std::string da = ita != metaDev.end() ? ita->second : std::string();
                 const std::string db = itb != metaDev.end() ? itb->second : std::string();
                 if (da != db) return da < db;
@@ -1753,17 +1809,21 @@ int main()
     int lastFocusedRom = -1;
     int activeRom = -1;
 
-    const std::string saveRoot = library.sd_root + "/retrou/saves/" RETROU_CORE_SYSTEM;
+    std::string saveRoot = library.sd_root + "/retrou/saves/" RETROU_CORE_SYSTEM;
     mkdir((library.sd_root + "/retrou/saves").c_str(), 0777);
     mkdir(saveRoot.c_str(), 0777);
     mkdir((saveRoot + "/save").c_str(), 0777);
-    const std::string snapRoot = library.sd_root + "/retrou/snap/" RETROU_CORE_SYSTEM;
+    std::string snapRoot = library.sd_root + "/retrou/snap/" RETROU_CORE_SYSTEM;
     mkdir((library.sd_root + "/retrou/snap").c_str(), 0777);
     mkdir(snapRoot.c_str(), 0777);
     auto snapPath = [&](int slot) -> std::string {
         std::string safe = activeRom >= 0 ? library.roms[activeRom].title : std::string("state");
-        if (activeRom >= 0 && (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo")) {
-            const auto identity = romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[activeRom].path);
+        if (activeRom >= 0 && (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo"
+#ifdef RETROU_ATARI_MULTI
+            || library.roms[activeRom].platform != "atari2600"
+#endif
+            )) {
+            const auto identity = romOptionsPath(library.sd_root, gameDataSystem(library.roms[activeRom]), library.roms[activeRom].path);
             safe = library.roms[activeRom].platform + "-" + identity.substr(identity.find_last_of('/') + 1, 16);
         }
         for (char &c : safe) {
@@ -2011,7 +2071,7 @@ core.setPortDevices(n64Devices, slotChannels);
     auto loadRomMaps = [&](int index) {
         vpadMap = globalVpadMap; proMap = globalProMap;
         n64Devices = globalN64Devices;
-        RomSettings options; options.load(romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path));
+        RomSettings options; options.load(romOptionsPath(library.sd_root, gameDataSystem(library.roms[index]), library.roms[index].path));
         if (options.get("map.format") != "deltas") {
             int ignored1 = 0, ignored2 = 0;
             loadControlOptions(library.sd_root, ignored1, ignored2, vpadMap, proMap, romControlPath(library.sd_root, library.roms[index].path));
@@ -2052,7 +2112,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         if ((inGame && activeRom >= 0) || (mapReturnToRomOptions && optionsRom >= 0)) {
             const int index = inGame ? activeRom : optionsRom;
-            const std::string path = romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path);
+            const std::string path = romOptionsPath(library.sd_root, gameDataSystem(library.roms[index]), library.roms[index].path);
             RomSettings options; options.load(path); options.set("map.format", "deltas");
             for (int port = 0; port < controlPortCount(); ++port) {
                 const auto key = "port." + std::to_string(port);
@@ -2100,7 +2160,7 @@ core.setPortDevices(n64Devices, slotChannels);
         bootLog("global_controls_restored");
     };
     struct GameOptionRow { std::string key, label; std::vector<std::string> values, labels; };
-    auto optionsPath = [&](int index) { return romOptionsPath(library.sd_root, RETROU_CORE_SYSTEM, library.roms[index].path); };
+    auto optionsPath = [&](int index) { return romOptionsPath(library.sd_root, gameDataSystem(library.roms[index]), library.roms[index].path); };
     auto saveGameOptions = [&](const RomSettings &options, int index) {
         std::string reason;
         const std::string path = optionsPath(index);
@@ -2108,13 +2168,55 @@ core.setPortDevices(n64Devices, slotChannels);
         bootLog(((saved ? "rom_options_saved " : "rom_options_save_failed ") + path + " " + reason).c_str());
         return saved;
     };
+    auto selectRomCore = [&](int index) {
+#ifdef RETROU_ATARI_MULTI
+        if (index < 0 || index >= static_cast<int>(library.roms.size())) return false;
+        const std::string system = library.roms[index].platform;
+        const bool changing = core.atariSystem() != system;
+        if (inGame) {
+            if (changing) { error = "Cierra el juego antes de cambiar de motor"; return false; }
+            // Quick settings must not replace the active ROM's hashed SRAM directory.
+            return true;
+        }
+        const std::string identity = gameDataSystem(library.roms[index]);
+        const std::string config = library.sd_root + "/retrou/config/" + identity;
+        makeDataDirectory(config + "/system");
+        core.setSystemDirectory(config + "/system");
+        saveRoot = library.sd_root + "/retrou/saves/" + identity;
+        snapRoot = library.sd_root + "/retrou/snap/" + identity;
+        makeDataDirectory(saveRoot + "/save"); makeDataDirectory(snapRoot);
+        core.setSaveDirectory(saveRoot + "/save");
+        if (!core.selectAtariCore(system, error)) return false;
+        if (changing) {
+            g_atariSystem = system;
+            vpadMap = defaultActionMap(kVpadButtons, kVpadBtnCount);
+            proMap = defaultActionMap(kProButtons, kProBtnCount);
+            player1Device = 0; player2Device = 0;
+            loadControlOptions(library.sd_root, player1Device, player2Device, vpadMap, proMap);
+            n64Devices = {{player1Device, player2Device == 0 ? -1 : player2Device - 1, -1, -1}};
+            globalN64Devices = n64Devices;
+            globalPlayer1 = player1Device; globalPlayer2 = player2Device;
+            globalVpadMap = vpadMap; globalProMap = proMap;
+            makeDataDirectory(controlConfigDir(library.sd_root) + "/profiles");
+            makeDataDirectory(controlConfigDir(library.sd_root) + "/rom-maps");
+            refreshControllers();
+        }
+#else
+        (void)index;
+#endif
+        return true;
+    };
     auto openRomOptions = [&](int index) {
         if (index < 0 || index >= static_cast<int>(library.roms.size())) return;
+        if (!selectRomCore(index)) return;
         optionsRom = index; editedOptions.load(optionsPath(index)); optionsRow = 0;
         optionsStatus.clear(); romOptionsOpen = true;
     };
     auto gameOptionRows = [&]() {
         std::vector<GameOptionRow> result;
+#ifdef RETROU_ATARI_MULTI
+        if (optionsRom >= 0) result.push_back({"@engine", std::string("Motor: ") + retrou::atariEngine(library.roms[optionsRom].platform), {}, {}});
+#endif
         result.push_back({"@controls", "Controles y teclado", {}, {}});
         if (std::string(RETROU_CORE_SYSTEM) == "msx") {
             result.push_back({"msx_preset", "Preset de maquina", {"Auto", "MSX", "MSX2", "MSX2+", "MSXturboR"}, {"Automatico", "MSX", "MSX2", "MSX2+", "turboR"}});
@@ -2150,7 +2252,15 @@ core.setPortDevices(n64Devices, slotChannels);
         return result;
     };
     auto prepareRomOptions = [&](int index) {
+        if (!selectRomCore(index)) return false;
         RomSettings options; options.load(optionsPath(index));
+#ifdef RETROU_ATARI_MULTI
+        if (library.roms[index].platform != "atari2600") {
+            const auto identity = optionsPath(index);
+            const std::string directory = saveRoot + "/save/" + identity.substr(identity.find_last_of('/') + 1, 16);
+            makeDataDirectory(directory); core.setSaveDirectory(directory);
+        }
+#endif
         if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo") {
             const auto identity = optionsPath(index);
             const auto save = saveRoot + "/save/" + library.roms[index].platform + "/" + identity.substr(identity.find_last_of('/') + 1, 16);
@@ -2175,6 +2285,7 @@ core.setPortDevices(n64Devices, slotChannels);
         for (int port = 0; port < 4; ++port) rumble[port] = options.getInt("rumble." + std::to_string(port), generalCoreOptions.getInt("rumble." + std::to_string(port), 1, 0, 1), 0, 1) != 0;
         core.setRumbleSettings(rumble);
         g_contentPorts = std::max(1, std::min(4, library.roms[index].players));
+        return true;
     };
     bool coreMenu = false;
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
@@ -2271,7 +2382,7 @@ core.setPortDevices(n64Devices, slotChannels);
     UiWatchdog uiWatchdog;
     while (true) {
         uiStage(ProcUIInForeground() ? UiStage::ProcUI : UiStage::Background);
-        if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && !inGame && !mapMode && !orderMode && !visible.empty())
+        if (multiSystemLibrary() && !inGame && !mapMode && !orderMode && !visible.empty())
             g_contentPorts = std::max(1, std::min(4, library.roms[visible[focused]].players));
         // System ownership of the screen (HOME menu, power dialog, ...): the
         // app only draws and reads input in the foreground. ProcUI runs with
@@ -2887,7 +2998,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 } else if (ty > 650) {
                     navTrigger |= tx < 500 ? VPAD_BUTTON_MINUS : VPAD_BUTTON_PLUS;
-                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && ty >= 54 && ty < 82 && tx >= 330 && tx < 1210) {
+                } else if (multiSystemLibrary() && ty >= 54 && ty < 82 && tx >= 330 && tx < 1210) {
                     changeSystem(std::min(3, static_cast<int>((tx - 330) / 220)));
                 } else if (viewMode != 0 && ty >= 75 && ty < 120 && tx >= 40 && tx < 1270) {
                     changeAlphaFilter(std::min(28, static_cast<int>((tx - 40) / 43)));
@@ -2938,7 +3049,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         if (index == 0) editedOptions.erase(row.key); else editedOptions.set(row.key, row.values[index]);
                         optionsStatus = saveGameOptions(editedOptions, optionsRom) ? "Guardado. Se aplica al iniciar/reiniciar el juego." : "Error al guardar la configuracion. Ver log.";
                     } else if (navTrigger & VPAD_BUTTON_A) {
-                        if (row.key == "@controls") {
+                        if (row.key == "@engine") optionsStatus = "Motor automatico segun el sistema de la ROM";
+                        else if (row.key == "@controls") {
                             loadRomMaps(optionsRom);
                             romOptionsOpen = false; mapReturnToRomOptions = true;
                             settingsOpen = true; settingsSection = 2; settingsItem = 0;
@@ -2949,8 +3061,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         else if (row.key == "@keyboard") { core.pulseButton(RETRO_DEVICE_ID_JOYPAD_SELECT); romOptionsOpen = false; coreMenu = false; waitingRelease = true; }
                         else if (row.key == "@restart") {
                             const int index = activeRom;
-                            core.unloadGame(); prepareRomOptions(index);
-                            if (core.loadGame(library.roms[index].path, error)) { coreMenu = false; romOptionsOpen = false; waitingRelease = true; optionsStatus.clear(); }
+                            core.unloadGame();
+                            if (prepareRomOptions(index) && core.loadGame(library.roms[index].path, error)) { coreMenu = false; romOptionsOpen = false; waitingRelease = true; optionsStatus.clear(); }
                             else { inGame = false; coreMenu = false; romOptionsOpen = false; activeRom = -1; restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
                         }
                     }
@@ -3495,17 +3607,20 @@ core.setPortDevices(n64Devices, slotChannels);
                 }
             } else {
                 const int rc = static_cast<int>(visible.size());
-                if (std::string(RETROU_CORE_SYSTEM) == "fbneo" &&
+                if (multiSystemLibrary() &&
                     ((navTrigger & (VPAD_BUTTON_ZL | VPAD_BUTTON_ZR)) ||
                      (viewMode == 0 && (navTrigger & (VPAD_BUTTON_L | VPAD_BUTTON_R))))) {
                     changeSystem(systemFilter + ((navTrigger & (VPAD_BUTTON_ZR | VPAD_BUTTON_R)) ? 1 : -1));
-                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && systemBarFocus) {
+                } else if (multiSystemLibrary() && systemBarFocus) {
                     if (navTrigger & VPAD_BUTTON_LEFT) changeSystem(systemFilter - 1);
                     else if (navTrigger & VPAD_BUTTON_RIGHT) changeSystem(systemFilter + 1);
                     else if (navTrigger & (VPAD_BUTTON_DOWN | VPAD_BUTTON_A | VPAD_BUTTON_B)) systemBarFocus = false;
-                } else if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && focused == 0 && (navTrigger & VPAD_BUTTON_UP)) {
+                } else if (multiSystemLibrary() && focused == 0 && (navTrigger & VPAD_BUTTON_UP)) {
                     systemBarFocus = true;
                 } else if (navTrigger & VPAD_BUTTON_PLUS) {
+#ifdef RETROU_ATARI_MULTI
+                    if (!visible.empty() && !selectRomCore(visible[focused])) continue;
+#endif
                     settingsOpen = true; settingsSection = -1; // Plus abre Ajustes
                 } else if (viewMode == 0 && (navTrigger & VPAD_BUTTON_MINUS)) {
                     // NAV-3: Minus abre el sidebar, solo en la vista cards
@@ -3538,9 +3653,9 @@ core.setPortDevices(n64Devices, slotChannels);
                         text::drawText("Cargando juego...", 440.0f, 330.0f, 28,
                                        Color{255, 255, 255, 255});
                         endFrame();
-                        error.clear(); prepareRomOptions(visible[focused]);
+                        error.clear();
                         uiStage(UiStage::LoadGame);
-                        if (core.loadGame(library.roms[visible[focused]].path, error)) {
+                        if (prepareRomOptions(visible[focused]) && core.loadGame(library.roms[visible[focused]].path, error)) {
                             activeRom = visible[focused];
                             player1Device = globalPlayer1;
                             player2Device = globalPlayer2;
@@ -3812,7 +3927,11 @@ core.setPortDevices(n64Devices, slotChannels);
                 const int action = acts[row];
                 std::string actionLabel = retroName(action);
 #ifndef RETROU_N64_ENGINE
-                if (inGame && action < (std::string(RETROU_CORE_SYSTEM) == "atari2600" ? 16 : 12)) for (const auto &input : core.inputActions())
+                if (inGame
+#ifdef RETROU_ATARI_MULTI
+                    && g_atariSystem == "atari2600"
+#endif
+                    && action < (std::string(RETROU_CORE_SYSTEM) == "atari2600" ? 16 : 12)) for (const auto &input : core.inputActions())
                     if (input.port == static_cast<unsigned>(selectedControlPort) && input.id == static_cast<unsigned>(action)) {
 #ifdef RETROU_ATARI2600
                         if (input.description.rfind("Keypad ", 0) == 0) actionLabel = "Tecla " + input.description.substr(7);
@@ -3842,7 +3961,41 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             // Imagen del mando con el resaltado de la acción seleccionada.
             const Texture pad = getPadTexture();
+#ifdef RETROU_ATARI_MULTI
+            if (g_atariSystem != "atari2600") {
+                const int action = acts[mapRow];
+                const bool keypad = g_atariSystem == "atari5200";
+                const float x = 960, y = 172;
+                drawRoundRect(x, y, 260, 320, 24, cardPanel);
+                text::drawText(keypad ? "Atari 5200" : "Atari 7800", x + 38, y + 15, 22, white);
+                auto button = [&](int id, float bx, float by, const char *label) {
+                    drawRoundRect(bx, by, 50, 30, 8, action == id ? Color{64,230,96,220} : muted);
+                    text::drawText(label, bx + 9, by + 5, 16, panel);
+                };
+                drawRoundRect(x + 100, y + 65, 60, 60, 30,
+                    action >= 4 && action <= 7 ? Color{64,230,96,220} : muted);
+                text::drawText("Stick L", x + 100, y + 130, 16, white);
+                button(keypad ? 8 : 0, x + 12, y + 83, "1");
+                button(keypad ? 0 : 8, x + 198, y + 83, "2");
+                if (keypad) {
+                    button(3, x + 45, y + 44, "Start");
+                    button(2, x + 165, y + 44, "Pausa");
+                    static const char *keys[] = {"1","2","3","4","5","6","7","8","9","*","0","#"};
+                    static const int ids[] = {13,-1,12,-1,15,-1,14,-1,-1,1,11,9};
+                    for (int k = 0; k < 12; ++k) button(action == 10 ? 10 : ids[k], x + 35 + (k%3)*68, y + 172 + (k/3)*34, keys[k]);
+                    text::drawText("L: teclado en pantalla", x + 15, y + 333, 16, muted);
+                    text::drawText("A: tecla; L: cerrar", x + 15, y + 357, 16, muted);
+                } else {
+                    text::drawText("D-Pad o stick: mover", x + 20, y + 185, 16, muted);
+                    text::drawText(retroName(action), x + 20, y + 225, 18, accent);
+                    if (action == 2 || action == 3 || action >= 9)
+                        text::drawText("Interruptor de consola", x + 20, y + 265, 16, muted);
+                }
+            }
+            if (pad >= 0 && g_atariSystem == "atari2600") {
+#else
             if (pad >= 0) {
+#endif
                 const float padX = 930.0f, padY = 180.0f, padW = 320.0f;
                 const float padH =
 #ifdef RETROU_N64_ENGINE
@@ -4188,11 +4341,14 @@ core.setPortDevices(n64Devices, slotChannels);
                     {
                         const std::string &title = library.roms[romIndex].title;
                         std::string meta;
+#ifdef RETROU_ATARI_MULTI
+                        meta = platformLabel(library.roms[romIndex].platform);
+#endif
                         const bool hasSource = library.roms[romIndex].platform != "neocd";
-                        auto dit = hasSource ? metaDev.find(title) : metaDev.end();
-                        if (dit != metaDev.end()) meta = dit->second;
+                        auto dit = hasSource ? metaDev.find(library.roms[romIndex].system == "atari" ? romAssetTitle(library.roms[romIndex]) : title) : metaDev.end();
+                        if (dit != metaDev.end()) { if (!meta.empty()) meta += "  "; meta += dit->second; }
                         std::string yr;
-                        auto yit = hasSource ? metaYear.find(title) : metaYear.end();
+                        auto yit = hasSource ? metaYear.find(library.roms[romIndex].system == "atari" ? romAssetTitle(library.roms[romIndex]) : title) : metaYear.end();
                         if (yit != metaYear.end()) yr = yit->second;
                         if (yr.empty()) yr = titleYear(title);
                         if (!yr.empty()) {
@@ -4236,7 +4392,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     text::drawText(text::fitText(title.c_str(), 22, 670.0f).c_str(),
                                    522.0f, y + 12.0f, 22, selectedRow ? white : muted);
                     const auto &rowRom = library.roms[visible[index]];
-                    const std::string rowMeta = std::string(RETROU_CORE_SYSTEM) == "fbneo" ? platformLabel(rowRom.platform) : titleYear(title);
+                    const std::string rowMeta = multiSystemLibrary() ? platformLabel(rowRom.platform) : titleYear(title);
                     text::drawText(rowMeta.c_str(), 522.0f, y + 46.0f, 14, muted);
                     if (library.roms[visible[index]].favorite)
                         drawStar(1195.0f, y + 25.0f, 12.0f, 5.0f, gold);
@@ -4341,8 +4497,12 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         if (!error.empty() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode)
             text::drawText(error.substr(0, 115).c_str(), 28, 646, 15, accent);
-        if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && !inGame && !settingsOpen && !romOptionsOpen && !mapMode && !orderMode && !searchActive) {
+        if (multiSystemLibrary() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode && !orderMode && !searchActive) {
+#ifdef RETROU_ATARI_MULTI
+            const char *categories[] = {"Todos", "2600 / Stella", "5200 / a5200", "7800 / ProSystem"};
+#else
             const char *categories[] = {"Todos", "Neo Geo", "Pocket", "CPS"};
+#endif
             for (int i = 0; i < 4; ++i) {
                 const float x = 330 + i * 220;
                 if (i == systemFilter) drawRoundRect(x, 52, 200, 29, 8, systemBarFocus ? accent : panel);

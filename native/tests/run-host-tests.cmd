@@ -42,3 +42,8 @@ if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\runtime_transition_test.cpp /Fo:native\build\ /Fe:native\build\runtime-transition-test.exe > native\build\runtime-transition-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\runtime-transition-test.exe
+
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\atari_family_test.cpp /Fo:native\build\ /Fe:native\build\atari-family-test.exe > native\build\atari-family-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\atari-family-test.exe
