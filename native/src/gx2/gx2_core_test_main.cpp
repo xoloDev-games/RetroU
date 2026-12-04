@@ -1997,7 +1997,6 @@ core.setPortDevices(n64Devices, slotChannels);
     int n64ThumbnailGeneration = 0;
     bool n64ExitToSystem = false;
     int n64MenuStateError = 0;
-    int n64RestartRom = -1;
     bool n64MapCapture = false, n64MapArmed = false;
     int n64CaptureShown = -1;
     int n64CaptureMode = 1, n64OrderJoined = 0, n64OrderNeeded = 0;
@@ -2145,7 +2144,9 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         if (inGame && core.diskCount() > 1) result.push_back({"@disk", "Disco " + std::to_string(core.diskIndex() + 1) + " / " + std::to_string(core.diskCount()), {}, {}});
         result.push_back({"@reset", "Restablecer ajustes de este juego", {}, {}});
+#ifndef RETROU_N64_ENGINE
         if (inGame) result.push_back({"@restart", "Reiniciar y aplicar", {}, {}});
+#endif
         return result;
     };
     auto prepareRomOptions = [&](int index) {
@@ -2354,7 +2355,8 @@ core.setPortDevices(n64Devices, slotChannels);
                     bootLog("n64_menu_home_opened");
                 }
                 if (n64MenuVisible) {
-                    if (n64StateFeedback.complete(core.stateResult(), SDL_GetTicks())) {
+                    const bool stateCompleted = n64StateFeedback.complete(core.stateResult(), SDL_GetTicks());
+                    if (stateCompleted) {
                         bootLog(("n64_menu_state_result=" + std::to_string(core.stateResult())).c_str());
                         n64MenuStateError = n64StateFeedback.error() ? core.stateResult() : 0;
                         if (!n64StateFeedback.error() && n64StateFeedback.saving()) {
@@ -2367,10 +2369,14 @@ core.setPortDevices(n64Devices, slotChannels);
                             if (!core.readStateThumbnail(slotIndex, n64MenuThumbnail.data()))
                                 n64MenuThumbnail.fill(0);
                         }
+                        slotMode = 0;
                         menuChanged = true;
                     }
                     if (n64StateFeedback.tick(SDL_GetTicks())) { n64MenuStateError = 0; menuChanged = true; }
-                    const uint32_t buttons = core.takeMenuButtons();
+                    // Consume pending slot-screen input without activating an
+                    // item in the root menu on the completion frame.
+                    const uint32_t pendingButtons = core.takeMenuButtons();
+                    const uint32_t buttons = stateCompleted ? 0 : pendingButtons;
                     const int menuDevice = (buttons & 1) ? core.takeMenuDevice() : -1;
                     auto applyN64Rumble = [&]() {
                         std::array<bool, 4> allowed{};
@@ -2474,7 +2480,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 editedOptions.reset(); editedOptions.set("map.format", "deltas");
                                 if (editedOptions.save(optionsPath(activeRom))) { loadRomMaps(activeRom); applyN64Rumble(); }
                                 else bootLog("n64_rom_options_reset_failed");
-                            } else { n64RestartRom = activeRom; closeMenu = stopGame = true; }
+                            }
                             menuChanged = true;
                         }
                     } else if (buttons & 2) {
@@ -2483,13 +2489,13 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else if (buttons & 4) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 3) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 17) % 18;
-                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 6) % 7;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 5) % 6;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 5) % 6;
                         menuChanged = true;
                     } else if (buttons & 8) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 1) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 1) % 18;
-                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 7;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 6;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 6;
                         menuChanged = true;
                     } else if (slotMode == 3 && (buttons & (16 | 32))) {
@@ -2510,6 +2516,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 n64StateFeedback.begin(saving, slotIndex);
                                 n64StateFeedback.complete(-1, SDL_GetTicks());
                                 n64MenuStateError = -1;
+                                slotMode = 0;
                             }
                             // Keep the current scanout while the CPU leaves the
                             // VI to save/restore. Do not submit UI graphics work
@@ -2615,7 +2622,6 @@ core.setPortDevices(n64Devices, slotChannels);
                             }
                             std::snprintf(view.control_lines[4], sizeof(view.control_lines[4]), "Controles");
                             std::snprintf(view.control_lines[5], sizeof(view.control_lines[5]), "Restablecer ajustes del juego");
-                            std::snprintf(view.control_lines[6], sizeof(view.control_lines[6]), "Reiniciar y aplicar");
                         }
                         for (int slot = 0; slot < 4; ++slot)
                             view.slot_thumbnails[slot] = n64HasSavedThumb[slot] ?
@@ -2656,12 +2662,6 @@ core.setPortDevices(n64Devices, slotChannels);
         if (n64NeedsGx2Restore && !restoreGx2AfterN64()) {
             bootLog("n64_gx2_restore_failed");
             break;
-        }
-        if (n64RestartRom >= 0 && !n64Running && !n64NeedsGx2Restore) {
-            const int index = n64RestartRom; n64RestartRom = -1;
-            prepareRomOptions(index);
-            if (core.loadGame(library.roms[index].path, error)) { activeRom = index; inGame = true; n64LaunchPending = true; }
-            else { restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
         }
         if (n64ExitToSystem) {
             n64ExitToSystem = false;
@@ -3597,6 +3597,10 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_N64_ENGINE
         if (n64LaunchPending) {
             n64LaunchPending = false;
+            // Session teardown enables the system HOME menu. Claim HOME for
+            // RetroU again at every engine launch.
+            OSEnableHomeButtonMenu(FALSE);
+            bootLog("n64_home_menu_disabled_for_launch");
             releaseGx2ForN64();
             mkdir((library.sd_root + "/retrou/n64").c_str(), 0777);
             n64LastStartupStage = ~0u;

@@ -1,29 +1,41 @@
 # PENDIENTES.md — RetroU
 
+## Ajustes N64 posteriores a Atari — 2026-12-03
+
+El usuario confirma todas las pruebas Atari y posteriormente N64-18/NAV-14 OK en Wii U WUHB/Aroma. La regresión general queda aprobada con la incidencia adicional N64-19 registrada abajo; esa prueba de reinicio fue sustituida por NAV-14 al retirar la opción redundante.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| N64-18 | Guardar/cargar vuelve a la raíz del menú rápido, conservando pausa, miniaturas y toast | ✅ 2026-12-03; usuario confirma pruebas OK en Wii U WUHB/Aroma |
+| N64-19 | HOME y salida estables tras «Reiniciar y aplicar» | ❌ Sustituido por NAV-14 el 2026-12-03: el usuario pide retirar la opción redundante de N64; no se marca el reinicio como aprobado |
+| NAV-14 | Retirar «Reiniciar y aplicar» donde no se necesita | ✅ 2026-12-03; usuario confirma pruebas OK en Wii U WUHB/Aroma. Reinicio retirado de N64 y conservado en las seis apps Libretro |
+
+Verificación local N64: stage_pair_n64 y prueba host runtime-transition OK; WUHB/RPX de dist coinciden por SHA-256 con sus salidas nativas. Evidencia native/build/n64-menu-verification.json. La entrega actualizada es dist/wiiu/apps/RetroN64U/RetroN64U.wuhb; el ZIP histórico v0.3.0-atari.1 conserva sus binarios anteriores y no incluye esta corrección.
+
 ## Ampliaciones previstas — 2026-12-03
 
 Validación vigente: solo WUHB/Aroma por instrucción del usuario. REL-4 y la comprobación física de RPX/Tiramisu quedan descartados, sin marcarse como aprobados.
 
-Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. Atari multicore es propuesta futura; la rama actual usa un solo motor.
+Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. La liberación v0.3.0 usa un solo motor Atari 2600. El usuario autoriza después ampliar el mismo RetroU Atari con 5200/7800 y cambio de core, en una nueva rama tras publicar.
 
 | ID | Actividad | Estado |
 |---|---|---|
-| ATARI-1 | Arranque, splash y catálogo Atari 2600 | 🔧 Implementado localmente; probar WUHB/Aroma según docs/atari2600-validation.md |
-| ATARI-2 | Vistas, navegación, búsqueda/favoritos y descargas | 🔧 Implementado localmente; hardware pendiente |
-| ATARI-3 | Dos mandos, switches, remapeo, perfiles y orden | 🔧 Implementado localmente; hardware pendiente |
-| ATARI-4 | Paletas y teclado numérico reconocidos por Stella | 🔧 Entrada/acciones integradas; compatibilidad específica y hardware pendientes |
-| ATARI-5 | Estados, miniaturas, confirmaciones y errores | 🔧 Integración compartida; hardware Atari pendiente |
-| ATARI-6 | HOME, pausa, biblioteca, diez reaperturas y salida | 🔧 Integración compartida; hardware Atari pendiente |
-| ATARI-7 | NTSC/PAL, imagen y audio prolongado | 🔧 Compilado; medición en hardware pendiente |
-| ATARI-8 | Paquete/instalación y conservación de datos | 🔧 Paquete local v0.3.0-atari.1; prueba física de instalación pendiente |
-| REG-ATARI | Regresión de NES/SNES/GBA/N64/MSX/FBNeo | 🔧 Suites host/build; prueba hardware de esta tanda pendiente |
+| ATARI-1 | Arranque, splash y catálogo Atari 2600 | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-2 | Vistas, navegación, búsqueda/favoritos y descargas | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-3 | Dos mandos, switches, remapeo, perfiles y orden | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-4 | Paletas y teclado numérico reconocidos por Stella | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-5 | Estados, miniaturas, confirmaciones y errores | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-6 | HOME, pausa, biblioteca, diez reaperturas y salida | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-7 | NTSC/PAL, imagen y audio prolongado | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-8 | Paquete/instalación y conservación de datos | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| REG-ATARI | Regresión de NES/SNES/GBA/N64/MSX/FBNeo | ✅ 2026-12-03; usuario confirma la ronda; reinicio explícito N64 se trata por separado en N64-19 |
 | PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
 | NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
 | GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
 | SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
 | DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
 
-Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. Seguir docs/atari2600-validation.md con WUHB/Aroma.
+Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. El usuario confirma esta suite con WUHB/Aroma el 2026-12-03; N64-18/NAV-14 fueron confirmados después; N64-19 queda sustituido sin declararse probado.
 
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 

@@ -606,3 +606,14 @@ Verificación local Atari 2026-12-03: core Stella y stage_apps completos, siete 
 
 
 Actualización de validación 2026-12-03: el usuario pide omitir REL-4 porque no le interesa probar RPX. Marcar REL-4 como descartado (❌), nunca como OK; no volver a listarlo como pendiente ni solicitar pruebas RPX/Tiramisu. Las pruebas físicas solicitadas de Atari y futuras rondas son WUHB/Aroma. La generación/distribución de RPX no se retira por esta instrucción; compilar no equivale a validación física. Esta decisión prevalece sobre las solicitudes históricas de pruebas por ambos formatos.
+
+
+## Atari confirmado y nueva ronda N64 — 2026-12-03
+
+El usuario confirma todas las pruebas Atari en Wii U WUHB/Aroma: ATARI-1..8 y REG-ATARI aprobados, con la incidencia adicional del reinicio explícito N64 registrada separadamente como N64-19. Solicita que N64 vuelva a la raíz del menú rápido tras guardar/cargar, igual que las apps Libretro (N64-18), conservando pausa/toasts/miniaturas. Autoriza además corregir HOME después de «Reiniciar y aplicar». Esa opción reinicia la ROM para aplicar ajustes; el cierre de sesión habilitaba HOME del sistema y el reinicio no lo deshabilitaba. La corrección lo deshabilita en el punto común de cada arranque, con registro específico. Los logs de Mario Kart 64 USA muestran segunda sesión ejecutando 850 VI y cesión de primer plano posterior, sin demostrar por sí solos la causa completa del bloqueo. Evidencia local native/build/n64-restart-20261203. N64-18/19 quedan pendientes de hardware, suite docs/n64-menu-validation.md; no confundirlos con las pruebas Atari aprobadas ni solicitar RPX (REL-4 descartado). No publicar release, tocar SD ni operar Cemu por esta tarea.
+
+
+NAV-14 autorizado 2026-12-03: retirar «Reiniciar y aplicar» donde sea redundante. Se retira de N64 (generador de ajustes y menú del puente gráfico), con seis filas y sin ruta de reinicio interno. Vibración y mandos se aplican al momento. Las apps Libretro NES/SNES/GBA/MSX/FBNeo/Atari conservan la acción porque el editor persiste excepciones y prepareRomOptions las aplica al cargar; esta tarea no cambia su política de aplicación en vivo. N64-19 queda sustituido por NAV-14, no aprobado; N64-18 conserva su prueba. Validar solo WUHB/Aroma según docs/n64-menu-validation.md.
+
+
+Release v0.3.0 autorizado 2026-12-03: el usuario confirma N64-18/NAV-14 OK, además de todas las pruebas Atari, y pide integrar a main y publicar bajo xoloDev-games. Incluir siete pares WUHB/RPX, C-BIOS libre, fuentes correspondientes, avisos y hashes; REL-4 descartado, no pedir ni inventar validación RPX. Posteriormente autoriza ampliar el MISMO RetroU Atari con Atari 5200/7800 y cambio de core, un motor activo a la vez y datos/estados por sistema/motor. Esa corrección prevalece sobre la propuesta inicial de apps independientes: desarrollar en rama nueva desde main después de publicar v0.3.0, sin sustituir su alcance validado.

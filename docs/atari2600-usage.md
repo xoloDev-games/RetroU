@@ -1,6 +1,6 @@
 # RetroU Atari 2600 — uso y límites
 
-Compilación experimental en codex/atari-2600, desde main v0.2.2. Una app y un motor: Stella 2014, revisión 7d1361e407e63f29e52892655069e5fb4096e691, compilado desde sus fuentes como biblioteca estática. No contiene RetroArch ni un selector multicore.
+Incluido en el release v0.3.0, integrado a main desde codex/atari-2600 y validado por el usuario en Wii U WUHB/Aroma el 2026-12-03. Una app y un motor: Stella 2014, revisión 7d1361e407e63f29e52892655069e5fb4096e691, compilado desde sus fuentes como biblioteca estática. No contiene RetroArch ni un selector multicore.
 
 ## Instalar
 
@@ -10,7 +10,7 @@ Compilación experimental en codex/atari-2600, desde main v0.2.2. Una app y un m
 
 Los cartuchos habituales Atari 2600 no requieren una BIOS externa. No hay descarga de BIOS Atari ni firmware propietario incluido. Este soporte no ejecuta juegos 5200/7800/Lynx/Jaguar. Los formatos especiales como MVC siguen sujetos a compatibilidad del core y memoria disponible; no se garantiza toda ampliación o homebrew.
 
-El paquete local se descomprime en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando ROMs, ajustes y partidas. Las otras seis apps y C-BIOS MSX permanecen incluidas. No sustituye el release público v0.2.2.
+El paquete de v0.3.0 se descomprime en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando ROMs, ajustes y partidas. Las otras seis apps y C-BIOS MSX permanecen incluidas. La ampliación 5200/7800 con cambio de core se desarrollará después, dentro del mismo RetroU Atari.
 
 ## Mandos
 

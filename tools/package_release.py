@@ -75,9 +75,9 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "Six existing apps: prior user confirmation Wii U WUHB/Aroma. Atari 2600: host/build verification only, hardware pending; RPX/Tiramisu pending for this round",
-                "tiramisu": "RPX generated; validation pending for this build",
-                "validation_suite": "docs/atari2600-validation.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "tested_environment": "Seven apps including Atari 2600, N64-18 and NAV-14 confirmed by user on Wii U WUHB/Aroma on 2026-12-03; RPX/Tiramisu testing discarded by user",
+                "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
+                "validation_suite": "docs/hardware-release-v0.3.0.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -138,7 +138,7 @@ def main() -> None:
                     f'<short_description>RetroU {system.upper()}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
-                    'Incluye C-BIOS libre para MSX. Atari 2600 experimental, pendiente de pruebas en Wii U; consultar la suite de validacion.</long_description></app>\n')
+                    'Incluye C-BIOS libre para MSX. Atari 2600 y siete apps confirmadas en WUHB/Aroma; pruebas RPX descartadas por el usuario.</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
             put(package, name, data)
@@ -149,7 +149,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():
@@ -162,7 +162,8 @@ def main() -> None:
         put(package, "build-manifest.json", manifest_data)
     with zipfile.ZipFile(source_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
         names = set(git("ls-files", "-z").decode().split("\0"))
-        names.update(git("ls-files", "--others", "--exclude-standard", "-z", "native/src", "native/tests", "docs", "licenses", "assets/generated", "tools/generate_fbneo_catalog.py", "tools/generate_fbneo_registry.py", "tools/package_msx_cbios.py").decode().split("\0"))
+        if args.local_build:
+            names.update(git("ls-files", "--others", "--exclude-standard", "-z", "native/src", "native/tests", "docs", "licenses", "assets/generated", "tools/generate_fbneo_catalog.py", "tools/generate_fbneo_registry.py", "tools/package_msx_cbios.py").decode().split("\0"))
         source_hashes = {}
         for name in sorted(names):
             path = ROOT / name

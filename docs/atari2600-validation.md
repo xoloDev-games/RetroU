@@ -1,6 +1,6 @@
 # Suite Atari 2600 — v0.3.0-atari.1
 
-Compilación experimental de codex/atari-2600. Pruebas físicas pendientes; el usuario las ejecuta. La validación solicitada es solo Wii U con WUHB/Aroma. No se solicitan pruebas RPX/Tiramisu por decisión del usuario (2026-12-03); Cemu/WUHB no confirma funciones del sistema Wii U.
+Compilación experimental de codex/atari-2600. ATARI-1..8 y REG-ATARI aprobadas por el usuario en Wii U el 2026-12-03; la nueva incidencia del reinicio explícito N64 se registró por separado como N64-19 y fue sustituida por NAV-14 al retirar esa opción redundante. La validación solicitada es solo Wii U con WUHB/Aroma. No se solicitan pruebas RPX/Tiramisu por decisión del usuario (2026-12-03); Cemu/WUHB no confirma funciones del sistema Wii U.
 
 | ID | Pasos | Resultado esperado |
 |---|---|---|

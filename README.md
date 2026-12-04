@@ -15,9 +15,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.2.2](https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.2) incluye seis WUHB para Aroma y seis RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.3.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.3.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
-**Las seis apps y las mejoras de estados están confirmadas por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.2.2.md); [validación](docs/hardware-release-v0.2.2.md).
+**Las siete apps, Atari 2600 y los ajustes de menú/estados N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.3.0.md); [validación](docs/hardware-release-v0.3.0.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
@@ -221,11 +221,15 @@ Guardar/cargar en N64 conserva el menú rápido y actualiza miniaturas. Las seis
 
 ## Ampliaciones previstas — 2026-12-03
 
-Las ampliaciones previstas son **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del proyecto. Se conservan las seis apps publicadas; Genesis/Mega Drive, Saturn y Dreamcast siguen previstos. Atari tiene una compilación experimental en codex/atari-2600 con un solo motor, pendiente de validar en hardware. La propuesta Atari multicore queda para después; el inventario histórico de todos los cores no define el alcance vigente. Netplay continúa en evaluación técnica.
+Las ampliaciones previstas son **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del proyecto. Se conservan las seis apps anteriores; Genesis/Mega Drive, Saturn y Dreamcast siguen previstos. v0.3.0 incorpora Atari 2600 con un solo motor, aprobado por el usuario en Wii U WUHB/Aroma el 2026-12-03. Atari multicore está autorizado como siguiente ampliación; el inventario histórico de todos los cores no define el alcance vigente. Netplay continúa en evaluación técnica.
 
 
-## Atari 2600 — compilación experimental
+## Atari 2600 — v0.3.0
 
 RetroU Atari 2600 integra Stella 2014 en `codex/atari-2600`, desde main v0.2.2. WUHB/RPX: `dist/wiiu/apps/RetroAtari2600U/`; ROMs `.a26`, `.bin` y `.mvc` sin comprimir en `sd:/retrou/roms/atari2600/`. Dos mandos, switches de consola, opciones por ROM, perfiles, estados con miniaturas y confirmaciones, assets asíncronos y arte CX40 generado desde la referencia del usuario. Los cartuchos habituales no necesitan BIOS externa.
 
-La compilación y las pruebas host no acreditan ejecución en Wii U: [guía](docs/atari2600-usage.md) y [suite ATARI-1..8/REG-ATARI](docs/atari2600-validation.md). El paquete local `v0.3.0-atari.1` incluye siete pares WUHB/RPX, fuentes, avisos y C-BIOS MSX de fábrica; no publica ni sustituye v0.2.2. [Kaillera](docs/netplay-kaillera-review.md) permanece como posibilidad futura, sin netplay implementado.
+El usuario confirmó ATARI-1..8/REG-ATARI en Wii U WUHB/Aroma el 2026-12-03: [guía](docs/atari2600-usage.md) y [suite ATARI-1..8/REG-ATARI](docs/atari2600-validation.md). El release `v0.3.0` incluye siete pares WUHB/RPX, fuentes, avisos y C-BIOS MSX de fábrica. [Kaillera](docs/netplay-kaillera-review.md) permanece como posibilidad futura, sin netplay implementado.
+
+En la rama Atari, N64 vuelve al menú rápido principal al terminar de guardar/cargar, conservando la pausa, miniaturas y confirmación. N64 aplica vibración y mandos al momento y ya no muestra «Reiniciar y aplicar». Las seis apps Libretro conservan esa acción porque su flujo actual carga las opciones guardadas al iniciar/reiniciar la ROM. El usuario confirmó también N64-18/NAV-14 el 2026-12-03; [registro de pruebas](docs/n64-menu-validation.md).
+
+La siguiente ampliación autorizada agrupará Atari 2600/5200/7800 en el mismo RetroU Atari con cambio de core y un motor activo. Se desarrollará después de v0.3.0; no forma parte de esta liberación.
