@@ -1,6 +1,6 @@
 # PLAN DE TRABAJO ANATÓMICO
 
-> **Estado Global:** IMPLEMENTACIÓN LOCAL VERIFICADA; paquete final en verificación; hardware pendiente
+> **Estado Global:** IMPLEMENTACIÓN Y PAQUETE LOCAL VERIFICADOS; hardware pendiente ATARI-1..8/REG-ATARI
 > **Orquestador:** Codex
 > **Fecha:** 2026-12-03
 
@@ -325,7 +325,7 @@ Alcance autorizado: Atari 2600 con un solo core Stella 2014. Base main v0.2.2; r
 
 ---
 
-### [ ] Tarea 22: Verificación de paquete
+### [x] Tarea 22: Verificación de paquete
 
 - **ID:** TASK-322
 - **Herramientas MCP / Skills:** `file_system, git`
@@ -339,3 +339,7 @@ Alcance autorizado: Atari 2600 con un solo core Stella 2014. Base main v0.2.2; r
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
+
+## Evidencia local y entrega
+
+Stella 2014 platform=wiiu compilado sin cambios upstream; siete pares WUHB/RPX y stage_apps final con exit 0. Nueve suites host OK; biblioteca y transición/runtime recompiladas tras sus últimos cambios, con exit 0. Arte inspeccionado, alpha/dimensiones/hashes comprobados. Paquete local v0.3.0-atari.1 y fuentes verificados por CRC/SHA-256, catorce ejecutables iguales al staging y solo nueve ROM C-BIOS permitidas; sin juegos/BIOS originales. Evidencia ignorada native/build/atari2600-verification.json. Esta lista completada se refiere al trabajo local, nunca a validación física. ATARI-1..8, REG-ATARI y REL-4 quedan abiertos. No se operó Cemu, no se escribió en SD, no se implementó Kaillera ni se publicó release nuevo.

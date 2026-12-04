@@ -21,6 +21,8 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 | SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
 | DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
 
+Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. Seguir docs/atari2600-validation.md por cada formato.
+
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
 Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
