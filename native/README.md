@@ -1,6 +1,6 @@
 # Seis apps — v0.2.2
 
-MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. RPX/Tiramisu sigue pendiente para esta ronda (REL-4). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
+MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. La validación RPX/Tiramisu fue descartada por el usuario (REL-4, 2026-12-03). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
 ```sh
 # Python 3 y Pillow en el host; en MSYS usar rutas POSIX

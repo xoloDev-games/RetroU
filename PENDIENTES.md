@@ -2,11 +2,13 @@
 
 ## Ampliaciones previstas — 2026-12-03
 
+Validación vigente: solo WUHB/Aroma por instrucción del usuario. REL-4 y la comprobación física de RPX/Tiramisu quedan descartados, sin marcarse como aprobados.
+
 Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. Atari multicore es propuesta futura; la rama actual usa un solo motor.
 
 | ID | Actividad | Estado |
 |---|---|---|
-| ATARI-1 | Arranque, splash y catálogo Atari 2600 | 🔧 Implementado localmente; probar WUHB/Aroma y RPX/Tiramisu según docs/atari2600-validation.md |
+| ATARI-1 | Arranque, splash y catálogo Atari 2600 | 🔧 Implementado localmente; probar WUHB/Aroma según docs/atari2600-validation.md |
 | ATARI-2 | Vistas, navegación, búsqueda/favoritos y descargas | 🔧 Implementado localmente; hardware pendiente |
 | ATARI-3 | Dos mandos, switches, remapeo, perfiles y orden | 🔧 Implementado localmente; hardware pendiente |
 | ATARI-4 | Paletas y teclado numérico reconocidos por Stella | 🔧 Entrada/acciones integradas; compatibilidad específica y hardware pendientes |
@@ -21,7 +23,7 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 | SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
 | DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
 
-Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. Seguir docs/atari2600-validation.md por cada formato.
+Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. Seguir docs/atari2600-validation.md con WUHB/Aroma.
 
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
@@ -67,7 +69,7 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
-| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato  | 🔧; usuario confirma todas las pruebas de v0.2.2-fixes.1 el 2026-12-02; entorno previo Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato  | ❌ 2026-12-03; descartado por decisión del usuario: no se realizarán pruebas RPX/Tiramisu. No equivale a funcionamiento validado |
 | BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |

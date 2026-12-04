@@ -603,3 +603,6 @@ Assets CX40 con image_gen desde la foto del usuario, icono/splash/diagrama embeb
 
 
 Verificación local Atari 2026-12-03: core Stella y stage_apps completos, siete pares WUHB/RPX, nueve suites host OK y comprobaciones finales de biblioteca/runtime tras sus cambios. ZIP local v0.3.0-atari.1 con fuente correspondiente de siete motores y avisos, catorce binarios iguales al staging, CRC/SHA-256 verificados y solo nueve ROM C-BIOS permitidas. Evidencia en native/build/atari2600-verification.json; guía/suite en docs/atari2600-usage.md y docs/atari2600-validation.md. Mantener ATARI-1..8/REG-ATARI pendientes de usuario; no convertir el éxito local en OK Wii U. Main/release v0.2.2 sin cambios de implementación Atari.
+
+
+Actualización de validación 2026-12-03: el usuario pide omitir REL-4 porque no le interesa probar RPX. Marcar REL-4 como descartado (❌), nunca como OK; no volver a listarlo como pendiente ni solicitar pruebas RPX/Tiramisu. Las pruebas físicas solicitadas de Atari y futuras rondas son WUHB/Aroma. La generación/distribución de RPX no se retira por esta instrucción; compilar no equivale a validación física. Esta decisión prevalece sobre las solicitudes históricas de pruebas por ambos formatos.

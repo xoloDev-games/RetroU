@@ -1,6 +1,6 @@
 # Suite Atari 2600 — v0.3.0-atari.1
 
-Compilación experimental de codex/atari-2600. Pruebas físicas pendientes; el usuario las ejecuta. Registrar por separado Wii U con WUHB/Aroma y RPX/Tiramisu; Cemu/WUHB no confirma el segundo entorno ni funciones del sistema Wii U.
+Compilación experimental de codex/atari-2600. Pruebas físicas pendientes; el usuario las ejecuta. La validación solicitada es solo Wii U con WUHB/Aroma. No se solicitan pruebas RPX/Tiramisu por decisión del usuario (2026-12-03); Cemu/WUHB no confirma funciones del sistema Wii U.
 
 | ID | Pasos | Resultado esperado |
 |---|---|---|
@@ -16,4 +16,4 @@ Compilación experimental de codex/atari-2600. Pruebas físicas pendientes; el u
 
 Anotar app, formato, firmware/entorno, ROM/región/hash, mando, duración, ranura/acción, resultado y log. Logs Atari: retrou/retrou_atari2600.log y retrou_ui_atari2600.log. No retirar ni llenar deliberadamente la SD para provocar errores.
 
-REL-4 sigue pendiente para la ronda v0.2.2 RPX/Tiramisu. Esta suite nueva no cierra ese ID automáticamente. No hay pruebas de Kaillera/netplay porque no se implementó.
+REL-4 fue descartado por el usuario el 2026-12-03; no es una prueba pendiente ni un OK de RPX/Tiramisu. No hay pruebas de Kaillera/netplay porque no se implementó.
