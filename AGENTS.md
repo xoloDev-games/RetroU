@@ -591,3 +591,6 @@ Publicación v0.2.2 autorizada el 2026-12-02: el usuario confirma las pruebas pe
 ## Alcance actualizado por el usuario — 2026-12-03
 
 PS1 se retira de las ampliaciones RetroU; no implementar PCSX, mandos/arte/BIOS ni targets PS1. Las ampliaciones previstas quedan limitadas por ahora a Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast. Se mantienen las seis apps publicadas. codex/atari-2600 nace de main ebb80ca y lleva un solo core; Atari multicore es solo propuesta futura con detección de contenido, cabeceras si existen y catálogo/hashes cuando falten. Las referencias históricas a integrar todos los cores o PS1 no amplían el alcance vigente. La rama histórica codex/ps1-sega conserva el plan SEGA; no borrarla incidentalmente. Dreamcast sigue previsto y no depende ya de PS1; esta actualización no inicia su implementación. Kaillera Reborn se evalúa como investigación: no incorporar clientes, dependencias ni netplay sin autorización de implementación. PENDIENTES conserva REL-4 abierto para esta ronda RPX/Tiramisu.
+
+
+Validación vigente 2026-12-03: por decisión explícita del usuario se descarta REL-4 y no se solicitan pruebas RPX/Tiramisu. Las pruebas de hardware se limitan a WUHB/Aroma. No marcar RPX como aprobado ni retirar su compilación por esta decisión; prevalece sobre requisitos históricos de pruebas por ambos formatos.

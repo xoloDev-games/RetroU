@@ -967,3 +967,8 @@ Tareas atómicas: un archivo/recurso por tarea; builds generan únicamente artef
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
+
+
+## Validación vigente — 2026-12-03
+
+El usuario descarta REL-4 y las pruebas RPX/Tiramisu. La suite física a preparar será solo WUHB/Aroma; esta decisión prevalece sobre los pasos anteriores que pedían validar ambos formatos. La compilación de RPX se conserva sin presentarla como aprobación de hardware.
