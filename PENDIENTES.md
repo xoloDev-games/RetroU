@@ -1,21 +1,48 @@
 # PENDIENTES.md — RetroU
 
-## Ampliaciones previstas — 2026-12-03
+## Ampliaciones previstas — actualización 2026-12-03
 
-Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. Atari multicore es propuesta futura; la rama actual usa un solo motor.
+PS1 retirado por instrucción explícita del usuario. Permanecen Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; las seis apps publicadas se conservan. Atari tiene rama codex/atari-2600 desde main ebb80ca, sin implementación todavía. La rama histórica codex/ps1-sega conserva el plan SEGA, pendiente de reajustar al alcance Genesis/Mega Drive; el multicore no queda activado por esta actualización. Dreamcast sigue previsto y no se inicia aquí; se elimina PS1 como prerrequisito. Kaillera: investigación, no implementación. Historial MSX/FBNeo y resultados de v0.2.2 se conservan abajo.
 
-| ID | Actividad | Estado |
+| ID | Prueba / actividad | Estado |
 |---|---|---|
 | ATARI-1 | Integración Atari 2600 y suite WUHB/RPX | ⬜ Rama codex/atari-2600 preparada desde main; un motor; sin implementación aún |
 | PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
 | NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
-| GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
-| SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
-| DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
+| PLAN-3 | Reajustar plan Genesis/Mega Drive y Saturn | ⬜ PS1 retirado 2026-12-03; detalle SEGA previo queda como referencia, sin implementación |
+| DC-1 | Rama codex/dreamcast creada desde main | En espera expresa hasta terminar la ronda previa restante; PS1 retirado del prerrequisito; sin implementación |
+| SEGA-1 | Arranque de ambos motores y diagnóstico de BIOS | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-2 | Categorías, letras y selección en tres vistas | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-3 | Mandos 3/6 botones, Mode, orden y reconexión | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-4 | Sega CD CUE/CHD, CDDA y cambio de disco | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-5 | SRAM/BRAM, estados y miniaturas por motor | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-6 | Preferencia general/ROM y selector de motores compatibles | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-7 | HOME, biblioteca, diez reaperturas y salida al sistema | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-8 | Assets por plataforma sin bloqueo de navegación | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-9 | Rendimiento NTSC/PAL y audio prolongado | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-SCAN-1 | Omitir cartuchos en carpeta de otro sistema | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-SCAN-2 | Distinguir Saturn/Sega CD y rechazar medios ajenos en formatos compartidos | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-SCAN-3 | Desconocidos/headerless/truncados/incompletos sin falso positivo | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-SCAN-4 | Reescaneo tras reubicación, pistas/M3U sin duplicados ni bloqueo UI | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-CORE-1 | Símbolos y memoria aislados de dos motores en un ejecutable | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-CORE-2 | Matriz de capacidades, 32X solo Pico y sistemas ajenos rechazados | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-CORE-3 | Cien cambios simulados y diez ciclos reales; un motor activo | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-CORE-4 | Partidas/opciones/estados por motor; reinicio explícito, sin transferir estados | ⬜ Planificado; implementación y pruebas pendientes |
+| SEGA-CORE-5 | Cancelación y fallo guardar/init/load con recuperación sin freeze | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-1 | Viabilidad Mercury: fuentes/licencias/build y extracción sin UI upstream | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-2 | BIOS por región y CUE/CHD/ISO identificados | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-3 | Dos puertos digitales, A/B/C/X/Y/Z y L/R con remapeo | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-4 | Backup RAM y RAM carts 1/4 MiB persistentes | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-5 | Estados completos/versionados y miniaturas, sin éxito simulado | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-6 | Pausa/HOME, GX2/AX/JIT, reapertura y salida al sistema | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-7 | Biblioteca propia, detección de contenido, arte y assets | ⬜ Planificado; implementación y pruebas pendientes |
+| SAT-8 | Rendimiento 2D/3D/alta resolución/CDDA y audio prolongado | ⬜ Planificado; implementación y pruebas pendientes |
+| REL-5 | Paquete local WUHB/RPX de las apps incorporadas, fuentes/avisos/hashes/C-BIOS e instalación | ⬜ Planificado; no publicar ni reemplazar release existente |
+| REG-1 | No regresión de las seis apps actuales en sus formatos soportados | ⬜ Planificado; respetar resultados y pendientes anteriores |
 
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
-Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
+Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en dist/releases/v0.2.2/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
 
 Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB**. AS-9/MSX-8 y CFG-ROM-5 OK; el resto del OK corresponde a las apps probadas y **excluye la validación de FBNeo**, que sigue pendiente. Actualización 2026-12-02: el usuario confirmó esta ronda en Wii U física con WUHB/Aroma; RPX sigue pendiente. Se conservan abajo los fallos nuevos y las excepciones MSX/N64. El bloqueo de descargas queda levantado. LIC-1 registra la revisión documental antes del pre-release autorizado; las pruebas funcionales siguen independientes.
 
@@ -210,7 +237,7 @@ Guía de la ronda en Wii U: `docs/hardware-validation.md`.
 |---|---|---|
 | DOC-1 | Actualizar `README.md` y `native/README.md` con la arquitectura WUHB actual, controles `v2`, guardados, Assets y logs; funciones documentadas confirmadas en hardware, nuevas correcciones identificadas como pendientes | ✅ 2026-11-12 |
 | DOC-2 | Validación final en hardware de todo el conjunto: el usuario confirmó la ronda completa de las cuatro WUHB. | ✅ 2026-11-23 |
-| DOC-3 | Retirados el prototipo web, dependencias/build y referencias de uso. Guía actualizada para la UI nativa, crédito visual conservado y cuatro targets compilados. Sin cambios ejecutables ni prueba adicional de hardware aplicable. | Hecho 2026-11-23 (verificación local) |
+| DOC-3 | Extensiones por sistema, rutas de BIOS y C-BIOS integrada en el ZIP | 🔧; documentación y empaquetador implementados; rutas/referencias C-BIOS comprobadas localmente; falta prueba de instalación y arranque en SD |
 | DOC-4 | Retirada la carpeta de referencias visuales y sus enlaces. Se conserva este archivo porque CORE-1 y CORE-2 siguen pendientes. Sin cambios ejecutables ni pruebas adicionales de hardware. | Hecho 2026-11-24 (verificación local) |
 | REL-1 | Release v0.1.0 publicado en `https://github.com/xoloDev-games/RetroU/releases/tag/v0.1.0`, con IA, créditos/licencias, cuatro WUHB, cuatro RPX y fuentes. Transferencia aceptada por el usuario y propiedad de `xoloDev-games` verificada en GitHub. | ✅ 2026-11-23 (publicación y propiedad verificadas) |
 | REL-2 | Los cuatro RPX mediante Homebrew Launcher en Tiramisu: arranque, ROM, controles, audio, HOME, guardados y cierre confirmados por el usuario en Wii U. | ✅ 2026-11-23 |
@@ -264,3 +291,7 @@ Guía de la ronda en Wii U: `docs/hardware-validation.md`.
    diagnóstico temporal asociado si aplica.
 4. Un pendiente **nunca** se marca ✅ solo porque compila.
 5. Nuevos pendientes se agregan con el siguiente ID libre de su sección.
+
+Corrección FBNeo 2026-12-02 en worktree aislado de la rama codex/msx-fbneo-n64-rumble-ui-improvements: siete suites host OK, seis pares WUHB/RPX compilados; paquete local v0.2.1-fbneo.1 con C-BIOS. Escáner 120 juegos (63/10/47), BIOS Pocket y claves CPS ausentes identificadas. No se opera Cemu ni se cierran pruebas Wii U. PS1/SEGA/Saturn siguen sin implementar.
+
+BIOS-1/2/3, entrega local 2026-12-02: v0.2.1-bios.1 generada desde 029b748, ocho suites host OK y seis pares WUHB/RPX verificados. ZIP/SHA/fuentes/C-BIOS comprobados; BIOS originales ausentes del paquete. Guía completa: dist/releases/v0.2.1-bios.1/hardware-suite-v0.2.1.md (45 pruebas físicas más LIC-1 documental). Pendientes Wii U sin cerrar; PS1/SEGA/Dreamcast sin cambios.
