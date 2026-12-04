@@ -77,9 +77,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "Stable v0.3.0 baseline confirmed WUHB/Aroma; Atari multicore 2600/5200/7800 and this development build require hardware validation AT-MC-1..8. RPX testing discarded by user",
+                "tested_environment": "Atari multicore AT-MC-1..8 and prior N64 tests confirmed by user on Wii U WUHB/Aroma on 2026-12-03. Known N64 aspect/scale issue N64-20 is deferred to a post-release fix. RPX testing discarded by user",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/atari-multicore-validation.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/hardware-release-v0.4.0.md",
+                "known_issues": ["N64-20: native N64 aspect/scale settings are not applied; fix scheduled after v0.4.0 publication"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -140,7 +141,7 @@ def main() -> None:
                     f'<short_description>RetroU {"Atari" if system == "atari2600" else system.upper()}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
-                    'Incluye C-BIOS libre para MSX. Atari multicore 2600/5200/7800 experimental: un motor activo, validacion hardware pendiente; RPX descartado como prueba.</long_description></app>\n')
+                    'Incluye C-BIOS libre para MSX. Atari multicore 2600/5200/7800 validado en WUHB/Aroma; RPX descartado como prueba. Incidencia N64-20 de aspecto/escalado pendiente de correccion posterior.</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
             put(package, name, data)
@@ -151,7 +152,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

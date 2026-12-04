@@ -1,6 +1,6 @@
 # RetroU Atari multicore — guía de desarrollo
 
-Paquete de prueba posterior al release estable v0.3.0. Una sola aplicación **RetroU Atari**, dentro de `wiiu/apps/RetroAtari2600U/`, reúne tres motores estáticos con símbolos aislados. Se mantiene esa carpeta para actualizar la instalación 2600 sin duplicar apps. El nuevo binario requiere las pruebas AT-MC-1..8 del usuario en Wii U WUHB/Aroma; no se afirma validado por las pruebas antiguas.
+Incluido en el release estable v0.4.0, posterior a v0.3.0. Una sola aplicación **RetroU Atari**, dentro de `wiiu/apps/RetroAtari2600U/`, reúne tres motores estáticos con símbolos aislados. Se mantiene esa carpeta para actualizar la instalación 2600 sin duplicar apps. El usuario confirmó AT-MC-1..8 en Wii U WUHB/Aroma el 2026-12-03. RPX se distribuye sin afirmar validación física, descartada por decisión del usuario.
 
 ## Sistemas y cambio de motor
 
@@ -51,15 +51,15 @@ Los estados nuevos llevan identificador de sistema/motor y rechazan carga cruzad
 
 ## Instalar y reconstruir
 
-Combinar `wiiu/` y `retrou/` del ZIP de prueba en la raíz de la SD, conservando datos. Hay una sola carpeta de aplicación Atari. No contiene juegos ni BIOS originales. RPX se genera por distribución, pero sus pruebas físicas fueron descartadas por el usuario.
+Combinar `wiiu/` y `retrou/` del ZIP de v0.4.0 en la raíz de la SD, conservando datos. Hay una sola carpeta de aplicación Atari. No contiene juegos ni BIOS originales. RPX se genera por distribución, pero sus pruebas físicas fueron descartadas por el usuario.
 
 ```sh
 bash native/cores/build-static-cores.sh atari
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --target stage_apps -j4
-python tools/package_release.py --version v0.4.0-atari.1 --prerelease
+python tools/package_release.py --version v0.4.0 --stable
 ```
 
-CMake genera archivos estáticos aislados con `tools/isolate_core_symbols.py`; las referencias externas de libc no se renombran. Fuentes fijadas, herramienta, avisos a5200/ProSystem/Altirra y dependencias se incluyen para reconstrucción. GPL v2 de los motores, aportaciones propias MIT y asistencia de IA declarada. El ZIP de prueba no publica ni modifica v0.3.0.
+CMake genera archivos estáticos aislados con `tools/isolate_core_symbols.py`; las referencias externas de libc no se renombran. Fuentes fijadas, herramienta, avisos a5200/ProSystem/Altirra y dependencias se incluyen para reconstrucción. GPL v2 de los motores, aportaciones propias MIT y asistencia de IA declarada. v0.4.0 conserva v0.3.0 como release histórico. La corrección de aspecto/escalado N64 es posterior a v0.4.0.
 
 Fuentes primarias: [a5200](https://github.com/libretro/a5200), [ProSystem](https://github.com/libretro/prosystem-libretro) y [documentación ProSystem](https://docs.libretro.com/library/prosystem/).

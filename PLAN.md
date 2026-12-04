@@ -451,3 +451,5 @@ v0.3.0 ya publicado bajo xoloDev-games en main/tag bf432d814c5381f5018a623bc7b1a
 Verificación local: cores y alias atari compilados; APIs prefijadas distintas, sin símbolos globales compartidos entre los tres archivos aislados; stage_apps siete pares WUHB/RPX y diez suites host con exit 0. Splash Atari inspeccionado. Catálogos oficiales 5200/7800 respondieron. TASK-417 verificado por CRC/SHA, fuentes, avisos y nueve ROM libres C-BIOS; AT-MC-1..8 esperan Wii U WUHB/Aroma.
 
 Revisión final: protegida la ruta SRAM por ROM al abrir Ajustes durante una partida; el selector no altera rutas mientras hay juego activo. Recompilación Atari con exit 0, suite física AT-MC-5 ampliada. La entrega final se vuelve a empaquetar desde este commit limpio y se contrasta con staging; no implica validación Wii U. [TASK_COMPLETE]
+
+Confirmación del usuario 2026-12-03: todas las pruebas Atari y N64 OK, con nueva incidencia de vídeo N64-20 identificada aparte. Se autoriza liberar v0.4.0 primero, con los binarios validados, y corregir vídeo N64 después. AT-MC-1..8 quedan aprobados en WUHB/Aroma; REL-4 sigue descartado.

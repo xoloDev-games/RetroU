@@ -1,6 +1,6 @@
-# Atari multicore — pruebas WUHB/Aroma pendientes
+# Atari multicore — pruebas WUHB/Aroma confirmadas
 
-El usuario ejecuta estas pruebas en Wii U. El OK de Atari 2600 y N64 de v0.3.0 no valida automáticamente la ampliación multicore. No se solicitan RPX/Tiramisu ni se opera Cemu.
+El usuario confirmó AT-MC-1..8 y las pruebas N64 en Wii U WUHB/Aroma el 2026-12-03. La nueva incidencia N64-20 de aspecto/escalado se corrige después del release, por instrucción expresa. No se solicitan RPX/Tiramisu ni se opera Cemu.
 
 | ID | Pasos | Resultado esperado |
 |---|---|---|

@@ -1,6 +1,22 @@
-# Paquete de desarrollo Atari multicore
+# RetroU v0.4.0 — Atari multicore
 
-La rama codex/atari-multicore genera v0.4.0-atari.1 como paquete de prueba local, no release estable. Una sola aplicación RetroU Atari incluye 2600/5200/7800 con cambio de core. La validación física AT-MC-1..8 sigue pendiente. Instalar combinando wiiu/ y retrou/ en la raíz de la SD y conservando datos. Guía vigente: atari-multicore-usage.md; pruebas: atari-multicore-validation.md. Las instrucciones y confirmaciones v0.3.0 inferiores son históricas y no validan los binarios multicore nuevos.
+Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0, bajo xoloDev-games. Siete apps, con una sola RetroU Atari para 2600/5200/7800 y cambio de motor. Instalar descomprimiendo `RetroU-v0.4.0.zip` en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando datos y BIOS propias. Atari sigue en `wiiu/apps/RetroAtari2600U/`, con nombre visible RetroU Atari, para actualizar sin duplicar la app.
+
+WUHB y RPX de las siete apps, fuentes de nueve motores, C-BIOS libre MSX, Altirra 5200 OS libre integrada, licencias y hashes. No hay juegos ni BIOS originales. Formatos Atari sin comprimir y rutas de BIOS en atari-multicore-usage.md; extraer ZIP/7z antes de copiar. AT-MC-1..8 y las pruebas N64 previas están confirmados por el usuario en WUHB/Aroma. RPX físico fue descartado, sin declararlo aprobado.
+
+Incidencia conocida: aspecto/escalado N64 no se aplica al motor (N64-20); la corrección se realizará después de publicar este release por petición expresa. Estado de validación: hardware-release-v0.4.0.md.
+
+Reconstrucción desde fuentes comiteadas:
+
+```sh
+bash native/cores/build-static-cores.sh
+bash native/cores/build-n64-engine.sh
+/opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --target stage_apps -j4
+python tools/package_release.py --version v0.4.0 --stable
+```
+
+`RetroU-v0.4.0-sources.zip`, `build-manifest.json` y `SHA256SUMS.txt` permiten comprobar y reconstruir el paquete. Copiar `retrou/` además de `wiiu/` para incluir C-BIOS.
 
 ---
 
