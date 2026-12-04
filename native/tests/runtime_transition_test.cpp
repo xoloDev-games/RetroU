@@ -1,4 +1,6 @@
 #include "frame_texture.hpp"
+#include "atari_controls.hpp"
+#include <limits>
 #include "state_file.hpp"
 #include <filesystem>
 #include <iterator>
@@ -16,6 +18,18 @@
 
 int main()
 {
+    assert(retrou::atariAnalogAxis(-2.0f) == -32767 && retrou::atariAnalogAxis(2.0f) == 32767);
+    assert(retrou::atariAnalogAxis(0.0f) == 0 && retrou::atariAnalogAxis(0.5f) == 16384);
+    assert(retrou::atariAnalogAxis(std::numeric_limits<float>::quiet_NaN()) == 0);
+    // All high Atari switch bits must survive shared mapping, save and reload.
+    uint32_t switches[16] = {}; switches[12] = 1; switches[13] = 2; switches[14] = 4; switches[15] = 8;
+    assert(retrou::mappedJoypadState(switches, 16, 15) == 0xf000);
+    std::stringstream atariProfile;
+    for (auto source : switches) atariProfile << std::hex << source << " ";
+    uint32_t restored[16] = {};
+    assert(retrou::readActionMasks(atariProfile, restored, 16, 16));
+    assert(retrou::mappedJoypadState(restored, 16, 15) == 0xf000);
+
     struct Backend {
         std::map<int, std::pair<int,int>> sizes;
         int next = 1, creates = 0, updates = 0, destroys = 0;

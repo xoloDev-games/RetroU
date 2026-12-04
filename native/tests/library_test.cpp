@@ -104,5 +104,15 @@ int main(int argc, char **argv) {
         identified = true;
     }
     assert(identified);
+    // Atari accepts raw cartridges only inside its own root, case-insensitively.
+    file("atari2600/Adventure.a26"); file("atari2600/sub/PAL.BIN"); file("atari2600/homebrew.mvc");
+    file("atari2600/archive.zip"); file("atari2600/other.a78"); file("atari2600/game.nes");
+    Library atari; atari.sd_root = root; scanRoms(atari, "atari2600");
+    assert(atari.roms.size() == 3);
+    assert(std::string(platformLabel("atari2600")) == "Atari 2600");
+    for (const auto &rom : atari.roms) {
+        assert(rom.system == "atari2600" && rom.path.find("roms/atari2600/") != std::string::npos);
+        assert(coverPath(root, "atari2600", rom.title).find("thumbnails/atari2600/") != std::string::npos);
+    }
     std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets and favorites\n";
 }

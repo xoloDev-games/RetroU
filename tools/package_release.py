@@ -19,10 +19,11 @@ from package_msx_cbios import collect_files as collect_cbios_files
 ROOT = Path(__file__).resolve().parents[1]
 GIT = r"C:\Program Files\Git\cmd\git.exe" if os.name == "nt" else shutil.which("git")
 APPS = {"nes": "RetroNESU", "snes": "RetroSNESU", "gba": "RetroGBAU", "n64": "RetroN64U",
-        "msx": "RetroMSXU", "fbneo": "RetroFBNeoU"}
-ROM_DIRECTORIES = ("nes", "snes", "gba", "n64", "msx", "neogeo/aes-mvs", "neogeo/cd",
+        "msx": "RetroMSXU", "fbneo": "RetroFBNeoU", "atari2600": "RetroAtari2600U"}
+ROM_DIRECTORIES = ("atari2600", "nes", "snes", "gba", "n64", "msx", "neogeo/aes-mvs", "neogeo/cd",
                    "pocket/mono", "pocket/color", "cps/cps1", "cps/cps2", "cps/cps3")
 CORES = {
+    "stella2014": ("https://github.com/libretro/stella2014-libretro", "7d1361e407e63f29e52892655069e5fb4096e691"),
     "fceumm": ("https://github.com/libretro/libretro-fceumm", "e0f3086a8104f8fbbe49a2615b10401504a9533f"),
     "snes9x": ("https://github.com/libretro/snes9x", "fae2fea08f74180759ef540ee94259213f503480"),
     "mgba": ("https://github.com/libretro/mgba", "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6"),
@@ -31,7 +32,7 @@ CORES = {
     "fbneo": ("https://github.com/libretro/FBNeo", "20acf9f515c7e3f6efa48c10b5dd5b180db709af"),
 }
 EXCLUDED = {".o", ".a", ".elf", ".rpx", ".wuhb", ".nes", ".sfc", ".smc", ".gba", ".gb", ".gbc", ".z64", ".n64", ".v64", ".nds"}
-EXCLUDED.update({".rom", ".mx1", ".mx2", ".dsk", ".cas", ".bin", ".zip", ".7z", ".chd", ".iso", ".img", ".cue", ".ccd"})
+EXCLUDED.update({".a26", ".mvc", ".rom", ".mx1", ".mx2", ".dsk", ".cas", ".bin", ".zip", ".7z", ".chd", ".iso", ".img", ".cue", ".ccd"})
 
 
 def git(*args: str, cwd: Path = ROOT) -> bytes:
@@ -74,9 +75,9 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "User confirmed the full correction round and N64-17/SAVE-3 on 2026-12-02; established environment Wii U WUHB/Aroma. RPX/Tiramisu not separately confirmed for this round",
-                "tiramisu": "RPX generated; validation pending for this build",
-                "validation_suite": "docs/hardware-release-v0.2.2.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "tested_environment": "Seven apps including Atari 2600, N64-18 and NAV-14 confirmed by user on Wii U WUHB/Aroma on 2026-12-03; RPX/Tiramisu testing discarded by user",
+                "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
+                "validation_suite": "docs/hardware-release-v0.3.0.md", "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
@@ -120,7 +121,7 @@ def main() -> None:
                 entry = f"wiiu/apps/{app}/{app}.{extension}"
                 put(package, entry, data)
                 manifest["artifacts"][entry] = {"sha256": digest(data), "bytes": len(data)}
-            asset_root = ROOT / ("native/build/generated-assets" if system in ("msx", "fbneo") else "assets/console")
+            asset_root = ROOT / ("native/build/generated-assets" if system in ("msx", "fbneo", "atari2600") else "assets/console")
             icon = Image.open(asset_root / system / "icon.png").convert("RGBA")
             icon.thumbnail((48, 48), Image.Resampling.LANCZOS)
             launcher_icon = Image.new("RGBA", (128, 48), (18, 25, 36, 255))
@@ -128,16 +129,16 @@ def main() -> None:
             draw = ImageDraw.Draw(launcher_icon)
             font = ImageFont.truetype(str(ROOT / "native/content/ui.ttf"), 15)
             draw.text((52, 3), "RetroU", font=font, fill="white")
-            draw.text((52, 25), system.upper(), font=font, fill=(130, 190, 245))
+            draw.text((52, 25), "2600" if system == "atari2600" else system.upper(), font=font, fill=(130, 190, 245))
             icon_data = io.BytesIO()
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
             meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>RetroU {system.upper()}</name>'
-                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261202000000</release_date>'
+                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261203000000</release_date>'
                     f'<short_description>RetroU {system.upper()}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
-                    'Incluye C-BIOS libre para MSX. WUHB/Aroma validado en Wii U; RPX/Tiramisu pendiente en esta ronda.</long_description></app>\n')
+                    'Incluye C-BIOS libre para MSX. Atari 2600 y siete apps confirmadas en WUHB/Aroma; pruebas RPX descartadas por el usuario.</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
             put(package, name, data)
@@ -148,7 +149,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
-        for name in ("hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():
@@ -161,7 +162,8 @@ def main() -> None:
         put(package, "build-manifest.json", manifest_data)
     with zipfile.ZipFile(source_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
         names = set(git("ls-files", "-z").decode().split("\0"))
-        names.update(git("ls-files", "--others", "--exclude-standard", "-z", "native/src", "native/tests", "docs", "licenses", "assets/generated", "tools/generate_fbneo_catalog.py", "tools/generate_fbneo_registry.py", "tools/package_msx_cbios.py").decode().split("\0"))
+        if args.local_build:
+            names.update(git("ls-files", "--others", "--exclude-standard", "-z", "native/src", "native/tests", "docs", "licenses", "assets/generated", "tools/generate_fbneo_catalog.py", "tools/generate_fbneo_registry.py", "tools/package_msx_cbios.py").decode().split("\0"))
         source_hashes = {}
         for name in sorted(names):
             path = ROOT / name

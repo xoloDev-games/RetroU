@@ -262,7 +262,8 @@ void menuOnGraphicsCore(void *argument)
                                         "    IZQ/DER  Cambiar mando";
             text::drawText(view.page == 5 ? view.rom_title : heading.c_str(), 330, 190, 18, accent);
             const int first = view.page == 5 ? 0 : std::max(0, std::min(11, view.control_row - 3));
-            for (int i = 0; i < 7; ++i) {
+            const int rowCount = view.page == 5 ? 6 : 7;
+            for (int i = 0; i < rowCount; ++i) {
                 const int row = first + i;
                 const float y = 240 + i * 43;
                 if (row == view.control_row)

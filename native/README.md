@@ -1,6 +1,6 @@
 # Seis apps — v0.2.2
 
-MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. RPX/Tiramisu sigue pendiente para esta ronda (REL-4). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
+MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. La validación RPX/Tiramisu fue descartada por el usuario (REL-4, 2026-12-03). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
 ```sh
 # Python 3 y Pillow en el host; en MSYS usar rutas POSIX
@@ -363,3 +363,18 @@ Ronda v0.2.2-fixes.1: uploadFrameTexture compara ancho/alto antes de actualizar 
 N64-17: solicitudes de estado serializadas con indicador de operación pendiente, publicación de resultados solo tras consumir la solicitud y feedback UI de 3 segundos. Carga solicita stop al dynarec; el bucle del motor restaura en el límite seguro y vuelve al callback de pausa antes de ejecutar instrucciones restauradas. Las cargas consecutivas se procesan sin entrar en go entre ellas. Un mutex del puente gráfico serializa las llamadas UI con gfx_reset/restore; no se accede a GX2 desde un hilo nuevo. Actualización de texturas de miniaturas por generación sin acumular asignaciones. Tests host cubren pendiente/éxito/error, operación consecutiva y wrap del reloj; el renderizado y la restauración real requieren Wii U. No se implementa ni planifica netplay en esta tanda.
 
 SAVE-3: gx2_core_test_main.cpp reutiliza N64StateFeedback para las cinco apps Libretro, dibuja el mismo toast y lo limpia al cerrar el menú/cambiar de ROM. Se conservan el flujo del selector y las rutas/formato de estados. RplCore::saveState usa state_file.hpp para validar write/flush/close y registrar ok=0/1. Tests host simulan escritura parcial y flush fallido, además de archivo correcto y destino no escribible. No cambia la sincronización/pausa de los cores ni añade netplay.
+
+
+## Atari 2600 — 2026-12-03
+
+Target `retrou_atari2600_gx2`, sistema/datos `atari2600`, aplicación `RetroAtari2600U`. Stella 2014 está fijado a 7d1361e407e63f29e52892655069e5fb4096e691, sin modificaciones upstream, compilado como `.cores/stella2014/stella2014_libretro_wiiu.a` con `make platform=wiiu`. Ejecutar `bash native/cores/build-static-cores.sh atari2600` (en Windows/MSYS especificar PYTHON como en la guía), configurar CMake WUT y construir `stage_apps`; ahora genera siete pares WUHB/RPX. El target Atari define RETROU_ATARI2600, preservando las rutas de las otras apps.
+
+La entrada digital conserva los 16 bits Libretro, incluidos dificultad L2/R2 y Color/B/N L3/R3. El eje analógico Atari lee muestras VPAD/WPAD/SDL ya existentes; se neutraliza por pausa/desconexión y no cambia el input de los otros seis targets. Opciones visibles Atari en español, tokens de mapas estables. El arte se exporta desde assets/generated/atari2600-controller.png, con prompt/hashes; la referencia original se conserva en assets/references. No se añaden adaptadores USB ni cuatro jugadores.
+
+Package: `python tools/package_release.py --version v0.3.0-atari.1 --local-build`; incluye siete motores/fuentes y avisos, catorce ejecutables y C-BIOS libre previa. No publicar como estable mientras ATARI-1..8/REG-ATARI estén pendientes de Wii U. Ver docs/atari2600-validation.md. Kaillera es solo investigación; no se añade al enlace ni a dependencias.
+
+N64-18/19 (2026-12-03): al completar el estado asíncrono o fallar su encolado, slotMode vuelve a cero sin reanudar el motor; se descartan los botones acumulados en el frame de finalización para no activar la raíz del menú. Miniaturas y toast se actualizan antes del cambio. Cada n64LaunchPending deshabilita HOME del sistema antes de ceder GX2, incluido el reinicio interno después de teardown. Se registra n64_restart_requested y n64_home_menu_disabled_for_launch. Ver docs/n64-menu-validation.md; falta verificar esta corrección en Wii U. El usuario confirmó ATARI-1..8/REG-ATARI con WUHB/Aroma el 2026-12-03.
+
+NAV-14 (2026-12-03): autorización del usuario para retirar reinicios redundantes. N64 elimina @restart del generador común, la séptima fila del menú nativo, su handler y la recarga n64RestartRom; navegación y render pasan a seis filas en Ajustes. Se conserva la reserva de HOME en cada arranque. Las otras seis apps conservan la acción: su editor guarda deltas y prepareRomOptions los aplica al cargar, por lo que no se debe inferir que GET_VARIABLE_UPDATE hace inmediatos los cambios del editor. N64-19 queda sustituido por NAV-14 sin OK inventado; N64-18 sigue pendiente.
+
+Release v0.3.0: ATARI-1..8/REG-ATARI y N64-18/NAV-14 confirmados por el usuario en WUHB/Aroma el 2026-12-03. Integración a main y publicación autorizadas; paquete estable de siete apps con fuentes, licencias y C-BIOS. La ampliación Atari 5200/7800 con selector de core será posterior en el mismo RetroU Atari, sin apps separadas.

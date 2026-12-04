@@ -20,7 +20,7 @@ if [ -z "${PYTHON:-}" ]; then
     elif command -v python >/dev/null 2>&1; then PYTHON=python
     else echo "Set PYTHON to a Python 3 interpreter"; exit 1; fi
 fi
-targets=" ${*:-nes snes gba msx fbneo} "
+targets=" ${*:-nes snes gba msx fbneo atari2600} "
 want() { case "$targets" in *" $1 "*) return 0;; *) return 1;; esac; }
 
 clone() {
@@ -40,6 +40,10 @@ clone() {
     fi
 }
 
+if want atari2600; then
+    clone stella2014 https://github.com/libretro/stella2014-libretro.git 7d1361e407e63f29e52892655069e5fb4096e691
+    make -C "$cores/stella2014" platform=wiiu -j4
+fi
 if want nes; then
     clone fceumm https://github.com/libretro/libretro-fceumm.git e0f3086a8104f8fbbe49a2615b10401504a9533f
     make -C "$cores/fceumm" platform=wiiu -j4

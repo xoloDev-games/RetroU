@@ -586,3 +586,34 @@ SAVE-3 autorizado 2026-12-02: el usuario solicita replicar toasts de estados en 
 
 
 Publicación v0.2.2 autorizada el 2026-12-02: el usuario confirma las pruebas pendientes de estados (N64-17/SAVE-3) OK y pide integrar todas las correcciones en main y generar el release. WUHB/Aroma en Wii U física es el entorno explícito previo; RPX/Tiramisu sigue pendiente de confirmación para esta ronda. Se publican seis pares WUHB/RPX, C-BIOS libre integrada, fuentes correspondientes, manifiesto y hashes bajo xoloDev-games. La publicación estable no afirma validación RPX ni añade netplay. PS1/SEGA/Saturn/Dreamcast continúan fuera del alcance. Resumen vigente: docs/hardware-release-v0.2.2.md.
+
+
+## Alcance actualizado por el usuario — 2026-12-03
+
+PS1 se retira de las ampliaciones RetroU; no implementar PCSX, mandos/arte/BIOS ni targets PS1. Las ampliaciones previstas quedan limitadas por ahora a Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast. Se mantienen las seis apps publicadas. codex/atari-2600 nace de main ebb80ca y lleva un solo core; Atari multicore es solo propuesta futura con detección de contenido, cabeceras si existen y catálogo/hashes cuando falten. Las referencias históricas a integrar todos los cores o PS1 no amplían el alcance vigente. La rama histórica codex/ps1-sega conserva el plan SEGA; no borrarla incidentalmente. Dreamcast sigue previsto y no depende ya de PS1; esta actualización no inicia su implementación. Kaillera Reborn se evalúa como investigación: no incorporar clientes, dependencias ni netplay sin autorización de implementación. PENDIENTES conserva REL-4 abierto para esta ronda RPX/Tiramisu.
+
+
+## Ronda Atari 2600 autorizada — 2026-12-03
+
+El usuario autoriza sincronizar las ramas SEGA/Atari con main y los cambios de código/arte necesarios para generar RetroU Atari 2600. La raíz queda en codex/atari-2600, base main ebb80ca (v0.2.2); el plan SEGA retirando PS1 se conserva en native/build/worktrees/sega y en su rama histórica codex/ps1-sega, actualizada desde main. PLAN TASK-301..322 registra Atari. No activar PS1, multicore, Kaillera ni Dreamcast incidentalmente.
+
+Séptima app independiente: retrou_atari2600_gx2/RetroAtari2600U, Stella 2014 7d1361e407e63f29e52892655069e5fb4096e691 compilado estáticamente, GPL v2 o posterior con fuente/avisos. ROMs sd:/retrou/roms/atari2600 (.a26/.bin/.mvc sin comprimir), datos/logs atari2600 separados. Dos puertos y 16 acciones del core, switches Select/Reset/dificultad/Color/B/N, entrada analógica para paletas desde muestras ya leídas; el soporte particular se verifica en hardware. No requiere BIOS externa para cartuchos habituales, no incorpora firmware ni ROMs ni adaptadores USB.
+
+Assets CX40 con image_gen desde la foto del usuario, icono/splash/diagrama embebidos y hashes/prompts archivados. Descargas reutilizan catálogo oficial Atari - 2600 y el trabajador asíncrono existente. Estados/miniaturas/toasts, controles/perfiles/opciones generales y por ROM conservan el flujo RetroU. Paquete local previsto v0.3.0-atari.1 con siete pares WUHB/RPX, fuentes y C-BIOS libre integrada. Suite docs/atari2600-validation.md: dejar ATARI-1..8/REG-ATARI abiertos hasta confirmación explícita del usuario por formato. No operar Cemu, escribir en su SD/E:, publicar release ni marcar hardware por compilar. Kaillera queda como posibilidad, revisión docs/netplay-kaillera-review.md.
+
+
+Verificación local Atari 2026-12-03: core Stella y stage_apps completos, siete pares WUHB/RPX, nueve suites host OK y comprobaciones finales de biblioteca/runtime tras sus cambios. ZIP local v0.3.0-atari.1 con fuente correspondiente de siete motores y avisos, catorce binarios iguales al staging, CRC/SHA-256 verificados y solo nueve ROM C-BIOS permitidas. Evidencia en native/build/atari2600-verification.json; guía/suite en docs/atari2600-usage.md y docs/atari2600-validation.md. Mantener ATARI-1..8/REG-ATARI pendientes de usuario; no convertir el éxito local en OK Wii U. Main/release v0.2.2 sin cambios de implementación Atari.
+
+
+Actualización de validación 2026-12-03: el usuario pide omitir REL-4 porque no le interesa probar RPX. Marcar REL-4 como descartado (❌), nunca como OK; no volver a listarlo como pendiente ni solicitar pruebas RPX/Tiramisu. Las pruebas físicas solicitadas de Atari y futuras rondas son WUHB/Aroma. La generación/distribución de RPX no se retira por esta instrucción; compilar no equivale a validación física. Esta decisión prevalece sobre las solicitudes históricas de pruebas por ambos formatos.
+
+
+## Atari confirmado y nueva ronda N64 — 2026-12-03
+
+El usuario confirma todas las pruebas Atari en Wii U WUHB/Aroma: ATARI-1..8 y REG-ATARI aprobados, con la incidencia adicional del reinicio explícito N64 registrada separadamente como N64-19. Solicita que N64 vuelva a la raíz del menú rápido tras guardar/cargar, igual que las apps Libretro (N64-18), conservando pausa/toasts/miniaturas. Autoriza además corregir HOME después de «Reiniciar y aplicar». Esa opción reinicia la ROM para aplicar ajustes; el cierre de sesión habilitaba HOME del sistema y el reinicio no lo deshabilitaba. La corrección lo deshabilita en el punto común de cada arranque, con registro específico. Los logs de Mario Kart 64 USA muestran segunda sesión ejecutando 850 VI y cesión de primer plano posterior, sin demostrar por sí solos la causa completa del bloqueo. Evidencia local native/build/n64-restart-20261203. N64-18/19 quedan pendientes de hardware, suite docs/n64-menu-validation.md; no confundirlos con las pruebas Atari aprobadas ni solicitar RPX (REL-4 descartado). No publicar release, tocar SD ni operar Cemu por esta tarea.
+
+
+NAV-14 autorizado 2026-12-03: retirar «Reiniciar y aplicar» donde sea redundante. Se retira de N64 (generador de ajustes y menú del puente gráfico), con seis filas y sin ruta de reinicio interno. Vibración y mandos se aplican al momento. Las apps Libretro NES/SNES/GBA/MSX/FBNeo/Atari conservan la acción porque el editor persiste excepciones y prepareRomOptions las aplica al cargar; esta tarea no cambia su política de aplicación en vivo. N64-19 queda sustituido por NAV-14, no aprobado; N64-18 conserva su prueba. Validar solo WUHB/Aroma según docs/n64-menu-validation.md.
+
+
+Release v0.3.0 autorizado 2026-12-03: el usuario confirma N64-18/NAV-14 OK, además de todas las pruebas Atari, y pide integrar a main y publicar bajo xoloDev-games. Incluir siete pares WUHB/RPX, C-BIOS libre, fuentes correspondientes, avisos y hashes; REL-4 descartado, no pedir ni inventar validación RPX. Posteriormente autoriza ampliar el MISMO RetroU Atari con Atari 5200/7800 y cambio de core, un motor activo a la vez y datos/estados por sistema/motor. Esa corrección prevalece sobre la propuesta inicial de apps independientes: desarrollar en rama nueva desde main después de publicar v0.3.0, sin sustituir su alcance validado.

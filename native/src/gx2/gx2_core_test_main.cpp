@@ -12,6 +12,7 @@
 #include "rom_settings.hpp"
 #include "msx_keyboard.hpp"
 #include "frame_pixel.hpp"
+#include "atari_controls.hpp"
 #ifdef RETROU_N64_ENGINE
 #include "n64/n64_frontend_core.hpp"
 #include "n64/n64_video.h"
@@ -381,6 +382,8 @@ constexpr int kProBtnCount = static_cast<int>(sizeof(kProButtons) / sizeof(kProB
 using ActionSources = retrou::CoreActionMap;
 #ifdef RETROU_N64_ENGINE
 constexpr int kStoredActions = 18;
+#elif defined(RETROU_ATARI2600)
+constexpr int kStoredActions = 16;
 #elif defined(RETROU_FBNEO)
 constexpr int kStoredActions = 14;
 #else
@@ -458,6 +461,16 @@ static ActionSources defaultActionMap(const PhysBtn *btns, int n)
     bind(kStickSrcDown, 5);
     bind(kStickSrcLeft, 6);
     bind(kStickSrcRight, 7);
+#ifdef RETROU_ATARI2600
+    m.sources[0] = btns[0].mask | btns[1].mask; // A or B: joystick fire.
+    m.sources[1] = m.sources[0]; // The same button fires a detected paddle.
+    m.sources[8] = 0;
+    m.sources[9] = 0;
+    m.sources[12] = btns[6].mask;
+    m.sources[13] = btns[7].mask;
+    m.sources[14] = btns[2].mask;
+    m.sources[15] = btns[3].mask;
+#endif
     return m;
 }
 
@@ -493,6 +506,9 @@ static void setAssignByMask(std::array<int8_t, 16> &assign, const PhysBtn *btns,
 
 static const char *retroName(int id);
 static const char *actionToken(int id) {
+#ifdef RETROU_ATARI2600
+    return retrou::atariActionToken(id);
+#endif
 #ifdef RETROU_FBNEO
     if (id == 12) return "Punch3";
     if (id == 13) return "Kick3";
@@ -563,6 +579,14 @@ struct PadSpot {
 
 static const PadSpot *padSpots()
 {
+#ifdef RETROU_ATARI2600
+    // The square 1280 px generated reference is contained at x=256 on 1536x1024.
+    static const PadSpot atari[18] = {
+        {496, 488, 48}, {}, {}, {}, {766, 62, 22}, {766, 134, 22},
+        {730, 98, 22}, {802, 98, 22}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+    };
+    return atari;
+#endif
     if (std::string(RETROU_CORE_SYSTEM) == "fbneo") {
         // Generated F700 reference, contained on the 1536x1024 mapping canvas.
         static const PadSpot arcade[18] = {
@@ -873,6 +897,7 @@ static std::vector<int> consoleActions()
     if (s == "n64") return {0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
                             10, 11, 12, 13, 14, 15, 16, 17};
 #endif
+    if (s == "atari2600") return {0, 2, 3, 4, 5, 6, 7, 10, 12, 11, 13, 14, 15, 1, 8, 9};
     if (s == "nes") return {0, 8, 2, 3, 4, 5, 6, 7};
     if (s == "fbneo") return {0, 1, 8, 9, 10, 11, 12, 13, 2, 3, 4, 5, 6, 7};
     if (s == "snes" || s == "msx") return {0, 1, 8, 9, 10, 11, 2, 3, 4, 5, 6, 7};
@@ -952,6 +977,9 @@ static uint32_t wpadNavBits(const WpadSnapshot &s, uint32_t &lastBits)
 
 static const char *retroName(int id)
 {
+#ifdef RETROU_ATARI2600
+    return retrou::atariActionName(id);
+#endif
 #ifdef RETROU_N64_ENGINE
     static const char *const names[18] = {
         "A", "B", "Z", "Start", "D-Arriba", "D-Abajo", "D-Izquierda", "D-Derecha",
@@ -1969,7 +1997,6 @@ core.setPortDevices(n64Devices, slotChannels);
     int n64ThumbnailGeneration = 0;
     bool n64ExitToSystem = false;
     int n64MenuStateError = 0;
-    int n64RestartRom = -1;
     bool n64MapCapture = false, n64MapArmed = false;
     int n64CaptureShown = -1;
     int n64CaptureMode = 1, n64OrderJoined = 0, n64OrderNeeded = 0;
@@ -2107,11 +2134,19 @@ core.setPortDevices(n64Devices, slotChannels);
         for (const auto &o : core.coreOptions().definitions()) {
             if (o.key == "bluemsx_msxtype") continue;
             auto values = o.values, labels = o.labels; values.insert(values.begin(), "@inherit"); labels.insert(labels.begin(), "General");
+#ifdef RETROU_ATARI2600
+            for (size_t i = 1; i < labels.size() && i < values.size(); ++i)
+                labels[i] = retrou::atariOptionLabel(values[i], labels[i]);
+            result.push_back({"core." + o.key, retrou::atariOptionName(o.key, o.description), values, labels});
+#else
             result.push_back({"core." + o.key, o.description, values, labels});
+#endif
         }
         if (inGame && core.diskCount() > 1) result.push_back({"@disk", "Disco " + std::to_string(core.diskIndex() + 1) + " / " + std::to_string(core.diskCount()), {}, {}});
         result.push_back({"@reset", "Restablecer ajustes de este juego", {}, {}});
+#ifndef RETROU_N64_ENGINE
         if (inGame) result.push_back({"@restart", "Reiniciar y aplicar", {}, {}});
+#endif
         return result;
     };
     auto prepareRomOptions = [&](int index) {
@@ -2320,7 +2355,8 @@ core.setPortDevices(n64Devices, slotChannels);
                     bootLog("n64_menu_home_opened");
                 }
                 if (n64MenuVisible) {
-                    if (n64StateFeedback.complete(core.stateResult(), SDL_GetTicks())) {
+                    const bool stateCompleted = n64StateFeedback.complete(core.stateResult(), SDL_GetTicks());
+                    if (stateCompleted) {
                         bootLog(("n64_menu_state_result=" + std::to_string(core.stateResult())).c_str());
                         n64MenuStateError = n64StateFeedback.error() ? core.stateResult() : 0;
                         if (!n64StateFeedback.error() && n64StateFeedback.saving()) {
@@ -2333,10 +2369,14 @@ core.setPortDevices(n64Devices, slotChannels);
                             if (!core.readStateThumbnail(slotIndex, n64MenuThumbnail.data()))
                                 n64MenuThumbnail.fill(0);
                         }
+                        slotMode = 0;
                         menuChanged = true;
                     }
                     if (n64StateFeedback.tick(SDL_GetTicks())) { n64MenuStateError = 0; menuChanged = true; }
-                    const uint32_t buttons = core.takeMenuButtons();
+                    // Consume pending slot-screen input without activating an
+                    // item in the root menu on the completion frame.
+                    const uint32_t pendingButtons = core.takeMenuButtons();
+                    const uint32_t buttons = stateCompleted ? 0 : pendingButtons;
                     const int menuDevice = (buttons & 1) ? core.takeMenuDevice() : -1;
                     auto applyN64Rumble = [&]() {
                         std::array<bool, 4> allowed{};
@@ -2440,7 +2480,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 editedOptions.reset(); editedOptions.set("map.format", "deltas");
                                 if (editedOptions.save(optionsPath(activeRom))) { loadRomMaps(activeRom); applyN64Rumble(); }
                                 else bootLog("n64_rom_options_reset_failed");
-                            } else { n64RestartRom = activeRom; closeMenu = stopGame = true; }
+                            }
                             menuChanged = true;
                         }
                     } else if (buttons & 2) {
@@ -2449,13 +2489,13 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else if (buttons & 4) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 3) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 17) % 18;
-                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 6) % 7;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 5) % 6;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 5) % 6;
                         menuChanged = true;
                     } else if (buttons & 8) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 1) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 1) % 18;
-                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 7;
+                        else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 6;
                         else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 6;
                         menuChanged = true;
                     } else if (slotMode == 3 && (buttons & (16 | 32))) {
@@ -2476,6 +2516,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 n64StateFeedback.begin(saving, slotIndex);
                                 n64StateFeedback.complete(-1, SDL_GetTicks());
                                 n64MenuStateError = -1;
+                                slotMode = 0;
                             }
                             // Keep the current scanout while the CPU leaves the
                             // VI to save/restore. Do not submit UI graphics work
@@ -2581,7 +2622,6 @@ core.setPortDevices(n64Devices, slotChannels);
                             }
                             std::snprintf(view.control_lines[4], sizeof(view.control_lines[4]), "Controles");
                             std::snprintf(view.control_lines[5], sizeof(view.control_lines[5]), "Restablecer ajustes del juego");
-                            std::snprintf(view.control_lines[6], sizeof(view.control_lines[6]), "Reiniciar y aplicar");
                         }
                         for (int slot = 0; slot < 4; ++slot)
                             view.slot_thumbnails[slot] = n64HasSavedThumb[slot] ?
@@ -2622,12 +2662,6 @@ core.setPortDevices(n64Devices, slotChannels);
         if (n64NeedsGx2Restore && !restoreGx2AfterN64()) {
             bootLog("n64_gx2_restore_failed");
             break;
-        }
-        if (n64RestartRom >= 0 && !n64Running && !n64NeedsGx2Restore) {
-            const int index = n64RestartRom; n64RestartRom = -1;
-            prepareRomOptions(index);
-            if (core.loadGame(library.roms[index].path, error)) { activeRom = index; inGame = true; n64LaunchPending = true; }
-            else { restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
         }
         if (n64ExitToSystem) {
             n64ExitToSystem = false;
@@ -3563,6 +3597,10 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_N64_ENGINE
         if (n64LaunchPending) {
             n64LaunchPending = false;
+            // Session teardown enables the system HOME menu. Claim HOME for
+            // RetroU again at every engine launch.
+            OSEnableHomeButtonMenu(FALSE);
+            bootLog("n64_home_menu_disabled_for_launch");
             releaseGx2ForN64();
             mkdir((library.sd_root + "/retrou/n64").c_str(), 0777);
             n64LastStartupStage = ~0u;
@@ -3774,8 +3812,15 @@ core.setPortDevices(n64Devices, slotChannels);
                 const int action = acts[row];
                 std::string actionLabel = retroName(action);
 #ifndef RETROU_N64_ENGINE
-                if (inGame && action < 12) for (const auto &input : core.inputActions())
-                    if (input.port == static_cast<unsigned>(selectedControlPort) && input.id == static_cast<unsigned>(action)) { actionLabel = input.description; break; }
+                if (inGame && action < (std::string(RETROU_CORE_SYSTEM) == "atari2600" ? 16 : 12)) for (const auto &input : core.inputActions())
+                    if (input.port == static_cast<unsigned>(selectedControlPort) && input.id == static_cast<unsigned>(action)) {
+#ifdef RETROU_ATARI2600
+                        if (input.description.rfind("Keypad ", 0) == 0) actionLabel = "Tecla " + input.description.substr(7);
+#else
+                        actionLabel = input.description;
+#endif
+                        break;
+                    }
 #endif
                 text::drawText(text::fitText(actionLabel.c_str(), 23, 235).c_str(), 60.0f, y + 6.0f, 23, sel ? white : muted);
                 text::drawText("=", 300.0f, y + 10.0f, 18, muted);
@@ -3829,6 +3874,11 @@ core.setPortDevices(n64Devices, slotChannels);
                                   Color{64, 230, 96, 170});
                 }
                 }
+#ifdef RETROU_ATARI2600
+                const int atariAction = acts[mapRow];
+                if (atariAction == 2 || atariAction == 3 || atariAction >= 10)
+                    text::drawText("Interruptor de la consola", padX, padY + padH + 18.0f, 16, muted);
+#endif
 #ifdef RETROU_N64_ENGINE
                 // No señalar piezas visibles que no corresponden a estos gatillos.
                 const int action = acts[mapRow];

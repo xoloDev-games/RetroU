@@ -1,5 +1,42 @@
 # PENDIENTES.md — RetroU
 
+## Ajustes N64 posteriores a Atari — 2026-12-03
+
+El usuario confirma todas las pruebas Atari y posteriormente N64-18/NAV-14 OK en Wii U WUHB/Aroma. La regresión general queda aprobada con la incidencia adicional N64-19 registrada abajo; esa prueba de reinicio fue sustituida por NAV-14 al retirar la opción redundante.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| N64-18 | Guardar/cargar vuelve a la raíz del menú rápido, conservando pausa, miniaturas y toast | ✅ 2026-12-03; usuario confirma pruebas OK en Wii U WUHB/Aroma |
+| N64-19 | HOME y salida estables tras «Reiniciar y aplicar» | ❌ Sustituido por NAV-14 el 2026-12-03: el usuario pide retirar la opción redundante de N64; no se marca el reinicio como aprobado |
+| NAV-14 | Retirar «Reiniciar y aplicar» donde no se necesita | ✅ 2026-12-03; usuario confirma pruebas OK en Wii U WUHB/Aroma. Reinicio retirado de N64 y conservado en las seis apps Libretro |
+
+Verificación local N64: stage_pair_n64 y prueba host runtime-transition OK; WUHB/RPX de dist coinciden por SHA-256 con sus salidas nativas. Evidencia native/build/n64-menu-verification.json. La entrega actualizada es dist/wiiu/apps/RetroN64U/RetroN64U.wuhb; el ZIP histórico v0.3.0-atari.1 conserva sus binarios anteriores y no incluye esta corrección.
+
+## Ampliaciones previstas — 2026-12-03
+
+Validación vigente: solo WUHB/Aroma por instrucción del usuario. REL-4 y la comprobación física de RPX/Tiramisu quedan descartados, sin marcarse como aprobados.
+
+Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. La liberación v0.3.0 usa un solo motor Atari 2600. El usuario autoriza después ampliar el mismo RetroU Atari con 5200/7800 y cambio de core, en una nueva rama tras publicar.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| ATARI-1 | Arranque, splash y catálogo Atari 2600 | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-2 | Vistas, navegación, búsqueda/favoritos y descargas | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-3 | Dos mandos, switches, remapeo, perfiles y orden | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-4 | Paletas y teclado numérico reconocidos por Stella | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-5 | Estados, miniaturas, confirmaciones y errores | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-6 | HOME, pausa, biblioteca, diez reaperturas y salida | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-7 | NTSC/PAL, imagen y audio prolongado | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| ATARI-8 | Paquete/instalación y conservación de datos | ✅ 2026-12-03; usuario confirma todas las pruebas en Wii U WUHB/Aroma |
+| REG-ATARI | Regresión de NES/SNES/GBA/N64/MSX/FBNeo | ✅ 2026-12-03; usuario confirma la ronda; reinicio explícito N64 se trata por separado en N64-19 |
+| PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
+| NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
+| GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
+| SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
+| DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
+
+Verificación local Atari: siete pares WUHB/RPX, nueve suites host y comprobaciones finales de biblioteca/runtime OK. ZIP v0.3.0-atari.1, fuentes/avisos/C-BIOS y hashes verificados; no equivale a hardware. El usuario confirma esta suite con WUHB/Aroma el 2026-12-03; N64-18/NAV-14 fueron confirmados después; N64-19 queda sustituido sin declararse probado.
+
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
 Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.
@@ -44,7 +81,7 @@ Resultados de test.4, 2026-12-01, aclarados por el usuario: **solo Cemu con WUHB
 | FB-NAV-1 | Todos/Neo Geo/Pocket/CPS circular en tres vistas; letras independientes  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | N64-15 | Vibración por jugador, excepción por ROM y parada al pausar/salir  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | LIC-1 | Avisos/fuentes y solicitudes de apoyo conforme a las condiciones de componentes | Revisión documental 2026-12-01: FUNDING eliminado, sin solicitud de apoyo al perfil en README/UI, avisos/fuentes y C-BIOS incluidos; no implica permiso comercial ni prueba hardware |
-| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato  | 🔧; usuario confirma todas las pruebas de v0.2.2-fixes.1 el 2026-12-02; entorno previo Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
+| REL-4 | Seis WUHB/RPX y fuentes correspondientes; prueba por formato  | ❌ 2026-12-03; descartado por decisión del usuario: no se realizarán pruebas RPX/Tiramisu. No equivale a funcionamiento validado |
 | BOOT-4 | FBNeo bloqueado antes de main en Cemu; conservar hitos de arranque  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | BOOT-5 | GBA se cierra tras audio_ready, antes de terminar el escaneo en Cemu  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |
 | MSX-7 | Preparar Machines/Databases con C-BIOS libre para probar cartuchos  | ✅ 2026-12-02; usuario confirma todas las pruebas de v0.2.2-fixes.1, en continuidad con Wii U WUHB/Aroma. RPX sin confirmación explícita por formato |

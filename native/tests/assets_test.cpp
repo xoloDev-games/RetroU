@@ -27,10 +27,14 @@ int main(int argc, char **argv) {
     assert(metadata.at("Sonic the Hedgehog: Pocket Adventure (World)") == "1999");
     assert(!metadata.count("Ambiguous (World)") && !metadata.count("Metal Slug"));
     assert(metadata.at("Ambiguous (USA)") == "1998");
-    for (const char *system : {"msx", "gba", "snes", "n64"}) {
+    for (const char *system : {"msx", "gba", "snes", "n64", "atari2600"}) {
         fakecurl::requests.clear(); progress = 0; failed = 0;
         assert(downloadAll(online, system, {"Test (USA)"}, true, true, true, &progress, &failed) == 1);
         assert(progress == 2 && failed == 0);
+        if (std::string(system) == "atari2600")
+            assert(std::any_of(fakecurl::requests.begin(), fakecurl::requests.end(), [](const std::string &url) {
+                return url.find("Atari%20-%202600") != std::string::npos;
+            }));
         assert(std::count_if(fakecurl::requests.begin(), fakecurl::requests.end(), [](const std::string &s) {
             return s.find("api.github.com") != std::string::npos; }) == 1);
         assert(std::none_of(fakecurl::requests.begin(), fakecurl::requests.end(), [](const std::string &s) {

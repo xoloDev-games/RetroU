@@ -13,6 +13,7 @@ se conservan las condiciones específicas de GLideN64 y demás archivos original
 
 | Distribución | Componentes principales | Condiciones relevantes |
 |---|---|---|
+| RetroU Atari 2600 | Stella 2014 / Stella y port Libretro | GPL v2 o posterior; se conserva licenses/Stella2014.txt y fuente correspondiente. Para FreeType/Mbed TLS se eligen sus opciones GPL v2 compatibles, como NES/N64. |
 | RetroU NES | FCEUmm/FCE Ultra | GPL v2 o posterior según los archivos; el binario combinado se distribuye conforme a GPL v2 |
 | RetroU SNES | Snes9x y su port Libretro | Licencia Snes9x: distribución y uso no comercial; no se concede permiso comercial sobre el motor |
 | RetroU GBA | mGBA | MPL 2.0; se entregan las fuentes de los archivos cubiertos y sus modificaciones |

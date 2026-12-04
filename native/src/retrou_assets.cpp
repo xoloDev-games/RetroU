@@ -218,7 +218,7 @@ bool fbneoCatalog(const std::string &system)
 
 bool githubCatalog(const std::string &system)
 {
-    return system == "n64" || system == "msx" || system == "msx2" ||
+    return system == "atari2600" || system == "n64" || system == "msx" || system == "msx2" ||
            system == "gba" || system == "snes" || fbneoCatalog(system);
 }
 
@@ -400,6 +400,7 @@ std::string libretroSystemFolder(const std::string &system)
     if (system == "fb-pocket") return "SNK - Neo Geo Pocket";
     if (system == "fb-pocketcolor") return "SNK - Neo Geo Pocket Color";
     if (system == "fbneo" || system == "fb-cps" || system == "fb-cps1" || system == "fb-cps2" || system == "fb-cps3") return "FBNeo - Arcade Games";
+    if (system == "atari2600") return "Atari - 2600";
     if (system == "nes") return "Nintendo - Nintendo Entertainment System";
     if (system == "snes") return "Nintendo - Super Nintendo Entertainment System";
     if (system == "gba") return "Nintendo - Game Boy Advance";

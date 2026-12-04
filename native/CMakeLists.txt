@@ -13,10 +13,11 @@ set(MGBA_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/mgba/build/mgba_libretro.a"
     CACHE FILEPATH "mgba static core")
 set(BLUEMSX_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/bluemsx_libretro_wiiu.a" CACHE FILEPATH "blueMSX static core")
 set(FBNEO_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/fbneo_libretro_wiiu.a" CACHE FILEPATH "FBNeo static core")
+set(STELLA2014_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/stella2014/stella2014_libretro_wiiu.a" CACHE FILEPATH "Stella 2014 Atari 2600 static core")
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(NEW_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/generated-assets")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_console_assets.py"
-    --systems nes snes gba n64 msx fbneo --output "${NEW_ASSETS}" RESULT_VARIABLE ASSET_RESULT)
+    --systems nes snes gba n64 msx fbneo atari2600 --output "${NEW_ASSETS}" RESULT_VARIABLE ASSET_RESULT)
 if(NOT ASSET_RESULT EQUAL 0)
     message(FATAL_ERROR "No se pudieron generar los assets MSX/FBNeo")
 endif()
@@ -106,7 +107,7 @@ foreach(PAD_SYSTEM nes snes gba n64)
     )
 endforeach()
 
-foreach(NEW_SYSTEM msx fbneo)
+foreach(NEW_SYSTEM msx fbneo atari2600)
     set(ICON_OBJ_${NEW_SYSTEM} "${ICON_OBJECT_DIR}/${NEW_SYSTEM}_icon.o")
     set(PAD_OBJ_${NEW_SYSTEM} "${PAD_OBJECT_DIR}/${NEW_SYSTEM}_pad.o")
     add_custom_command(OUTPUT "${ICON_OBJ_${NEW_SYSTEM}}" "${PAD_OBJ_${NEW_SYSTEM}}"
@@ -340,6 +341,9 @@ function(add_gx2_retrou target system label app_name core)
     )
 endfunction()
 
+add_gx2_retrou(retrou_atari2600_gx2 atari2600 "Atari 2600" "RetroU Atari 2600" "${STELLA2014_CORE}")
+target_compile_definitions(retrou_atari2600_gx2 PRIVATE RETROU_ATARI2600=1)
+
 add_gx2_retrou(retrou_nes_gx2 nes "NES" "RetroU NES" "${FCEUMM_CORE}")
 add_gx2_retrou(retrou_snes_gx2 snes "SNES" "RetroU SNES" "${SNES9X_CORE}")
 add_gx2_retrou(retrou_gba_gx2 gba "GBA" "RetroU GBA" "${MGBA_CORE}")
@@ -466,7 +470,7 @@ add_custom_target(stage_wuhb ALL
 
 # Complete local test set, including RPX for Tiramisu.
 add_custom_target(stage_apps)
-foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "n64;RetroN64U" "msx;RetroMSXU" "fbneo;RetroFBNeoU")
+foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "n64;RetroN64U" "msx;RetroMSXU" "fbneo;RetroFBNeoU" "atari2600;RetroAtari2600U")
     list(GET SYSTEM_APP 0 STAGE_SYSTEM)
     list(GET SYSTEM_APP 1 STAGE_NAME)
     add_custom_target(stage_pair_${STAGE_SYSTEM}

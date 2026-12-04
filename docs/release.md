@@ -1,3 +1,29 @@
+# RetroU v0.3.0 — instalación y reconstrucción
+
+Release oficial bajo https://github.com/xoloDev-games/RetroU/releases/tag/v0.3.0. Siete apps: NES, SNES, GBA, N64, MSX, FBNeo y Atari 2600. Descomprimir `RetroU-v0.3.0.zip` en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando ROMs, partidas, configuración y BIOS propias. WUHB/Aroma y RPX/Tiramisu se incluyen juntos por app. No se distribuyen juegos ni BIOS originales.
+
+ROMs Atari 2600: `sd:/retrou/roms/atari2600/`, `.a26`, `.bin`, `.mvc` sin comprimir; no requiere BIOS externa para cartuchos habituales. Detalle del resto de rutas/formatos y BIOS en las tablas históricas de instalación inferiores y en expansion-usage.md. C-BIOS libre MSX viene integrada; copiar también `retrou/`. No sobrescribir BIOS propias sin revisar los avisos del sistema de archivos.
+
+`RetroU-v0.3.0-sources.zip` contiene las fuentes correspondientes de siete motores y dependencias, con avisos/licencias; `build-manifest.json` registra revisiones y hashes; `SHA256SUMS.txt` verifica ambos ZIP. Atari usa Stella 2014 con GPL v2 o posterior. RetroU está hecho con asistencia de IA, con aportaciones propias MIT y licencias ajenas conservadas.
+
+El usuario confirmó Atari, la regresión y los ajustes N64 en Wii U WUHB/Aroma el 2026-12-03. RPX/Tiramisu se genera, pero sus pruebas fueron descartadas por el usuario (REL-4), sin declarar ese formato validado. Registro vigente: hardware-release-v0.3.0.md. No hay pruebas WUHB pendientes para esta liberación.
+
+Reconstruir desde fuentes comiteadas:
+
+```sh
+bash native/cores/build-static-cores.sh
+bash native/cores/build-n64-engine.sh
+/opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --target stage_apps -j4
+python tools/package_release.py --version v0.3.0 --stable
+```
+
+Atari 5200/7800 y cambio de core pertenecen a la ampliación siguiente, no a este ZIP.
+
+---
+
+## Instalación v0.2.2 — referencia de rutas y formatos anteriores
+
 # RetroU v0.2.2 — instalación y reconstrucción
 
 Distribución oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.2, publicada por xoloDev-games. Incluye seis apps independientes: NES, SNES, GBA, N64, MSX y FBNeo. Desarrollado con asistencia de IA (OpenAI Codex); autores y condiciones de los motores en CREDITS.md y LICENSES.md.
