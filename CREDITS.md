@@ -74,3 +74,6 @@ La ampliación 2026-12-01 conserva los avisos de blueMSX, FBNeo y componentes en
 El paquete libre opcional de máquinas MSX utiliza C-BIOS 0.23, obra de BouKiCHi, Reikan, Maarten ter Huurne, Albert Beevendorp, Patrick van Arkel, Manuel Bilderbeek, Joost Yervante Damad, Jussi Pitkänen y Eric Boon; cada máquina conserva `cbios.txt` con sus avisos y licencia de redistribución. No incluye firmware original de fabricantes.
 
 El catálogo de descargas BIOS consulta [RetroBIOS de Abdess y colaboradores](https://github.com/Abdess/retrobios), con revisión y hashes fijados. Su software/metadata tiene licencia MIT; las BIOS de fabricantes están excluidas de ella y conservan sus derechos originales. Ninguna BIOS original se integra en los paquetes de RetroU.
+
+
+Atari 2600: motor Stella 2014 (`libretro/stella2014-libretro`, 7d1361e407e63f29e52892655069e5fb4096e691), basado en Stella de Bradford W. Mott, Stephen Anthony y los demás autores indicados en sus fuentes/avisos. Port Libretro y contribuciones de sus mantenedores. Joystick CX40 aportado por el usuario como referencia; ilustración generada con image_gen y procedencia en assets/generated/atari2600-prompts.json. La integración y la interfaz son RetroU; no se atribuye el motor ni el diseño original del mando a RetroU.

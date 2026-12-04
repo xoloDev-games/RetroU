@@ -1,0 +1,9 @@
+{
+  "tool": "image_gen (built-in)",
+  "use": "icon, TV/DRC splash, controller mapping",
+  "reference": "assets/references/atari2600-controller.png",
+  "output": "assets/generated/atari2600-controller.png",
+  "reference_sha256": "f36ca4b41e3cf82d7734b1e4a9598d9c8b3d1a9adf7a00026cd7926f38caf73a",
+  "output_sha256": "5e0bae6898265c5250cb379fbba1e8b84516591d04a0f9fd682ab9c8820fcbbf",
+  "prompt": "Use case: stylized-concept. Asset type: transparent controller illustration used in RetroU Atari 2600 application icon, splash and button mapping diagram. Input image is the user's reference of the original Atari CX40 joystick. Create a faithful, clean premium 3D product illustration of that joystick, at the same three-quarter elevated angle: squat black square base, ribbed rubber boot, straight tall black cylindrical stick, exactly one red circular fire button on the top-left area of the base. Keep all physical proportions recognisable and the button clearly visible. Isolated object only, no cable or connector (for clean UI), no text, no logo, no decorative elements, no floor shadow beyond the object, no background. Genuine transparent alpha background. Center the complete joystick with generous padding, nothing cropped, neutral studio lighting and crisp readable edges matching a native console UI asset. Preserve black textured plastic and the single red button. The joystick must occupy most of the square canvas."
+}

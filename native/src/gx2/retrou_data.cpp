@@ -47,6 +47,9 @@ bool endsWithNoCase(const std::string &value, const std::string &suffix)
 
 bool isRomExtension(const std::string &name, const std::string &system)
 {
+    if (system == "atari2600") {
+        return endsWithNoCase(name, ".a26") || endsWithNoCase(name, ".bin") || endsWithNoCase(name, ".mvc");
+    }
     if (system == "msx") {
         for (const char *ext : {".rom", ".ri", ".mx1", ".mx2", ".dsk", ".cas", ".m3u"})
             if (endsWithNoCase(name, ext)) return true;
@@ -243,6 +246,7 @@ void scanRoms(Library &library, const std::string &system)
 
 const char *platformLabel(const std::string &platform)
 {
+    if (platform == "atari2600") return "Atari 2600";
     if (platform == "cps1") return "CPS-1";
     if (platform == "cps2") return "CPS-2";
     if (platform == "cps3") return "CPS-3";

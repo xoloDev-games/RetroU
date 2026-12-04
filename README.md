@@ -181,17 +181,7 @@ sd:/retrou/n64/                 configuración, arte, guardados y log N64
 
 ## Hoja de ruta
 
-La futura ampliación abarca **todos los cores del catálogo Wii U de Libretro**,
-con el inventario histórico de sistemas y sus requisitos de integración en RetroU,
-revisión individual de licencias y pruebas físicas. No están incluidos aún
-en este release. El [inventario completo](docs/libretro-wiiu-roadmap.md)
-distingue cores ya integrados y pendientes; varias variantes pueden emular
-el mismo sistema. N64 mantiene su motor nativo procedente de Our64.
-Los motores alternativos se incluirán en el RetroU de cada consola, con
-selector de core y un solo motor activo; los savestates se separarán por motor
-(CORE-2). El release inicial todavía contiene un motor por aplicación.
-Los cores multisistema se agruparán por familias cuando tenga sentido, por
-ejemplo **RetroU SEGA**, con los sistemas y capacidades de cada core indicados.
+La ampliación vigente contempla **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del alcance. El [inventario de cores](docs/libretro-wiiu-roadmap.md) queda como referencia histórica. Atari multicore es una propuesta futura; esta ronda utiliza un solo core. N64 mantiene su motor nativo procedente de Our64.
 
 La lista canónica de tareas y su estado de verificación está en
 [PENDIENTES.md](PENDIENTES.md). Una compilación correcta no equivale a una
@@ -231,4 +221,11 @@ Guardar/cargar en N64 conserva el menú rápido y actualiza miniaturas. Las seis
 
 ## Ampliaciones previstas — 2026-12-03
 
-Las ampliaciones previstas son **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del proyecto. Se conservan las seis apps publicadas; estos cuatro sistemas futuros no se anuncian como implementados. Atari se trabaja en codex/atari-2600 con un solo motor. La propuesta Atari multicore queda para después; el inventario histórico de todos los cores no define el alcance vigente. Netplay continúa en evaluación técnica.
+Las ampliaciones previstas son **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del proyecto. Se conservan las seis apps publicadas; Genesis/Mega Drive, Saturn y Dreamcast siguen previstos. Atari tiene una compilación experimental en codex/atari-2600 con un solo motor, pendiente de validar en hardware. La propuesta Atari multicore queda para después; el inventario histórico de todos los cores no define el alcance vigente. Netplay continúa en evaluación técnica.
+
+
+## Atari 2600 — compilación experimental
+
+RetroU Atari 2600 integra Stella 2014 en `codex/atari-2600`, desde main v0.2.2. WUHB/RPX: `dist/wiiu/apps/RetroAtari2600U/`; ROMs `.a26`, `.bin` y `.mvc` sin comprimir en `sd:/retrou/roms/atari2600/`. Dos mandos, switches de consola, opciones por ROM, perfiles, estados con miniaturas y confirmaciones, assets asíncronos y arte CX40 generado desde la referencia del usuario. Los cartuchos habituales no necesitan BIOS externa.
+
+La compilación y las pruebas host no acreditan ejecución en Wii U: [guía](docs/atari2600-usage.md) y [suite ATARI-1..8/REG-ATARI](docs/atari2600-validation.md). El paquete local `v0.3.0-atari.1` incluye siete pares WUHB/RPX, fuentes, avisos y C-BIOS MSX de fábrica; no publica ni sustituye v0.2.2. [Kaillera](docs/netplay-kaillera-review.md) permanece como posibilidad futura, sin netplay implementado.

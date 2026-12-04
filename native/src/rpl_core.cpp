@@ -1,5 +1,6 @@
 #include "state_file.hpp"
 #include "action_mapping.hpp"
+#include "atari_controls.hpp"
 #include "msx_machine.hpp"
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
@@ -500,6 +501,9 @@ void RplCore::pollInput()
 {
     if (!input_enabled_) {
         input_states_.fill(0);
+#ifdef RETROU_ATARI2600
+        analog_states_ = {};
+#endif
         input_state_ = 0;
         releaseKeys();
         return;
@@ -513,6 +517,9 @@ void RplCore::pollInput()
         wpad_input_poll();
     }
     for (int port = 0; port < 4; ++port) {
+#ifdef RETROU_ATARI2600
+        analog_states_[port] = {};
+#endif
         uint16_t state = 0;
         SDL_GameController *controller = controllers_[port];
         if (controller) {
@@ -536,6 +543,11 @@ void RplCore::pollInput()
             const int deadzone = 12000;
             int lx = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
             int ly = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
+#ifdef RETROU_ATARI2600
+            analog_states_[port] = {static_cast<int16_t>(lx), static_cast<int16_t>(ly),
+                SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTX),
+                SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY)};
+#endif
             if (lx < -deadzone) state |= 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
             if (lx > deadzone) state |= 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
             if (ly < -deadzone) state |= 1u << RETRO_DEVICE_ID_JOYPAD_UP;
@@ -546,6 +558,10 @@ void RplCore::pollInput()
                 ? wpad_samples_[wpad_ports_[port]]
                 : wpad_input_state(wpad_ports_[port]);
             if (pad.connected) {
+#ifdef RETROU_ATARI2600
+                analog_states_[port] = {atariAnalogAxis(pad.left_x / 32767.0f), atariAnalogAxis(-pad.left_y / 32767.0f),
+                    atariAnalogAxis(pad.right_x / 32767.0f), atariAnalogAxis(-pad.right_y / 32767.0f)};
+#endif
                 const uint32_t hold = (pad.buttons & (pad.type == WPAD_TYPE_PRO ? 0x0003ffffu : 0x0000ffffu)) |
                     stickSourceBits(pad.left_x / 32767.0f, pad.left_y / 32767.0f,
                                     pad.right_x / 32767.0f, pad.right_y / 32767.0f);
@@ -566,6 +582,10 @@ void RplCore::pollInput()
             }
             last_vpad_error_ = vpadError;
             if (vpadError == VPAD_READ_SUCCESS) {
+#ifdef RETROU_ATARI2600
+                analog_states_[port] = {atariAnalogAxis(sample.leftStick.x), atariAnalogAxis(-sample.leftStick.y),
+                    atariAnalogAxis(sample.rightStick.x), atariAnalogAxis(-sample.rightStick.y)};
+#endif
                 const uint32_t hold = (sample.hold & 0x000fffffu) |
                     stickSourceBits(sample.leftStick.x, sample.leftStick.y,
                                     sample.rightStick.x, sample.rightStick.y);
@@ -608,6 +628,10 @@ int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned ind
     if (!instance_ || port >= 4 || !instance_->input_enabled_) {
         return 0;
     }
+#ifdef RETROU_ATARI2600
+    if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_ANALOG)
+        return index < 2 && id < 2 ? instance_->analog_states_[port][index * 2 + id] : 0;
+#endif
     if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_KEYBOARD)
         return id < instance_->keys_.size() && instance_->keys_[id];
     if ((device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD) {

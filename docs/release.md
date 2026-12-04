@@ -1,3 +1,13 @@
+# Paquete experimental Atari 2600 — v0.3.0-atari.1
+
+Este paquete local añade RetroU Atari 2600 a las seis apps de v0.2.2 e incluye siete pares WUHB/RPX, fuentes correspondientes, C-BIOS libre MSX, avisos y hashes. No es un release publicado; la validación física Atari y la regresión de las siete apps están pendientes. No contiene juegos ni BIOS originales.
+
+Descomprimir directamente en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando juegos, ajustes y partidas. ROMs Atari sin comprimir: `sd:/retrou/roms/atari2600/`, extensiones `.a26`, `.bin`, `.mvc`. Cartuchos habituales sin BIOS externa. WUHB/Aroma o RPX/Tiramisu en `wiiu/apps/RetroAtari2600U/`; detalles en `docs/atari2600-usage.md` y pruebas ATARI-1..8/REG-ATARI en `docs/atari2600-validation.md`.
+
+Reconstrucción: `bash native/cores/build-static-cores.sh atari2600`, configurar CMake WUT y `cmake --build native/build --target stage_apps -j4`; empaquetar desde commit limpio con `python tools/package_release.py --version v0.3.0-atari.1 --local-build`. El historial inferior corresponde a v0.2.2 y no acredita Atari.
+
+---
+
 # RetroU v0.2.2 — instalación y reconstrucción
 
 Distribución oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.2.2, publicada por xoloDev-games. Incluye seis apps independientes: NES, SNES, GBA, N64, MSX y FBNeo. Desarrollado con asistencia de IA (OpenAI Codex); autores y condiciones de los motores en CREDITS.md y LICENSES.md.

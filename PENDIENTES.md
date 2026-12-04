@@ -6,7 +6,15 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 
 | ID | Actividad | Estado |
 |---|---|---|
-| ATARI-1 | Integración Atari 2600 y suite WUHB/RPX | ⬜ Rama codex/atari-2600 preparada desde main; un motor; sin implementación aún |
+| ATARI-1 | Arranque, splash y catálogo Atari 2600 | 🔧 Implementado localmente; probar WUHB/Aroma y RPX/Tiramisu según docs/atari2600-validation.md |
+| ATARI-2 | Vistas, navegación, búsqueda/favoritos y descargas | 🔧 Implementado localmente; hardware pendiente |
+| ATARI-3 | Dos mandos, switches, remapeo, perfiles y orden | 🔧 Implementado localmente; hardware pendiente |
+| ATARI-4 | Paletas y teclado numérico reconocidos por Stella | 🔧 Entrada/acciones integradas; compatibilidad específica y hardware pendientes |
+| ATARI-5 | Estados, miniaturas, confirmaciones y errores | 🔧 Integración compartida; hardware Atari pendiente |
+| ATARI-6 | HOME, pausa, biblioteca, diez reaperturas y salida | 🔧 Integración compartida; hardware Atari pendiente |
+| ATARI-7 | NTSC/PAL, imagen y audio prolongado | 🔧 Compilado; medición en hardware pendiente |
+| ATARI-8 | Paquete/instalación y conservación de datos | 🔧 Paquete local v0.3.0-atari.1; prueba física de instalación pendiente |
+| REG-ATARI | Regresión de NES/SNES/GBA/N64/MSX/FBNeo | 🔧 Suites host/build; prueba hardware de esta tanda pendiente |
 | PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
 | NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
 | GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |

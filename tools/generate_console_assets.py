@@ -22,6 +22,7 @@ FONT_BOLD = ROOT / "native" / "content" / "ui-bold.ttf"
 FONT_REGULAR = ROOT / "native" / "content" / "ui.ttf"
 
 CONSOLES = {
+    "atari2600": {"name": "Atari 2600", "app": "RATARI2600U", "controller": "atari2600"},
     "msx": {"name": "MSX", "app": "RMSXU", "controller": "msx"},
     "fbneo": {"name": "FBNeo", "app": "RFBNEOU", "controller": "fbneo"},
     "nes": {
@@ -247,10 +248,10 @@ def draw_controller(draw: ImageDraw.ImageDraw, kind: str, box: tuple[int, int, i
 
 
 def paste_controller(canvas: Image.Image, kind: str, box: tuple[int, int, int, int]):
-    if kind not in ("msx", "fbneo"):
+    if kind not in ("msx", "fbneo", "atari2600"):
         draw_controller(ImageDraw.Draw(canvas), kind, box)
         return
-    filename = "msx-computer.png" if kind == "msx" else "fbneo-controller.png"
+    filename = "msx-computer.png" if kind == "msx" else ("atari2600-controller.png" if kind == "atari2600" else "fbneo-controller.png")
     with Image.open(ASSETS / "generated" / filename) as source:
         art = source.convert("RGBA")
     x0, y0, x1, y1 = box
@@ -298,6 +299,13 @@ def make_tv(kind: str, name: str, out: Path):
     text_width = draw.textlength("RetroU", font=title_font)
     art_width, gap = 220 * scale, 35 * scale
     start = round((size[0] * scale - art_width - gap - text_width) / 2)
+    if kind == "atari2600":
+        # Center the visible joystick + wordmark, excluding transparent padding.
+        with Image.open(ASSETS / "generated" / "atari2600-controller.png") as source:
+            bounds = source.getbbox()
+            ratio = min(art_width / source.width, (135 * scale) / source.height)
+            left_inset = (art_width - source.width * ratio) / 2 + bounds[0] * ratio
+            start -= round(left_inset / 2)
     paste_controller(canvas, kind, (start, 275 * scale, start + art_width, 410 * scale))
     draw.text((start + art_width + gap, 335 * scale), "RetroU", font=title_font,
               fill=(247, 248, 250, 255), anchor="lm")
@@ -343,7 +351,7 @@ def main():
     for kind in args.systems:
         info = CONSOLES[kind]
         out = args.output / kind
-        if kind not in ("msx", "fbneo"):
+        if kind not in ("msx", "fbneo", "atari2600"):
             out.mkdir(parents=True, exist_ok=True)
             for filename in ("icon.png", "drc-splash.png"):
                 shutil.copyfile(ASSETS / "console" / kind / filename, out / filename)
@@ -355,7 +363,7 @@ def main():
         make_icon(info["controller"], out / "icon.png")
         make_tv(info["controller"], info["name"], out / "tv-splash.png")
         make_drc(info["controller"], info["name"], out / "drc-splash.png")
-        if kind in ("msx", "fbneo"):
+        if kind in ("msx", "fbneo", "atari2600"):
             # Mapping coordinates use the same 1536x1024 canvas as existing pads.
             pad = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
             paste_controller(pad, kind, (0, 0, 1536, 1024))

@@ -240,6 +240,9 @@ private:
     std::array<SDL_GameController *, 4> controllers_ = {nullptr, nullptr, nullptr, nullptr};
     uint16_t input_state_ = 0;
     std::array<uint16_t, 4> input_states_{};
+#ifdef RETROU_ATARI2600
+    std::array<std::array<int16_t, 4>, 4> analog_states_{};
+#endif
     bool input_diag_pending_ = true;
     int control_profile_ = 0;
     std::array<std::array<int, 8>, 4> control_maps_ = {{
