@@ -586,3 +586,8 @@ SAVE-3 autorizado 2026-12-02: el usuario solicita replicar toasts de estados en 
 
 
 Publicación v0.2.2 autorizada el 2026-12-02: el usuario confirma las pruebas pendientes de estados (N64-17/SAVE-3) OK y pide integrar todas las correcciones en main y generar el release. WUHB/Aroma en Wii U física es el entorno explícito previo; RPX/Tiramisu sigue pendiente de confirmación para esta ronda. Se publican seis pares WUHB/RPX, C-BIOS libre integrada, fuentes correspondientes, manifiesto y hashes bajo xoloDev-games. La publicación estable no afirma validación RPX ni añade netplay. PS1/SEGA/Saturn/Dreamcast continúan fuera del alcance. Resumen vigente: docs/hardware-release-v0.2.2.md.
+
+
+## Alcance actualizado por el usuario — 2026-12-03
+
+PS1 se retira de las ampliaciones RetroU; no implementar PCSX, mandos/arte/BIOS ni targets PS1. Las ampliaciones previstas quedan limitadas por ahora a Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast. Se mantienen las seis apps publicadas. codex/atari-2600 nace de main ebb80ca y lleva un solo core; Atari multicore es solo propuesta futura con detección de contenido, cabeceras si existen y catálogo/hashes cuando falten. Las referencias históricas a integrar todos los cores o PS1 no amplían el alcance vigente. La rama histórica codex/ps1-sega conserva el plan SEGA; no borrarla incidentalmente. Dreamcast sigue previsto y no depende ya de PS1; esta actualización no inicia su implementación. Kaillera Reborn se evalúa como investigación: no incorporar clientes, dependencias ni netplay sin autorización de implementación. PENDIENTES conserva REL-4 abierto para esta ronda RPX/Tiramisu.

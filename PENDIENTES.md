@@ -1,5 +1,18 @@
 # PENDIENTES.md — RetroU
 
+## Ampliaciones previstas — 2026-12-03
+
+Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast; se conservan las seis apps publicadas. PS1 se retira sin implementación ni binarios que eliminar. El plan SEGA anterior queda en la rama histórica codex/ps1-sega, sin borrar su trabajo; deberá reajustarse al alcance Genesis/Mega Drive. Atari multicore es propuesta futura; la rama actual usa un solo motor.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| ATARI-1 | Integración Atari 2600 y suite WUHB/RPX | ⬜ Rama codex/atari-2600 preparada desde main; un motor; sin implementación aún |
+| PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
+| NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
+| GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
+| SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
+| DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |
+
 ## Ronda MSX/FBNeo y ajustes por ROM — 2026-12-01
 
 Alcance aprobado: `PLAN.md`, TASK-100..137 y correcciones de descargas/UI/guardado autorizadas el 2026-12-01. Nuevas apps MSX y FBNeo (Neo Geo/CD/Pocket/CPS), seis apps en total. Release v0.2.2, con C-BIOS integrada; resultados y pendientes por formato en docs/hardware-release-v0.2.2.md. Las marcas 🔧 significan pendiente de validar por el usuario, nunca OK de Wii U. El usuario ejecuta las pruebas; el agente no opera Cemu.

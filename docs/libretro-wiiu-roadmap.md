@@ -1,3 +1,9 @@
+# Alcance vigente — 2026-12-03
+
+El usuario retira PS1. Las ampliaciones previstas quedan en **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**, manteniendo las seis apps publicadas. El inventario inferior es histórico y no un compromiso vigente de portar todos sus motores. Atari tendrá un solo core; Atari multicore es propuesta futura, sin implementación. Las referencias a PCSX/PlayStation en el inventario se conservan como información upstream, no como tareas RetroU.
+
+---
+
 # Actualización 2026-12-01
 
 Se integraron localmente blueMSX en RetroU MSX y FBNeo completo en RetroU FBNeo. La segunda agrupa Neo Geo AES/MVS/CD/CDZ, Pocket/Color y CPS-1/2/3, con categoría Todos. Geolith y RACE quedan fuera de esta ronda por decisión del usuario; no son dependencias de estas apps. Estado: compilado, pendiente de suite en Wii U. No se considera completado CORE-1 ni CORE-2: siguen pendientes los demás sistemas y motores alternativos por app, incluidos PS1 y las familias del inventario siguiente. El futuro selector de motores requiere aislar símbolos y estados; no se introdujo uno ficticio cuando solo hay un motor.

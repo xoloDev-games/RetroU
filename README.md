@@ -182,7 +182,7 @@ sd:/retrou/n64/                 configuración, arte, guardados y log N64
 ## Hoja de ruta
 
 La futura ampliación abarca **todos los cores del catálogo Wii U de Libretro**,
-incluidos MSX, PlayStation, Neo Geo y los demás, con integración en RetroU,
+con el inventario histórico de sistemas y sus requisitos de integración en RetroU,
 revisión individual de licencias y pruebas físicas. No están incluidos aún
 en este release. El [inventario completo](docs/libretro-wiiu-roadmap.md)
 distingue cores ya integrados y pendientes; varias variantes pueden emular
@@ -227,3 +227,8 @@ FBNeo añade comprobación/descarga de BIOS al iniciar y la opción manual en As
 La ronda v0.2.2 corrige texturas al cambiar de sistema FBNeo, añade Puño ×3/Patada ×3 asignables con tres indicadores, alinea los controles del menú rápido y descarga perfiles/BIOS MSX verificados. El puente N64 conserva pulsos breves de vibración y los detiene al pausar o salir.
 
 Guardar/cargar en N64 conserva el menú rápido y actualiza miniaturas. Las seis apps muestran confirmaciones de estado por ranura y errores reales; NES/SNES/GBA/MSX/FBNeo verifican escritura, flush y cierre. **N64-17 y SAVE-3 confirmados por el usuario el 2026-12-02**, junto con la ronda anterior. [Pendiente por formato: REL-4](docs/hardware-release-v0.2.2.md). Esta versión no implementa netplay.
+
+
+## Ampliaciones previstas — 2026-12-03
+
+Las ampliaciones previstas son **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del proyecto. Se conservan las seis apps publicadas; estos cuatro sistemas futuros no se anuncian como implementados. Atari se trabaja en codex/atari-2600 con un solo motor. La propuesta Atari multicore queda para después; el inventario histórico de todos los cores no define el alcance vigente. Netplay continúa en evaluación técnica.
