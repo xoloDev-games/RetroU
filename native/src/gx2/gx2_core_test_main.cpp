@@ -2173,7 +2173,11 @@ core.setPortDevices(n64Devices, slotChannels);
         if (index < 0 || index >= static_cast<int>(library.roms.size())) return false;
         const std::string system = library.roms[index].platform;
         const bool changing = core.atariSystem() != system;
-        if (changing && inGame) { error = "Cierra el juego antes de cambiar de motor"; return false; }
+        if (inGame) {
+            if (changing) { error = "Cierra el juego antes de cambiar de motor"; return false; }
+            // Quick settings must not replace the active ROM's hashed SRAM directory.
+            return true;
+        }
         const std::string identity = gameDataSystem(library.roms[index]);
         const std::string config = library.sd_root + "/retrou/config/" + identity;
         makeDataDirectory(config + "/system");

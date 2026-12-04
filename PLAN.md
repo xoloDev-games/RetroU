@@ -1,6 +1,6 @@
 # PLAN DE TRABAJO ANATÓMICO
 
-> **Estado Global:** EN PROCESO
+> **Estado Global:** IMPLEMENTACIÓN LOCAL COMPLETA; HARDWARE PENDIENTE
 > **Orquestador:** Codex
 > **Fecha:** 2026-12-03
 
@@ -18,7 +18,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/cores/build-static-cores.sh. Fijar a5200 40c6f2f1ad4a3145b328d5baaf010fae6c7e752b y ProSystem 8a88014287c7a01cd568067e5a557d0a2b2a051f; compilar con platform=wiiu sin importar RetroArch. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Dos bibliotecas estáticas Wii U verificadas.
+  - [x] Dos bibliotecas estáticas Wii U verificadas.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -33,7 +33,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente tools/isolate_core_symbols.py. Crear archivos estáticos aislados por prefijo de símbolos globales definidos, conservando referencias externas de libc y símbolos débiles compartidos. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] nm comprueba APIs prefijadas y ausencia de APIs Libretro sin prefijo.
+  - [x] nm comprueba APIs prefijadas y ausencia de APIs Libretro sin prefijo.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -48,7 +48,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/atari_family.hpp. Definir sistemas 2600/5200/7800, motores, rutas de datos y validación de formatos/cabeceras; no inferir sistema de un BIN sin cabecera fuera de su carpeta. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Fixtures de encabezados válidos, cruzados y truncados; rutas separadas y 2600 legacy intacto.
+  - [x] Fixtures de encabezados válidos, cruzados y truncados; rutas separadas y 2600 legacy intacto.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -63,7 +63,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/atari_core_api.hpp. Exponer tablas Libretro tipadas para los tres motores aislados dentro de una sola aplicación. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Compila y cada tabla apunta exclusivamente a su motor.
+  - [x] Compila y cada tabla apunta exclusivamente a su motor.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -78,7 +78,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/CMakeLists.txt. Enlazar tres motores aislados en el target Atari existente, con etiqueta RetroU Atari y una sola salida de app. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] WUHB/RPX únicos para Atari; sin duplicar app ni símbolos.
+  - [x] WUHB/RPX únicos para Atari; sin duplicar app ni símbolos.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -93,7 +93,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/rpl_core.hpp. Añadir selección de motor Atari y su identidad, sin permitir cambiar mientras haya una ROM cargada. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Contrato de selector y estado activo definidos; otros targets compilan.
+  - [x] Contrato de selector y estado activo definidos; otros targets compilan.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -108,7 +108,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/rpl_core.cpp. Cerrar/deinicializar el motor anterior antes de inicializar el siguiente; limpiar callbacks, opciones, vídeo, audio e input; despachar API por sistema. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Enlace de tres cores y logs de transiciones; error no ejecuta el motor anterior.
+  - [x] Enlace de tres cores y logs de transiciones; error no ejecuta el motor anterior.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -123,7 +123,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/gx2/retrou_data.cpp. Escanear carpetas atari2600/atari5200/atari7800 en un catálogo; validar formatos y rechazar cabeceras de otro sistema, conservando favoritos y rutas legacy. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Catálogo de fixtures correcto por sistema, sin ZIP ni BIOS contadas.
+  - [x] Catálogo de fixtures correcto por sistema, sin ZIP ni BIOS contadas.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -138,7 +138,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/atari_controls.hpp. Etiquetas y mapas de acciones correctos para joystick/switches 2600, analógico/teclado 5200 y dos botones/switches 7800. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Acciones y ejes coinciden con las fuentes fijadas de cada core.
+  - [x] Acciones y ejes coinciden con las fuentes fijadas de cada core.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -153,7 +153,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/gx2/gx2_core_test_main.cpp. Integrar selector Todos/2600/5200/7800 con cambio de core automático por ROM, rutas y perfiles por motor, opciones vigentes y diagramas de control adecuados. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Una app, un motor activo; estados/saves/mapas nuevos separados; 2600 conserva datos y ajustes.
+  - [x] Una app, un motor activo; estados/saves/mapas nuevos separados; 2600 conserva datos y ajustes.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -168,7 +168,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/src/retrou_assets.cpp. Rutas de catálogo e imágenes Atari por sistema, manteniendo caché existente 2600. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Pruebas de rutas 2600/5200/7800 y fallos sin pérdida de datos.
+  - [x] Pruebas de rutas 2600/5200/7800 y fallos sin pérdida de datos.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -183,7 +183,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente tools/generate_console_assets.py. Cambiar título de splash Atari a identidad familiar, conservando el CX40 autorizado y centrado. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Logo/splash correctos para RetroU Atari.
+  - [x] Logo/splash correctos para RetroU Atari.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -198,7 +198,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/tests/atari_family_test.cpp. Probar selección, formatos/cabeceras, rutas y rechazo de estados cruzados con fixtures sintéticos, sin juegos descargados. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Suite host significativa pasa.
+  - [x] Suite host significativa pasa.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -213,7 +213,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/tests/library_test.cpp. Añadir catálogo de tres sistemas y colocación equivocada, sin romper las otras consolas. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Prueba de biblioteca pasa con datos Atari y anteriores.
+  - [x] Prueba de biblioteca pasa con datos Atari y anteriores.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -228,7 +228,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/tests/assets_test.cpp. Añadir transporte simulado y rutas de recursos por cada Atari. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Suite de assets pasa y conserva recursos existentes.
+  - [x] Suite de assets pasa y conserva recursos existentes.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -243,12 +243,12 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente native/tests/run-host-tests.cmd. Incluir la nueva suite de familia Atari. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Todas las suites host pasan con exit 0.
+  - [x] Todas las suites host pasan con exit 0.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
 
-### [ ] Tarea 17: tools/package_release.py
+### [x] Tarea 17: tools/package_release.py
 
 - **ID:** TASK-417
 - **Herramientas MCP / Skills:** `[file_system | git]`
@@ -258,7 +258,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente tools/package_release.py. Empaquetar una app Atari multicore, fuentes de tres motores/licencias, carpetas y estado experimental sin alterar el release v0.3.0 publicado. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] ZIP local con una sola app Atari, fuentes exactas y sin ROMs/BIOS originales.
+  - [x] ZIP local con una sola app Atari, fuentes exactas y sin ROMs/BIOS originales.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -273,7 +273,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente LICENSES.md. Registrar licencias a5200, Altirra y ProSystem, conservando avisos ajenos. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Cada fuente incluida tiene su aviso correspondiente.
+  - [x] Cada fuente incluida tiene su aviso correspondiente.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -288,7 +288,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente CREDITS.md. Dar crédito a autores a5200/Atari800/Altirra/ProSystem, asistencia IA y compilación Wii U. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Créditos contrastados con fuentes upstream.
+  - [x] Créditos contrastados con fuentes upstream.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -303,7 +303,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente docs/atari-multicore-usage.md. Documentar selector, carpetas/formatos, BIOS opcionales o internas y límites de controles/compatibilidad. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Instrucciones coinciden con el código y fuentes primarias.
+  - [x] Instrucciones coinciden con el código y fuentes primarias.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -318,7 +318,7 @@
 - **Instrucción para el Worker Local:**
   > "En C:/proyectos/RetroU, modificar únicamente docs/atari-multicore-validation.md. Definir suite física solo WUHB/Aroma, cambios repetidos 2600/5200/7800, estados/controles/BIOS/assets y regresiones. Respetar el mismo RetroU Atari, un motor activo y datos 2600 existentes."
 - **Verificación de Éxito:**
-  - [ ] Pendientes explícitos sin inventar OK de hardware.
+  - [x] Pendientes explícitos sin inventar OK de hardware.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
 ---
@@ -448,4 +448,6 @@ v0.3.0 ya publicado bajo xoloDev-games en main/tag bf432d814c5381f5018a623bc7b1a
   - [x] Archivo revisado y diff sin errores de espacios; no declara hardware nuevo aprobado.
 - **Criterio de Parada:** Imprimir `[TASK_COMPLETE]` al finalizar.
 
-Verificación local: cores y alias atari compilados; APIs prefijadas distintas, sin símbolos globales compartidos entre los tres archivos aislados; stage_apps siete pares WUHB/RPX y diez suites host con exit 0. Splash Atari inspeccionado. Catálogos oficiales 5200/7800 respondieron. TASK-417 espera la comprobación final del paquete; AT-MC-1..8 esperan Wii U WUHB/Aroma.
+Verificación local: cores y alias atari compilados; APIs prefijadas distintas, sin símbolos globales compartidos entre los tres archivos aislados; stage_apps siete pares WUHB/RPX y diez suites host con exit 0. Splash Atari inspeccionado. Catálogos oficiales 5200/7800 respondieron. TASK-417 verificado por CRC/SHA, fuentes, avisos y nueve ROM libres C-BIOS; AT-MC-1..8 esperan Wii U WUHB/Aroma.
+
+Revisión final: protegida la ruta SRAM por ROM al abrir Ajustes durante una partida; el selector no altera rutas mientras hay juego activo. Recompilación Atari con exit 0, suite física AT-MC-5 ampliada. La entrega final se vuelve a empaquetar desde este commit limpio y se contrasta con staging; no implica validación Wii U. [TASK_COMPLETE]

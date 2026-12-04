@@ -2,7 +2,7 @@
 
 ## Atari multicore — desarrollo autorizado 2026-12-03
 
-v0.3.0 publicado en main/tag bf432d8 por xoloDev-games, con cuatro assets remotos verificados por SHA-256. El usuario autoriza integrar 5200/7800 dentro del mismo RetroU Atari con cambio de core; no crear apps separadas. Rama codex/atari-multicore; PLAN TASK-401..421.
+v0.3.0 publicado en main/tag bf432d8 por xoloDev-games, con cuatro assets remotos verificados por SHA-256. El usuario autoriza integrar 5200/7800 dentro del mismo RetroU Atari con cambio de core; no crear apps separadas. Rama codex/atari-multicore; PLAN TASK-401..429.
 
 | ID | Actividad | Estado |
 |---|---|---|
@@ -14,6 +14,8 @@ v0.3.0 publicado en main/tag bf432d8 por xoloDev-games, con cuatro assets remoto
 | AT-MC-6 | BIOS interna libre 5200 y BIOS propias opcionales donde corresponda | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
 | AT-MC-7 | Portadas/fondos/info, splash y rendimiento de biblioteca | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
 | AT-MC-8 | HOME, salida, audio prolongado y regresiones de las otras apps | 🔧 Implementado y compilado; validación Wii U WUHB/Aroma pendiente |
+
+Verificación local multicore: tres cores y su alias de compilación OK, siete pares WUHB/RPX, diez suites host, APIs estáticas aisladas y paquete de prueba con fuentes/avisos/C-BIOS verificado. Splash inspeccionado; no se operó Cemu ni se escribió en SD. Proteger SRAM al abrir Ajustes forma parte de AT-MC-5. Entrega local v0.4.0-atari.1; AT-MC-1..8 permanecen pendientes en hardware.
 
 ## Ajustes N64 posteriores a Atari — 2026-12-03
 
