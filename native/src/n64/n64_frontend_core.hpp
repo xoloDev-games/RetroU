@@ -1,6 +1,7 @@
 #pragma once
 
 #include "n64_session.hpp"
+#include "n64_video.h"
 #include "rpl_core.hpp" // RetroU's physical action maps and frontend types
 
 #include <padscore/wpad.h>
@@ -124,7 +125,9 @@ public:
         session_->setMap(INPUT_CLASSIC, translatedMap(map, true, INPUT_CLASSIC));
     }
     void setInputEnabled(bool) {}
-    void setVideoOptions(int, int, int) {}
+    void setVideoOptions(int aspect, int scale, int) {
+        n64_video_set_options(aspect, scale);
+    }
     void setExternalAudioDevice(SDL_AudioDeviceID, int) {}
     void setAudioOptions(int, int) {}
 

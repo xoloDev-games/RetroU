@@ -9,7 +9,9 @@
 #include <array>
 #include "n64/rumble_pulse.hpp"
 #include "n64/state_feedback.hpp"
+#include "n64/video_layout.hpp"
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -18,6 +20,53 @@
 
 int main()
 {
+    // Real scanout examples: 4:3, forced widescreen and integer scaling must
+    // produce distinct presentations without cropping the engine framebuffer.
+    auto layout = n64VideoLayout(640, 480, 1280, 720, n64VideoOptions(0, 0));
+    assert(layout.width == 854 && layout.height == 480 && layout.x == 107 && layout.y == 0);
+    auto wide = n64VideoLayout(640, 480, 1280, 720, n64VideoOptions(2, 0));
+    assert(wide.width == 640 && wide.height == 480 && !wide.x && !wide.y);
+    wide = n64VideoLayout(640, 480, 854, 480, n64VideoOptions(2, 0));
+    assert(wide.width == 640 && wide.height == 480 && !wide.x && !wide.y);
+    layout = n64VideoLayout(640, 480, 1280, 720, n64VideoOptions(0, 1));
+    assert(layout.width == 1280 && layout.height == 720 && layout.x == 320 && layout.y == 120);
+    layout = n64VideoLayout(640, 480, 1920, 1080, n64VideoOptions(0, 1));
+    assert(layout.width == 960 && layout.height == 540 && layout.x == 160 && layout.y == 30);
+    layout = n64VideoLayout(640, 480, 854, 480, n64VideoOptions(0, 1));
+    assert(layout.width == 854 && layout.height == 480 && layout.x == 107 && !layout.y);
+    // Fit a source larger than the output: integer mode must fall back safely.
+    layout = n64VideoLayout(1280, 960, 854, 480, n64VideoOptions(0, 1));
+    assert(layout.valid() && layout.width >= 1280 && layout.height >= 960);
+    assert(!n64VideoLayout(0, 480, 1280, 720, 0).valid());
+    assert(!n64VideoLayout(640, 480, 0, 720, 0).valid());
+    assert(!n64VideoLayout(UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0).valid());
+    assert(n64VideoOptions(-1, 100) == n64VideoOptions(0, 0));
+    const std::pair<uint32_t, uint32_t> sources[] = {{640,480},{320,240},{640,360},{240,320},{1280,960}};
+    const std::pair<uint32_t, uint32_t> screens[] = {{854,480},{1280,720},{1920,1080},{720,480}};
+    for (auto source : sources) for (auto screen : screens)
+        for (int aspect = 0; aspect < 3; ++aspect) for (int scale = 0; scale < 3; ++scale) {
+            const auto rect = n64VideoLayout(source.first, source.second, screen.first, screen.second,
+                                            n64VideoOptions(aspect, scale));
+            assert(rect.valid());
+            assert(rect.x + source.first <= rect.width && rect.y + source.second <= rect.height);
+            assert(rect.width - source.first - 2 * rect.x <= 1);
+            assert(rect.height - source.second - 2 * rect.y <= 1);
+            const double displayedW = double(source.first) * screen.first / rect.width;
+            const double displayedH = double(source.second) * screen.second / rect.height;
+            if (scale == 2) {
+                assert(rect.width == source.first && rect.height == source.second);
+            } else {
+                const auto factor = std::min(screen.first / source.first, screen.second / source.second);
+                if (scale == 1 && factor) {
+                    assert(std::abs(displayedW - source.first * factor) <= 2);
+                    assert(std::abs(displayedH - source.second * factor) <= 2);
+                } else {
+                    const double ratio = aspect == 1 ? 4.0 / 3 : aspect == 2 ? 16.0 / 9 :
+                                         double(source.first) / source.second;
+                    assert(std::abs(displayedW - displayedH * ratio) <= 6);
+                }
+            }
+        }
     assert(retrou::atariAnalogAxis(-2.0f) == -32767 && retrou::atariAnalogAxis(2.0f) == 32767);
     assert(retrou::atariAnalogAxis(0.0f) == 0 && retrou::atariAnalogAxis(0.5f) == 16384);
     assert(retrou::atariAnalogAxis(std::numeric_limits<float>::quiet_NaN()) == 0);
@@ -111,5 +160,5 @@ int main()
     assert(pulse.active(244) && !pulse.active(245));
     pulse.command(true, 300); assert(pulse.active(1000)); // held motor stays on
     pulse.stop(); assert(!pulse.active(300)); // pause/exit/disconnect is immediate
-    std::cout << "OK: cross-system texture geometry/lifetime short rumble pulses and timed state feedback/results and verified state writes\n";
+    std::cout << "OK: N64 video layouts, cross-system texture geometry/lifetime, short rumble pulses, state feedback and verified writes\n";
 }

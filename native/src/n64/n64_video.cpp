@@ -1,4 +1,6 @@
 #include "n64_video.h"
+#include "video_layout.hpp"
+#include <atomic>
 
 #include "gx2/gx2_renderer.hpp"
 #include "gx2/gx2_text.hpp"
@@ -8,6 +10,7 @@
 
 #include <coreinit/cache.h>
 #include <proc_ui/procui.h>
+#include <whb/gfx.h>
 #include <gx2/display.h>
 #include <coreinit/memdefaultheap.h>
 #include <gx2/context.h>
@@ -60,8 +63,10 @@ extern "C" void n64_video_end_loading() { s_loading = false; }
 
 namespace {
 GX2ContextState *s_copy_context;
-GX2ColorBuffer s_shaped;
-bool s_picture_43 = true;
+GX2ColorBuffer s_shaped[2]; // TV and GamePad may need different integer canvases.
+std::atomic<uint32_t> s_video_options{0};
+struct LayoutTrace { uint32_t sourceW = 0, sourceH = 0, screenW = 0, screenH = 0, options = ~0u; };
+LayoutTrace s_layout_trace[2];
 std::mutex s_state_restore_mutex;
 int s_slot_generation = -1;
 bool s_menu_ready = false;
@@ -340,29 +345,45 @@ bool copy_context()
     return true;
 }
 
-GX2ColorBuffer *shape(GX2ColorBuffer *frame)
+GX2ColorBuffer *shape(GX2ColorBuffer *frame, unsigned target, uint32_t screenW,
+                      uint32_t screenH, uint32_t options)
 {
-    const uint32_t width = frame->surface.width;
-    const uint32_t height = frame->surface.height;
-    const uint32_t wide = (height * 16 / 9 + 1) & ~1u;
-    if (!s_picture_43 || wide <= width || !copy_context()) return frame;
-    if (s_shaped.surface.image &&
-        (s_shaped.surface.width != wide || s_shaped.surface.height != height)) {
-        MEMFreeToDefaultHeap(s_shaped.surface.image);
-        s_shaped.surface.image = nullptr;
+    const uint32_t width = frame->surface.width, height = frame->surface.height;
+    const auto layout = n64VideoLayout(width, height, screenW, screenH, options);
+    auto &trace = s_layout_trace[target];
+    const bool sourceChanged = trace.sourceW != width || trace.sourceH != height;
+    const bool changed = sourceChanged ||
+        trace.screenW != screenW || trace.screenH != screenH || trace.options != options;
+    if (changed) {
+        trace = {width, height, screenW, screenH, options};
+        report_line("N64 video: %s aspect=%u scale=%u source=%ux%u screen=%ux%u canvas=%ux%u at=%u,%u",
+                    target ? "GamePad" : "TV", options & 3, (options >> 2) & 3,
+                    width, height, screenW, screenH, layout.width, layout.height, layout.x, layout.y);
     }
-    if (!s_shaped.surface.image) {
-        if (!alloc_buffer(&s_shaped, wide, height)) return frame;
-        std::memset(s_shaped.surface.image, 0, s_shaped.surface.imageSize);
-        DCFlushRange(s_shaped.surface.image, s_shaped.surface.imageSize);
+    if (!layout.valid() || (layout.width == width && layout.height == height) || !copy_context()) return frame;
+    auto &shaped = s_shaped[target];
+    if (shaped.surface.image && (changed || shaped.surface.width != layout.width || shaped.surface.height != layout.height)) {
+        // A previous scanout copy may still read this allocation.
+        // Recreate on source changes too: old pixels must not remain in bars.
+        GX2DrawDone();
+        MEMFreeToDefaultHeap(shaped.surface.image);
+        shaped.surface.image = nullptr;
+    }
+    if (!shaped.surface.image) {
+        if (!alloc_buffer(&shaped, layout.width, layout.height)) {
+            if (changed) report_line("N64 video: no se pudo crear el marco %s", target ? "GamePad" : "TV");
+            return frame;
+        }
+        // Outside the fixed copy rectangle stays black for this allocation.
+        std::memset(shaped.surface.image, 0, shaped.surface.imageSize);
+        DCFlushRange(shaped.surface.image, shaped.surface.imageSize);
     }
     GX2Rect source = {0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)};
-    GX2Point destination = {static_cast<int32_t>((wide - width) / 2), 0};
+    GX2Point destination = {static_cast<int32_t>(layout.x), static_cast<int32_t>(layout.y)};
     GX2SetContextState(s_copy_context);
-    GX2CopySurfaceEx(&frame->surface, 0, 0, &s_shaped.surface, 0, 0, 1,
-                     &source, &destination);
+    GX2CopySurfaceEx(&frame->surface, 0, 0, &shaped.surface, 0, 0, 1, &source, &destination);
     GX2Flush();
-    return &s_shaped;
+    return &shaped;
 }
 }
 
@@ -398,9 +419,13 @@ void ui_gfx_loading_progress(unsigned done, unsigned total)
 void ui_gfx_scan(GX2ColorBuffer *frame)
 {
     if (!frame) return;
-    frame = shape(frame);
-    GX2CopyColorBufferToScanBuffer(frame, GX2_SCAN_TARGET_TV);
-    GX2CopyColorBufferToScanBuffer(frame, GX2_SCAN_TARGET_DRC);
+    const uint32_t options = s_video_options.load(std::memory_order_relaxed);
+    const auto *tv = WHBGfxGetTVColourBuffer();
+    const auto *drc = WHBGfxGetDRCColourBuffer();
+    auto *tvFrame = shape(frame, 0, tv ? tv->surface.width : 1280, tv ? tv->surface.height : 720, options);
+    auto *drcFrame = shape(frame, 1, drc ? drc->surface.width : 854, drc ? drc->surface.height : 480, options);
+    GX2CopyColorBufferToScanBuffer(tvFrame, GX2_SCAN_TARGET_TV);
+    GX2CopyColorBufferToScanBuffer(drcFrame, GX2_SCAN_TARGET_DRC);
     GX2SwapScanBuffers();
     if (s_loading) {
         GX2DrawDone();
@@ -412,7 +437,10 @@ void ui_gfx_scan(GX2ColorBuffer *frame)
 }
 
 void ui_gfx_screens_changed() {}
-void ui_gfx_set_picture_43(bool enabled) { s_picture_43 = enabled; }
+extern "C" void n64_video_set_options(int aspect, int scale) {
+    s_video_options.store(n64VideoOptions(aspect, scale), std::memory_order_relaxed);
+}
+void ui_gfx_set_picture_43(bool enabled) { n64_video_set_options(enabled ? 1 : 2, 0); }
 
 bool ui_gfx_copy_frame(GX2ColorBuffer *frame, GX2ColorBuffer *to)
 {
@@ -436,10 +464,12 @@ bool ui_gfx_copy_frame(GX2ColorBuffer *frame, GX2ColorBuffer *to)
 
 extern "C" void n64_video_release()
 {
-    if (s_shaped.surface.image) {
-        MEMFreeToDefaultHeap(s_shaped.surface.image);
-        s_shaped.surface.image = nullptr;
+    // The engine has joined and drained GPU work before frontend teardown.
+    for (auto &buffer : s_shaped) {
+        if (buffer.surface.image) MEMFreeToDefaultHeap(buffer.surface.image);
+        buffer.surface.image = nullptr;
     }
+    for (auto &trace : s_layout_trace) trace = {};
     if (s_copy_context) {
         MEMFreeToDefaultHeap(s_copy_context);
         s_copy_context = nullptr;

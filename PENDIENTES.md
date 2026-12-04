@@ -4,7 +4,9 @@
 
 | ID | Actividad | Estado |
 |---|---|---|
-| N64-20 | Aplicar aspecto Original/4:3/16:9 y escala Ajustar/Entero/Estirar al vídeo real del motor N64 | ⬜ Incidencia confirmada por el usuario; corregir solo después de publicar v0.4.0. Las pruebas N64 previas se reportan OK, sin cubrir esta nueva excepción |
+| N64-20 | Aplicar aspecto Original/4:3/16:9 y escala Ajustar/Entero/Estirar al vídeo real del motor N64 | 🔧 Implementado en codex/n64-video-options después de publicar v0.4.0. stage_pair_n64 y suite host runtime-transition OK (180 combinaciones de geometría y casos límite); pendientes A–E de docs/n64-video-validation.md en Wii U WUHB/Aroma (2026-12-04) |
+
+[v0.4.0 publicado](https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0) bajo xoloDev-games, main/tag ffc1d028, con cuatro assets y hashes remotos verificados. Sus binarios aprobados se conservan; la entrega N64 corregida está en dist/wiiu/apps/RetroN64U/RetroN64U.wuhb, fuera del ZIP estable.
 
 ## Atari multicore — validado y liberación autorizada 2026-12-03
 
