@@ -99,6 +99,16 @@ void scanTrace(const Library &library, const std::string &system, const std::str
 #endif
 }
 
+void recordScanOmission(Library &library, const std::string &system,
+                        const std::string &path, const std::string &reason,
+                        const std::string &issue)
+{
+    ++library.omitted;
+    if (library.scan_issues.size() < 32) library.scan_issues.push_back(issue);
+    // Log every omission even after the bounded in-memory summary fills up.
+    scanTrace(library, system, "omitted path=\"" + path + "\" reason=" + reason + " detail=" + issue);
+}
+
 void scanDirectory(Library &library, const std::string &root, const std::string &system,
                    const std::string &platform, unsigned depth)
 {
@@ -131,7 +141,8 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                               endsWithNoCase(name, ".chd") || endsWithNoCase(name, ".m3u");
             if (disc) {
                 if (platform != "neogeo") {
-                    scanTrace(library, system, "skipped reason=wrong_media expected=" + platform + " detected=neocd path=" + path);
+                    recordScanOmission(library, system, path, "wrong_media",
+                        name + ": disco Neo Geo CD en carpeta " + platform + "; usa roms/neogeo");
                     continue;
                 }
                 rom.platform = "neocd";
@@ -142,9 +153,11 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                         [](const FbnCatalogEntry &a, const std::string &b) { return a.name < b; });
                     return found != std::end(kFbnCatalog) && key == found->name ? found : nullptr;
                 };
-                const auto *found = lookup(driver);
-                if (!found && platform == "pocket" && driver.compare(0, 4, "ngp_") != 0)
-                    found = lookup("ngp_" + driver);
+                // Pocket names such as pacman collide with arcade names now
+                // that both are compiled. Its explicit root selects NGP first.
+                const auto *found = platform == "pocket" && driver.compare(0, 4, "ngp_") != 0
+                    ? lookup("ngp_" + driver) : lookup(driver);
+                if (!found) found = lookup(driver);
                 if (!found && platform == "pocket" && endsWithNoCase(name, ".zip")) {
                     std::vector<ZipFingerprint> members;
                     if (zipFingerprints(path, members)) {
@@ -159,16 +172,42 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                     }
                 }
                 if (!found) {
-                    scanTrace(library, system, "skipped reason=unknown_driver expected=" + platform + " path=" + path);
+                    std::string issue = name + ": nombre no registrado o revision no compatible";
+                    std::string reason = "unknown_driver_or_revision";
+                    if (endsWithNoCase(name, ".zip")) {
+                        std::vector<ZipFingerprint> members;
+                        if (zipFingerprints(path, members)) {
+                            unsigned count = 0; const auto signature = zipMetadataSignature(members, count);
+                            std::string suggestion; bool ambiguous = false;
+                            for (const auto &candidate : kFbnSetIdentities) {
+                                if (candidate.signature != signature || candidate.count != count) continue;
+                                const auto *identity = lookup(candidate.driver);
+                                if (!identity || (platform == "cps" && identity->platform[0] != 'c') ||
+                                    (platform == "pocket" && std::string(identity->platform).compare(0, 6, "pocket") != 0) ||
+                                    (platform == "neogeo" && std::string(identity->platform) != "neogeo" && std::string(identity->platform) != "arcade")) continue;
+                                if (!suggestion.empty() && suggestion != candidate.driver) ambiguous = true;
+                                suggestion = candidate.driver;
+                            }
+                            if (!ambiguous && !suggestion.empty()) {
+                                issue = name + ": el contenido corresponde a " + suggestion + ".zip; comprueba ese nombre";
+                                reason = "noncanonical_name";
+                            }
+                        } else {
+                            issue = name + ": no se pudo leer el ZIP o su formato no esta admitido";
+                            reason = "unreadable_zip";
+                        }
+                    }
+                    recordScanOmission(library, system, path, reason, issue);
                     continue;
                 }
                 const std::string detected = found->platform;
                 const bool sameFamily =
-                    (platform == "neogeo" && detected == "neogeo") ||
+                    (platform == "neogeo" && (detected == "neogeo" || detected == "arcade")) ||
                     (platform == "pocket" && (detected == "pocket" || detected == "pocketcolor")) ||
                     (platform == "cps" && (detected == "cps1" || detected == "cps2" || detected == "cps3"));
                 if (!sameFamily) {
-                    scanTrace(library, system, "skipped reason=wrong_family expected=" + platform + " detected=" + detected + " path=" + path);
+                    recordScanOmission(library, system, path, "wrong_family",
+                        name + ": sistema " + detected + ", carpeta " + platform + " incorrecta");
                     continue;
                 }
                 rom.title = displayUtf8(found->title); rom.platform = detected; rom.players = found->players;
@@ -208,6 +247,7 @@ std::string mountSd()
 
 void scanRoms(Library &library, const std::string &system)
 {
+    library.omitted = 0; library.scan_issues.clear();
     library.roms.clear();
     const std::string base = joinPath(joinPath(library.sd_root, "retrou"), "roms");
     auto scan = [&](const std::string &folder, const std::string &platform) {
@@ -258,6 +298,7 @@ const char *platformLabel(const std::string &platform)
     if (platform == "pocketcolor") return "Pocket Color";
     if (platform == "pocket") return "Pocket";
     if (platform == "neogeo") return "Neo Geo";
+    if (platform == "arcade") return "Arcade";
     if (platform == "msx2") return "MSX2";
     return "MSX";
 }

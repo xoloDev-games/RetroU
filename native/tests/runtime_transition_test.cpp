@@ -9,6 +9,8 @@
 #include <array>
 #include "n64/rumble_pulse.hpp"
 #include "n64/state_feedback.hpp"
+#include "stick_directions.hpp"
+#include "frame_clock.hpp"
 #include <cassert>
 #include <cstdint>
 #include <map>
@@ -18,6 +20,28 @@
 
 int main()
 {
+    const uint32_t leftDirections[3][3] = {
+        {retrou::kStickSrcLeft | retrou::kStickSrcDown, retrou::kStickSrcDown, retrou::kStickSrcRight | retrou::kStickSrcDown},
+        {retrou::kStickSrcLeft, 0, retrou::kStickSrcRight},
+        {retrou::kStickSrcLeft | retrou::kStickSrcUp, retrou::kStickSrcUp, retrou::kStickSrcRight | retrou::kStickSrcUp}};
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+        assert(retrou::gameplayStickSources(x * .8f, y * .8f, 0, 0) == leftDirections[y + 1][x + 1]);
+        assert(retrou::gameplayStickSources(0, 0, x * .8f, y * .8f) == leftDirections[y + 1][x + 1] * 16u);
+    }
+    assert(!retrou::gameplayStickSources(.5f, -.5f, .1f, -.1f));
+    assert(!retrou::gameplayStickSources(std::numeric_limits<float>::quiet_NaN(), 0, 0, 0));
+    // Ten minutes at the display clock: native Neo Geo frames must retain
+    // their own cadence instead of being executed once per 60 Hz scanout.
+    for (double fps : {59.18, 59.63, 60.0}) {
+        retrou::FrameClock clock;
+        unsigned frames = 0;
+        for (uint64_t scan = 0; scan < 36000; ++scan) frames += clock.due(scan * 1000000 / 60, fps);
+        assert(std::abs(double(frames) - fps * 600) <= 2);
+        clock.reset(); assert(clock.due(900000000, fps) == 1);
+        assert(clock.due(905000000, fps) == 1); // five-second menu never fast-forwards
+        assert(clock.due(905100000, fps) <= 3); // bounded catch-up after a late frame
+        assert(clock.due(10, fps) == 1); // counter reset
+    }
     assert(retrou::atariAnalogAxis(-2.0f) == -32767 && retrou::atariAnalogAxis(2.0f) == 32767);
     assert(retrou::atariAnalogAxis(0.0f) == 0 && retrou::atariAnalogAxis(0.5f) == 16384);
     assert(retrou::atariAnalogAxis(std::numeric_limits<float>::quiet_NaN()) == 0);

@@ -1,10 +1,39 @@
 # PENDIENTES.md — RetroU
 
+## FBNeo: input, audio, hacks y arcade — autorizado 2026-12-05
+
+Rama `codex/fbneo-arcade-input-audio` desde main v0.4.0. El usuario confirma
+que los ROM hacks preparados funcionan; confirmación general, sin identificar
+cada set ejecutado. La preparación anterior solo copió juegos y dio el nombre
+canónico `mshex.zip` al set USA comprobado, sin cambiar código. No atribuir ese
+OK a `usf2t.zip` (revisión distinta del driver) ni inferir prueba de Conker.
+Los nuevos fallos FBNeo fueron reportados en Wii U WUHB/Aroma. N64-20 sigue
+pendiente en `codex/n64-video-options`; no se mezcla esta tanda con esa rama.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| FB-HACK-1 | Documentar romsets de hacks, carpetas Neo Geo/Pocket/CPS y métodos patched/IPS/RomData | 🔧 Guía actualizada y verificada contra el código; carga de hacks preparados confirmada globalmente por el usuario 2026-12-05, sin inventar resultados individuales |
+| FB-HACK-2 | Toast de juegos omitidos y log con ruta/motivo por juego, más sugerencia inequívoca de nombre por metadatos; sin renombrar automáticamente | 🔧 Compilado 2026-12-05; prueba local verifica 40 rutas/motivos registrados pese al resumen de 32; pendiente Wii U |
+| CTRL-16 | Direcciones simultáneas de sticks y entrega analógica FBNeo, respetando mapas y mandos | 🔧 Autorizado; pendiente Wii U |
+| FB-AUD-2 | Ocupación/latencia de audio, cadencia del core y recuperación de underruns sin cortes de muestras periódicos | 🔧 Autorizado; pendiente Wii U, incluye Metal Slug/KOF y CPS |
+| FB-PERF-1 | Medir frame completo, presentación y logging; diagnosticar pausas de 1–2 s y Red Earth | 🔧 Autorizado; no hay causa confirmada de las pausas largas ni métricas de Red Earth en los logs conservados |
+| FB-ARC-1 | Registro y catálogo de las placas arcade FBNeo, admitidas en roms/neogeo con identidad arcade real | 🔧 Autorizado; comprobar tamaño/enlace y arranque, pendiente Wii U |
+
+Implementación local terminada: once suites host pasan y las siete apps compilan.
+Catálogo de 9.023 juegos y registro de 9.032 entradas, sin incorporar las otras
+consolas domésticas de FBNeo. El toast muestra durante siete segundos el número
+de omisiones y la ruta del log; cada juego deja ruta/motivo en el log. Las sugerencias usan tamaño/CRC de los
+miembros ZIP y no sustituyen la validación del core. La nueva carga del registro,
+audio, sticks y rendimiento siguen pendientes de Wii U según
+`docs/fbneo-arcade-validation.md`. No se encontraron ZIP en las antiguas carpetas
+`roms/arcade` inspeccionadas; no se movieron juegos en esta tanda.
+No operar Cemu, publicar release, cambiar count_per_op=2 ni hibernar por esta tarea.
+
 ## Corrección N64 posterior a v0.4.0 — autorizada 2026-12-03
 
 | ID | Actividad | Estado |
 |---|---|---|
-| N64-20 | Aplicar aspecto Original/4:3/16:9 y escala Ajustar/Entero/Estirar al vídeo real del motor N64 | ⬜ Incidencia confirmada por el usuario; corregir solo después de publicar v0.4.0. Las pruebas N64 previas se reportan OK, sin cubrir esta nueva excepción |
+| N64-20 | Aplicar aspecto Original/4:3/16:9 y escala Ajustar/Entero/Estirar al vídeo real del motor N64 | 🔧 Corrección compilada en rama separada codex/n64-video-options, commit fdb6c8f; pendiente Wii U WUHB/Aroma. Las pruebas N64 previas no cubren esta nueva excepción |
 
 ## Atari multicore — validado y liberación autorizada 2026-12-03
 

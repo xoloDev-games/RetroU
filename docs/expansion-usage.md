@@ -1,6 +1,8 @@
 # RetroU MSX, FBNeo y ajustes por juego
 
-Compilación local de prueba del 2026-12-01. Todavía no verificada en Wii U. Las seis apps contienen su motor: no instalar RPX de RetroArch ni una carpeta de cores.
+Guía de instalación y configuración. Las rondas publicadas están registradas
+en PENDIENTES.md; la ampliación FBNeo del 2026-12-05 requiere validación nueva.
+Las apps contienen su motor: no instalar RPX de RetroArch ni una carpeta de cores.
 
 ## Instalación y juegos
 
@@ -85,6 +87,76 @@ En la ROM seleccionada, abrir **+ → Este juego → Preset de máquina** y eleg
 No se exige un archivo manual por juego. Seleccionar la ROM → **+ → Este juego** → preset Automático/MSX/MSX2/MSX2+/turboR. Automático deja decidir al motor; si un juego requiere otra máquina, guardar la excepción. Las demás opciones que publica blueMSX aparecen debajo. Durante la partida: HOME → Ajustes → **Abrir teclado virtual**. El teclado propio de blueMSX usa el mando y Select alterna su visibilidad. X/Y/R pueden enviar Espacio, Enter, F1..F5 o Escape por ROM; soltar el botón suelta la tecla. HOME queda reservado para RetroU. Para M3U con varios discos, **Disco n / total** cambia el medio con expulsión e inserción.
 
 ## Datos y navegación FBNeo
+
+### ROM hacks y otras placas arcade — rama del 2026-12-05
+
+Esta ampliación y las correcciones de input/audio requieren pruebas nuevas
+en Wii U; no modifican el release estable v0.4.0. Los juegos con driver
+compilado se instalan así, tanto originales como hacks:
+
+| Familia | Carpeta de la SD |
+|---|---|
+| Neo Geo AES/MVS y otras placas arcade (Sega arcade, Konami, Irem, Taito, etc.) | `sd:/retrou/roms/neogeo/` |
+| Neo Geo Pocket y Color | `sd:/retrou/roms/pocket/` |
+| CPS-1, CPS-2 y CPS-3 | `sd:/retrou/roms/cps/` |
+
+Las subcarpetas son opcionales; no se exige una carpeta `hacks`. La ubicación
+`neogeo` se comparte con otros arcade, pero la app conserva su identificación
+**Arcade**, sus datos y su número de mandos; no los trata como hardware Neo Geo.
+La barra pasa a **Todos / Neo Geo–Arcade / Pocket / CPS**. No se incorporan las
+otras consolas domésticas que también emula FBNeo. Hasta cuatro puertos
+físicos, aunque un driver anuncie más jugadores. Un driver compilado no
+garantiza velocidad completa ni que sus variantes experimentales sean jugables.
+
+**Conservar el nombre de romset del driver y su contenido compatible.** Los
+clones pueden necesitar el ZIP padre y BIOS. No eliminarlos como duplicados.
+Un hack no necesita una BIOS distinta solo por ser hack. Los metadatos de
+portada no validan el contenido del juego.
+
+Algunos ZIP descargados son paquetes con versiones para FBNeo, MAME y MiSTer.
+Extraer del paquete los ZIP de **FBNeo/roms/** y copiar esos ZIP a la carpeta
+correspondiente; mantener comprimidos los romsets finales. No copiar el ZIP
+exterior como si fuera un juego, ni ejecutar scripts del paquete para usar RetroU.
+
+Ejemplos auditados: `mshex.zip` (Marvel Super Heroes EX USA), `mshexj.zip`
+(Japón), `sfa3max.zip` y `sfz3dup.zip` van en `roms/cps/`. El paquete examinado
+llamaba `mshexu.zip` al set USA: sus 21 miembros requeridos coinciden por tamaño
+y CRC con `mshex`; solo en ese caso se ajustó el nombre de la copia. Renombrar
+no convierte un set incompatible: el `usf2t.zip` examinado usa otra revisión y
+organización que el driver `usf2u` RC8.
+
+Pocket admite ZIP descriptivos cuando identifica el cartucho de forma única
+por tamaño/CRC; arcade y CPS usan nombres de driver. Si la biblioteca omite
+archivos, muestra un toast durante siete segundos con el número de juegos
+omitidos y la ruta del log. `sd:/retrou/retrou_fbneo.log` registra cada archivo
+omitido con su ruta y motivo, sin el límite de 32 resúmenes en memoria.
+Solo sugiere otro nombre si todo el conjunto de
+metadatos coincide inequívocamente. No renombra ni ejecuta archivos por esa
+sugerencia; FBNeo valida los datos reales al abrir.
+
+Para parches de un juego soportado sin driver propio, activar **Allow patched
+romsets** en sus opciones. El core ofrece estos métodos:
+
+* ZIP modificado en `sd:/retrou/config/fbneo/system/fbneo/patched/`. Mantener
+  el nombre del romset base y los nombres/tamaños internos requeridos; permite
+  CRC diferentes. Iniciar el romset base original desde `roms/`.
+* IPS y su `.dat` en `sd:/retrou/config/fbneo/system/fbneo/ips/`, conservando
+  los subdirectorios del autor. Elegir **IPS Patch** en Ajustes del juego y
+  volver a iniciar o usar Reiniciar y aplicar.
+* RomData y su `.dat` en `sd:/retrou/config/fbneo/system/fbneo/romdata/`,
+  conservando su estructura. Elegir **RomData** y volver a iniciar o usar
+  Reiniciar y aplicar.
+
+En los tres casos se inicia el set base y el core aplica la sustitución.
+Copiar un ZIP desconocido a `patched` no resuelve cambios de placa o formatos
+que necesitan otro driver. Algunas opciones aparecen después de cargar.
+Ver [documentación oficial](https://docs.libretro.com/library/fbneo/#how-can-i-run-that-romhack-i-found).
+
+Las otras placas pueden requerir BIOS/sets auxiliares propios compatibles:
+instalarlos con sus nombres de driver en
+`sd:/retrou/config/fbneo/system/fbneo/`. El mensaje de ROMset incompleto y el
+log indican qué falta. La descarga integrada sigue cubriendo las BIOS SNK
+documentadas abajo; no descarga automáticamente todas las BIOS arcade.
 
 ```text
 sd:/retrou/config/fbneo/system/fbneo/neogeo.zip    BIOS Neo Geo AES/MVS

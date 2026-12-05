@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restrict the upstream driver registry to RetroU's Neo Geo/Pocket/CPS families.
+"""Restrict the upstream registry to arcade boards and Pocket for RetroU.
 
 Keep the upstream preprocessor guards and table order. No ROM data or driver
 implementation is changed. Linking burn.cpp directly prevents the all-systems
@@ -8,24 +8,23 @@ registry in the archive from pulling unrelated drivers/static constructors in.
 import argparse
 from pathlib import Path
 import re
+from fbneo_platforms import platform_for
 
 
 def generate(source: Path, output: Path):
     symbols, names = set(), set()
-    for group in ("capcom", "cps3", "neogeo", "pst90s"):
-        for path in (source / "src/burn/drv" / group).glob("*.cpp"):
-            if group == "pst90s" and path.name != "d_ngp.cpp":
+    for path in (source / "src/burn/drv").rglob("*.cpp"):
+        for match in re.finditer(r'struct BurnDriver\w*\s+(\w+)\s*=\s*\{(.*?)\n\};', path.read_text(encoding="utf-8", errors="replace"), re.S):
+            symbol, body = match.groups()
+            hardware = re.search(r',\s*(HARDWARE_[^,]+),', body)
+            if not hardware or not platform_for(hardware[1]):
                 continue
-            for match in re.finditer(r'struct BurnDriver\w*\s+(\w+)\s*=\s*\{(.*?)\n\};', path.read_text(encoding="utf-8", errors="replace"), re.S):
-                symbol, body = match.groups()
-                if not re.search(r'HARDWARE_(?:CAPCOM_CPS[123]|SNK_(?:NEOGEO|NEOCD|MVS|NGP))', body):
-                    continue
-                name = re.match(r'\s*"([^"]+)"', body)
-                if name:
-                    symbols.add(symbol)
-                    names.add(name[1])
+            name = re.match(r'\s*"([^"]+)"', body)
+            if name:
+                symbols.add(symbol)
+                names.add(name[1])
     assert {"BurnDrvNeoGeo", "BurnDrvNeoGeoMVS", "BurnDrvNeocdz", "BurnDrvngpc_ngp"} <= symbols
-    assert len(symbols) > 1800
+    assert len(symbols) > 7000
     original = (source / "src/dep/generated/driverlist.h").read_text(encoding="utf-8", errors="replace")
     # Some upstream source drivers are deliberately absent from its registry.
     symbols.intersection_update(re.findall(r'\bDRV\s+(\w+)\s*;', original))
@@ -41,7 +40,7 @@ def generate(source: Path, output: Path):
     retained = set(re.findall(r'\sDRV\s+(\w+)\s*;', "\n" + "\n".join(lines)))
     assert symbols <= retained, f"Missing declarations: {symbols - retained}"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("// RetroU family filter; generated from upstream.\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    output.write_text("// RetroU arcade/Pocket filter; generated from upstream.\n" + "\n".join(lines) + "\n", encoding="utf-8")
     print(f"FBNeo registry: {len(symbols)} drivers, including BIOS and CD/Pocket systems")
 
 

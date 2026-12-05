@@ -1,5 +1,23 @@
 # Seis apps — v0.2.2
 
+## Rama FBNeo arcade/input/audio — 2026-12-05
+
+Catálogo y registro desde el core fijado: placas arcade y Pocket, excluyendo
+otras consolas domésticas. `roms/neogeo/` acepta Arcade con identidad y assets
+propios. Toast de omisiones durante siete segundos al mostrar la biblioteca,
+sin bloquear navegación. El log por app incluye cada ruta/motivo, aunque haya
+más de 32 omisiones (ese límite solo afecta al resumen en memoria); sugerencia por firma única de
+todo el conjunto tamaño/CRC, sin extracción ni renombrado automático.
+
+`gameplayStickSources` permite ambos ejes; captura UI sigue siendo de una fuente.
+FBNeo recibe ejes nativos respetando direcciones desasignadas. `FrameClock`
+usa FPS del core, repite presentación y limita catch-up a tres frames con vídeo
+omitido en los intermedios. Pausa reinicia reloj; no cambia CPU ni count_per_op N64.
+Se implementan AUDIO_BUFFER_STATUS y MINIMUM_AUDIO_LATENCY. La cola FBNeo no
+se vacía periódicamente. Runtime logs acotados, volcados al pausar/salir; se mide
+también frame completo/presentación. Implementación propia, RetroArch solo como
+referencia, sin importar su frontend. [Suite Wii U](../docs/fbneo-arcade-validation.md).
+
 MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. La validación RPX/Tiramisu fue descartada por el usuario (REL-4, 2026-12-03). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
 ```sh

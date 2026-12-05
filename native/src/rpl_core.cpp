@@ -66,6 +66,13 @@ RplCore::~RplCore()
 
 void RplCore::log(const std::string &message) const
 {
+#ifdef RETROU_FBNEO
+    if (game_loaded_ && !frontend_paused_) {
+        if (runtime_log_.size() == 256) { runtime_log_.pop_front(); ++runtime_log_dropped_; }
+        runtime_log_.push_back(message.substr(0, 2048));
+        return;
+    }
+#endif
     std::ofstream out(log_path_, std::ios::app);
     if (out) {
         out << message << "\n";
@@ -73,6 +80,51 @@ void RplCore::log(const std::string &message) const
 #ifdef RETROU_CORE_SYSTEM
     std::ofstream app("/vol/external01/retrou/retrou_" RETROU_CORE_SYSTEM ".log", std::ios::app);
     if (app) app << message << "\n";
+#endif
+}
+
+void RplCore::flushRuntimeLog() const
+{
+    // Only called once gameplay has stopped; never do SD I/O in retro_run.
+    for (const auto &line : runtime_log_) log(line);
+    runtime_log_.clear();
+    if (runtime_log_dropped_) {
+        log("FBNeo: registros antiguos omitidos=" + std::to_string(runtime_log_dropped_));
+        runtime_log_dropped_ = 0;
+    }
+}
+
+void RplCore::setFrontendPaused(bool paused)
+{
+#ifdef RETROU_FBNEO
+    if (paused == frontend_paused_) return;
+    frontend_paused_ = paused;
+    frame_clock_.reset();
+    if (paused) flushRuntimeLog();
+    else if (audio_device_) {
+        const unsigned frames = static_cast<unsigned>(audio_device_rate_) * std::min(48u, audio_minimum_ms_) / 1000;
+        const std::vector<int16_t> silence(frames * 2, 0);
+        SDL_QueueAudio(audio_device_, silence.data(), static_cast<Uint32>(silence.size() * sizeof(int16_t)));
+    }
+#else
+    (void)paused;
+#endif
+}
+
+void RplCore::noteFrontendFrame(double totalMs, double presentMs)
+{
+#ifdef RETROU_FBNEO
+    perf_front_total_ += totalMs;
+    perf_front_max_ = std::max(perf_front_max_, totalMs);
+    perf_present_max_ = std::max(perf_present_max_, presentMs);
+    if (++perf_front_frames_ >= 300 || totalMs >= 200) {
+        log("FBNeo frontend frames=" + std::to_string(perf_front_frames_) +
+            " avg_ms=" + std::to_string(perf_front_total_ / perf_front_frames_) +
+            " max_ms=" + std::to_string(perf_front_max_) + " present_max_ms=" + std::to_string(perf_present_max_));
+        perf_front_frames_ = 0; perf_front_total_ = perf_front_max_ = perf_present_max_ = 0;
+    }
+#else
+    (void)totalMs; (void)presentMs;
 #endif
 }
 
@@ -213,9 +265,30 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
             if (data) {
-                *static_cast<int *>(data) = 3;
+                *static_cast<int *>(data) = instance_ && !instance_->render_enabled_ ? 2 : 3;
             }
             return true;
+#ifdef RETROU_FBNEO
+        case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
+            if (!instance_) return false;
+            instance_->audio_buffer_status_ = data ? *static_cast<const retro_audio_buffer_status_callback *>(data) : retro_audio_buffer_status_callback{};
+            return true;
+        case RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY:
+            if (!instance_ || !data) return false;
+            instance_->audio_minimum_ms_ = std::max(32u, std::min(256u, *static_cast<unsigned *>(data) ? *static_cast<unsigned *>(data) : 80u));
+            return true;
+        case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
+            if (!instance_ || !data) return false;
+            const auto &av = *static_cast<const retro_system_av_info *>(data);
+            if (av.timing.fps >= 1 && av.timing.fps <= 1000) instance_->core_fps_ = av.timing.fps;
+            if (av.timing.sample_rate >= 8000 && av.timing.sample_rate <= 192000) {
+                instance_->sample_rate_ = static_cast<int>(av.timing.sample_rate + 0.5);
+                instance_->prepareAudioResampler();
+            }
+            instance_->frame_clock_.reset();
+            return true;
+        }
+#endif
         case RETRO_ENVIRONMENT_GET_TARGET_REFRESH_RATE:
             if (data) {
                 *static_cast<float *>(data) = 60.0f;
@@ -292,7 +365,12 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
     // GBA runs at 59.7275 Hz while the UI clock is near 60 Hz. Pace the
     // producer to the audio device instead of accumulating half a second
     // and periodically cutting the stream during long sessions.
-    const uint32_t target_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u / 10u;
+    const uint32_t target_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u /
+#ifdef RETROU_FBNEO
+        1000u * audio_minimum_ms_;
+#else
+        10u;
+#endif
     const uint32_t wait_start = SDL_GetTicks();
     while (SDL_GetQueuedAudioSize(audio_device_) > target_bytes &&
            SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING &&
@@ -303,8 +381,13 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
     /* Recover if the output device stalled rather than growing without bound. */
     const uint32_t max_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u / 2u;
     if (SDL_GetQueuedAudioSize(audio_device_) > max_bytes) {
+#ifdef RETROU_FBNEO
+        log("FBNeo audio: dispositivo sin consumir; no se anaden muestras a una cola mayor de 500 ms");
+        return;
+#else
         log("Audio queue exceeded 500 ms; dropping stale samples");
         SDL_ClearQueuedAudio(audio_device_);
+#endif
     }
 #ifdef RETROU_FBNEO
     if (nearUnityAudioRates(sample_rate_, audio_device_rate_)) {
@@ -417,6 +500,8 @@ void RplCore::startAudio()
 
     retro_system_av_info av{};
     get_av_info_(&av);
+    if (av.timing.fps >= 1 && av.timing.fps <= 1000) core_fps_ = av.timing.fps;
+    frame_clock_.reset();
     sample_rate_ = av.timing.sample_rate > 0
                        ? static_cast<int>(av.timing.sample_rate + 0.5)
                        : 44100;
@@ -484,28 +569,11 @@ static void applyActionMap(const CoreActionMap &m, uint32_t hold, uint16_t &stat
     state |= mappedJoypadState(m.sources.data(), CoreActionMap::kMaxActions, hold);
 }
 
-// Direcciones de los sticks L/R como fuentes pseudo (misma convención de
-// signo que Our64: +y = arriba).
-static uint32_t stickSourceBits(float lx, float ly, float rx, float ry)
-{
-    const float dz = 0.5f;
-    uint32_t bits = 0;
-    if (ly > dz) bits |= kStickSrcUp;
-    else if (ly < -dz) bits |= kStickSrcDown;
-    else if (lx < -dz) bits |= kStickSrcLeft;
-    else if (lx > dz) bits |= kStickSrcRight;
-    if (ry > dz) bits |= kStickRSrcUp;
-    else if (ry < -dz) bits |= kStickRSrcDown;
-    else if (rx < -dz) bits |= kStickRSrcLeft;
-    else if (rx > dz) bits |= kStickRSrcRight;
-    return bits;
-}
-
 void RplCore::pollInput()
 {
     if (!input_enabled_) {
         input_states_.fill(0);
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
         analog_states_ = {};
 #endif
         input_state_ = 0;
@@ -521,7 +589,7 @@ void RplCore::pollInput()
         wpad_input_poll();
     }
     for (int port = 0; port < 4; ++port) {
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
         analog_states_[port] = {};
 #endif
         uint16_t state = 0;
@@ -547,7 +615,7 @@ void RplCore::pollInput()
             const int deadzone = 12000;
             int lx = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
             int ly = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
             analog_states_[port] = {static_cast<int16_t>(lx), static_cast<int16_t>(ly),
                 SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTX),
                 SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY)};
@@ -562,12 +630,12 @@ void RplCore::pollInput()
                 ? wpad_samples_[wpad_ports_[port]]
                 : wpad_input_state(wpad_ports_[port]);
             if (pad.connected) {
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
                 analog_states_[port] = {atariAnalogAxis(pad.left_x / 32767.0f), atariAnalogAxis(-pad.left_y / 32767.0f),
                     atariAnalogAxis(pad.right_x / 32767.0f), atariAnalogAxis(-pad.right_y / 32767.0f)};
 #endif
                 const uint32_t hold = (pad.buttons & (pad.type == WPAD_TYPE_PRO ? 0x0003ffffu : 0x0000ffffu)) |
-                    stickSourceBits(pad.left_x / 32767.0f, pad.left_y / 32767.0f,
+                    gameplayStickSources(pad.left_x / 32767.0f, pad.left_y / 32767.0f,
                                     pad.right_x / 32767.0f, pad.right_y / 32767.0f);
                 applyActionMap(wpad_map_, hold, state);
             }
@@ -586,12 +654,12 @@ void RplCore::pollInput()
             }
             last_vpad_error_ = vpadError;
             if (vpadError == VPAD_READ_SUCCESS) {
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
                 analog_states_[port] = {atariAnalogAxis(sample.leftStick.x), atariAnalogAxis(-sample.leftStick.y),
                     atariAnalogAxis(sample.rightStick.x), atariAnalogAxis(-sample.rightStick.y)};
 #endif
                 const uint32_t hold = (sample.hold & 0x000fffffu) |
-                    stickSourceBits(sample.leftStick.x, sample.leftStick.y,
+                    gameplayStickSources(sample.leftStick.x, sample.leftStick.y,
                                     sample.rightStick.x, sample.rightStick.y);
                 applyActionMap(vpad_map_, hold, state);
             }
@@ -602,6 +670,16 @@ void RplCore::pollInput()
             state |= pulse_buttons_; pulse_buttons_ = 0;
             if (content_system_ == "msx" || content_system_ == "msx2") msx_keyboard_.update(state, keys_);
         }
+#ifdef RETROU_FBNEO
+        // Native analog delivery must respect explicitly unmapped/rebound
+        // directions rather than bypassing the user's action map.
+        if (!controllers_[port]) {
+            const auto &map = vpad_enabled_ && port == vpad_port_ && wpad_ports_[port] < 0 ? vpad_map_ : wpad_map_;
+            auto &axis = analog_states_[port];
+            if ((axis[0] < 0 && !(map.sources[6] & kStickSrcLeft)) || (axis[0] > 0 && !(map.sources[7] & kStickSrcRight))) axis[0] = 0;
+            if ((axis[1] < 0 && !(map.sources[4] & kStickSrcUp)) || (axis[1] > 0 && !(map.sources[5] & kStickSrcDown))) axis[1] = 0;
+        }
+#endif
         input_states_[port] = state;
         if (port == 0) input_state_ = state;
     }
@@ -632,7 +710,7 @@ int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned ind
     if (!instance_ || port >= 4 || !instance_->input_enabled_) {
         return 0;
     }
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
     if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_ANALOG)
         return index < 2 && id < 2 ? instance_->analog_states_[port][index * 2 + id] : 0;
 #endif
@@ -1004,6 +1082,7 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
 
 void RplCore::unloadGame()
 {
+    setFrontendPaused(true);
     log("unloadGame: start");
     if (game_loaded_ && unload_game_) {
         saveSram();
@@ -1013,6 +1092,7 @@ void RplCore::unloadGame()
     if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
     if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
     game_loaded_ = false;
+    frame_clock_.reset(); render_enabled_ = true;
     releaseKeys(); pulse_buttons_ = 0; content_data_.clear();
     core_options_ = initial_core_options_;
     input_actions_.clear(); rotation_ = 0; rotated_frame_.clear();
@@ -1137,8 +1217,25 @@ void RplCore::runFrame()
 #ifdef RETROU_FBNEO
         const auto started = SDL_GetPerformanceCounter();
 #endif
-        run_();
 #ifdef RETROU_FBNEO
+        const uint64_t nowUs = static_cast<uint64_t>(started * 1000000.0 / SDL_GetPerformanceFrequency());
+        const unsigned steps = frame_clock_.due(nowUs, core_fps_);
+        for (unsigned step = 0; step < steps; ++step) {
+            if (step) {
+                if (vpad_sample_seq_) vpad_sample_used_ = vpad_sample_seq_ - 1;
+                if (wpad_samples_seq_) wpad_samples_used_ = wpad_samples_seq_ - 1;
+            }
+            render_enabled_ = step + 1 == steps;
+            if (audio_buffer_status_.callback && audio_device_) {
+                const unsigned queued = SDL_GetQueuedAudioSize(audio_device_);
+                const unsigned capacity = static_cast<unsigned>(audio_device_rate_) * 4u * audio_minimum_ms_ / 1000;
+                const unsigned low = static_cast<unsigned>(audio_device_rate_ * 4.0 / core_fps_);
+                audio_buffer_status_.callback(SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING,
+                    capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
+            }
+            run_();
+        }
+        render_enabled_ = true;
         const double ms = (SDL_GetPerformanceCounter() - started) * 1000.0 / SDL_GetPerformanceFrequency();
         perf_run_ms_ += ms; perf_max_ms_ = std::max(perf_max_ms_, ms);
         if (++perf_frames_ == 300) {
@@ -1147,6 +1244,8 @@ void RplCore::runFrame()
                 " queued_ms=" + std::to_string(SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0)));
             perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
         }
+#else
+        run_();
 #endif
     }
     if (frame_count < 3) {
@@ -1228,6 +1327,7 @@ void RplCore::destroyTextures()
 
 void RplCore::unload()
 {
+    setFrontendPaused(true);
     log("RplCore::unload");
     if (loaded_) {
         if (game_loaded_ && unload_game_) {

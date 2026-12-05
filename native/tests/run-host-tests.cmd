@@ -12,6 +12,8 @@ cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native
 if not "%errorlevel%"=="0" exit /b 1
 native\build\library-test-native.exe native/build/library-fixtures
 if not "%errorlevel%"=="0" exit /b 1
+"C:\Users\Lenovo\AppData\Local\Programs\Python\Python311\python.exe" native\tests\fbneo_catalog_test.py
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\image_loader_test.cpp native\src\gx2\gx2_image.cpp /Fo:native\build\ /Fe:native\build\image-loader-native.exe > native\build\image-loader-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\image-loader-native.exe native/build/image-loader-data

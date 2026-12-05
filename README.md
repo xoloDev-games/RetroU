@@ -1,5 +1,12 @@
 # RetroU
 
+Rama FBNeo del 2026-12-05: otras placas arcade se ubican en
+`sd:/retrou/roms/neogeo/`; Pocket/Color conserva `roms/pocket/` y CPS
+`roms/cps/`. Los hacks registrados usan las mismas carpetas y el nombre de su
+driver. La [guía de instalación y configuración](docs/expansion-usage.md#rom-hacks-y-otras-placas-arcade--rama-del-2026-12-05)
+explica paquetes, diagnóstico con toast y log por juego, patched, IPS y RomData. Esta tanda requiere
+nuevas pruebas Wii U; el release v0.4.0 permanece intacto.
+
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
 Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
 FCEUmm, Snes9x y mGBA mediante Libretro; N64 utiliza el motor Not64 + GLideN64

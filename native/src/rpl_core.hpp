@@ -15,6 +15,9 @@
 #include "msx_keyboard.hpp"
 #include "fbneo_content.hpp"
 #include "audio_near_unity.hpp"
+#include "stick_directions.hpp"
+#include "frame_clock.hpp"
+#include <deque>
 #include <vpad/input.h>
 
 namespace retrou {
@@ -32,14 +35,6 @@ struct CoreActionMap {
 // Pseudo-masks for the stick directions. Same values for the VPAD and WPAD
 // mask spaces; the real button masks of both stay below 0x01000000
 // (VPAD tops out at 0x00040000 STICK_L, WPAD at 0x00020000).
-static constexpr uint32_t kStickSrcUp = 0x01000000u;
-static constexpr uint32_t kStickSrcDown = 0x02000000u;
-static constexpr uint32_t kStickSrcLeft = 0x04000000u;
-static constexpr uint32_t kStickSrcRight = 0x08000000u;
-static constexpr uint32_t kStickRSrcUp = 0x10000000u;
-static constexpr uint32_t kStickRSrcDown = 0x20000000u;
-static constexpr uint32_t kStickRSrcLeft = 0x40000000u;
-static constexpr uint32_t kStickRSrcRight = 0x80000000u;
 
 class RplCore {
 public:
@@ -131,6 +126,8 @@ public:
     }
     void startAudio();
     void stopAudio();
+    void setFrontendPaused(bool paused);
+    void noteFrontendFrame(double totalMs, double presentMs);
 
     bool loaded() const { return loaded_; }
     const std::string &name() const { return name_; }
@@ -199,6 +196,16 @@ private:
     NearUnityAudio near_unity_audio_;
     unsigned perf_frames_ = 0;
     double perf_run_ms_ = 0, perf_max_ms_ = 0, perf_audio_wait_ms_ = 0;
+    double core_fps_ = 60;
+    FrameClock frame_clock_;
+    bool frontend_paused_ = true, render_enabled_ = true;
+    unsigned audio_minimum_ms_ = 80;
+    retro_audio_buffer_status_callback audio_buffer_status_{};
+    mutable std::deque<std::string> runtime_log_;
+    mutable unsigned runtime_log_dropped_ = 0;
+    void flushRuntimeLog() const;
+    unsigned perf_front_frames_ = 0;
+    double perf_front_total_ = 0, perf_front_max_ = 0, perf_present_max_ = 0;
     CoreOptions core_options_;
     CoreOptions initial_core_options_;
 #ifdef RETROU_ATARI_MULTI
@@ -247,7 +254,7 @@ private:
     std::array<SDL_GameController *, 4> controllers_ = {nullptr, nullptr, nullptr, nullptr};
     uint16_t input_state_ = 0;
     std::array<uint16_t, 4> input_states_{};
-#ifdef RETROU_ATARI2600
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
     std::array<std::array<int16_t, 4>, 4> analog_states_{};
 #endif
     bool input_diag_pending_ = true;

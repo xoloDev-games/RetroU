@@ -8,6 +8,16 @@
 
 namespace retrou {
 struct ZipFingerprint { uint32_t size, crc; };
+inline uint64_t zipMetadataSignature(std::vector<ZipFingerprint> members, unsigned &count) {
+    members.erase(std::remove_if(members.begin(), members.end(), [](const ZipFingerprint &m) { return !m.size || !m.crc; }), members.end());
+    std::sort(members.begin(), members.end(), [](const ZipFingerprint &a, const ZipFingerprint &b) { return a.size != b.size ? a.size < b.size : a.crc < b.crc; });
+    members.erase(std::unique(members.begin(), members.end(), [](const ZipFingerprint &a, const ZipFingerprint &b) { return a.size == b.size && a.crc == b.crc; }), members.end());
+    count = static_cast<unsigned>(members.size());
+    uint64_t hash = 14695981039346656037ull;
+    for (const auto &m : members) for (uint32_t value : {m.size, m.crc})
+        for (unsigned shift = 0; shift < 32; shift += 8) hash = (hash ^ ((value >> shift) & 255)) * 1099511628211ull;
+    return hash;
+}
 // Read metadata only: no extraction, allocations bounded, endian-independent on Wii U.
 inline bool zipFingerprints(const std::string &path, std::vector<ZipFingerprint> &out)
 {
