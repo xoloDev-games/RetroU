@@ -1,5 +1,10 @@
 # N64-20 — aspecto y escalado posteriores a v0.4.0
 
+**Resultado 2026-12-05: N64-20 aprobado por el usuario** al confirmar todas
+las pruebas pendientes en Wii U WUHB/Aroma. Se integra con FBNeo en v0.5.0.
+El texto siguiente conserva la investigación y el procedimiento histórico;
+no queda una prueba abierta de esta ronda.
+
 La liberación estable [v0.4.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0)
 conserva los ejecutables aprobados por el usuario y la incidencia conocida de
 vídeo N64. Esta corrección pertenece a `codex/n64-video-options`; no modifica
@@ -18,7 +23,7 @@ el aspecto; **Entero** conserva los píxeles originales con el mayor factor
 entero que cabe. Si no cabe ni un factor 1, usa Ajustar. TV y GamePad pueden
 mostrar tamaños distintos con Entero debido a sus resoluciones diferentes.
 
-## Pruebas pendientes en Wii U
+## Procedimiento de pruebas en Wii U
 
 Usar `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb` recompilado de esta rama.
 Cambiar ajustes en la biblioteca antes de abrir la ROM; cerrar el juego para

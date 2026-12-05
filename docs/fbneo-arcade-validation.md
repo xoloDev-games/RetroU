@@ -1,9 +1,15 @@
 # FBNeo arcade, input y audio — pruebas del 2026-12-05
 
+**Resultado 2026-12-05: todas las pruebas OK según el usuario**, en continuidad
+con Wii U WUHB/Aroma. FB-HACK-1/2, CTRL-16, FB-AUD-2, FB-PERF-1 y FB-ARC-1
+quedan aprobados para v0.5.0, junto con N64-20 de su suite. No se infieren
+juegos, duraciones o FPS individuales. La descripción siguiente conserva el
+procedimiento utilizado; no es una nueva lista de pendientes.
+
 Solo **Wii U con WUHB/Aroma**. No se solicita RPX/Tiramisu. La confirmación
 previa del usuario cubre globalmente los hacks preparados sin cambios de código,
-sin lista individual; no valida las modificaciones nuevas. Conker es un reporte
-de tercero pendiente de reproducir. N64-20 sigue pendiente en su rama separada.
+sin lista individual. Conker es un reporte de tercero sin reproducción específica;
+no se atribuye una corrección de ese hack a la confirmación general.
 
 Usar el WUHB FBNeo de esta rama. El instalado durante el diagnóstico corresponde
 por SHA-256 a v0.3.0-atari.1. Conservar configuraciones, ROMs y partidas.

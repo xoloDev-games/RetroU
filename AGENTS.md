@@ -665,3 +665,17 @@ Verificación de este ajuste: stage_pair_fbneo completo y prueba local del
 escáner con 40 omisiones, todas registradas con ruta y motivo; casos de catálogo
 y sugerencias también pasan. Presentación/duración del toast pendiente Wii U.
 2026-12-04: v0.4.0 publicado bajo xoloDev-games, main/tag ffc1d028, cuatro assets con hashes remotos verificados. N64-20 se desarrolla después en `codex/n64-video-options`: setter del adaptador antes vacío conectado a presentación por aspecto/escala atómicos, marcos independientes TV/DRC y espera GPU antes de reemplazar dimensiones. Sin reconstruir GLideN64 ni cambiar FOV. La nueva suite `docs/n64-video-validation.md` sigue pendiente de Wii U WUHB/Aroma; no convertir compilación/pruebas host en OK físico ni actualizar el ZIP estable con este cambio. El usuario pide hibernar al terminar mediante `shutdown /h`, autorización posterior que sustituye la restricción histórica de hibernación.
+
+
+## Liberación v0.5.0 autorizada — 2026-12-05
+
+El usuario confirma todas las pruebas OK en continuidad con Wii U WUHB/Aroma:
+FB-HACK-1/2, CTRL-16, FB-AUD-2, FB-PERF-1, FB-ARC-1 y N64-20. Autoriza
+integrar en main y publicar nueva versión bajo xoloDev-games. Esta instrucción
+prevalece sobre los estados pendientes y prohibiciones históricas de publicar
+estas dos ramas. Preservar los 14 ejecutables aprobados y verificar sus hashes;
+fuentes de nueve motores, C-BIOS libre, licencias y documentación actualizada.
+Once suites host combinadas cubren FBNeo y geometría N64. No inventar resultados
+individuales, juegos, tiempos, FPS ni una reproducción específica de Conker.
+REL-4 permanece descartado. No operar Cemu, escribir en SD, hibernar ni iniciar
+SEGA/netplay por esta liberación. Registro docs/hardware-release-v0.5.0.md.

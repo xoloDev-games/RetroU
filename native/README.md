@@ -1,4 +1,10 @@
-# Seis apps — v0.2.2
+# Siete apps — v0.5.0
+
+Ronda FBNeo y vídeo N64 confirmada por el usuario el 2026-12-05 en Wii U
+WUHB/Aroma. Integración para v0.5.0; se conservan los catorce ejecutables
+aprobados y las fuentes correspondientes de nueve motores. RPX/Tiramisu se
+distribuye sin afirmar validación física, descartada como REL-4.
+[Registro vigente](../docs/hardware-release-v0.5.0.md).
 
 ## Rama FBNeo arcade/input/audio — 2026-12-05
 

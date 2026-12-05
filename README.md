@@ -1,11 +1,11 @@
 # RetroU
 
-Rama FBNeo del 2026-12-05: otras placas arcade se ubican en
+Novedades v0.5.0: otras placas arcade de FBNeo se ubican en
 `sd:/retrou/roms/neogeo/`; Pocket/Color conserva `roms/pocket/` y CPS
 `roms/cps/`. Los hacks registrados usan las mismas carpetas y el nombre de su
 driver. La [guía de instalación y configuración](docs/expansion-usage.md#rom-hacks-y-otras-placas-arcade--rama-del-2026-12-05)
-explica paquetes, diagnóstico con toast y log por juego, patched, IPS y RomData. Esta tanda requiere
-nuevas pruebas Wii U; el release v0.4.0 permanece intacto.
+explica paquetes, diagnóstico con toast y log por juego, patched, IPS y RomData.
+La ronda FBNeo y los ajustes de vídeo N64 están confirmados en Wii U WUHB/Aroma.
 
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
 Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
@@ -22,9 +22,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.4.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.5.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
-**Las siete apps, Atari 2600 y los ajustes de menú/estados N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.4.0.md); [validación](docs/hardware-release-v0.4.0.md).
+**Las siete apps, Atari multicore y las mejoras FBNeo/vídeo N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.5.0.md); [validación](docs/hardware-release-v0.5.0.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
