@@ -1,5 +1,10 @@
 # RetroU
 
+Rama de pruebas `codex/unicode-rom-paths`: normalización de nombres con tildes
+y ñ, con toast y omisión de colisiones para corregirlas manualmente. Conserva
+los archivos conflictivos y los datos anteriores. [Comportamiento y suite Wii U](docs/rom-name-normalization.md).
+Todavía sin validación física de esta ronda; el release v0.5.0 permanece intacto.
+
 Novedades v0.5.0: otras placas arcade de FBNeo se ubican en
 `sd:/retrou/roms/neogeo/`; Pocket/Color conserva `roms/pocket/` y CPS
 `roms/cps/`. Los hacks registrados usan las mismas carpetas y el nombre de su

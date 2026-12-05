@@ -1,5 +1,14 @@
 # Siete apps — v0.5.0
 
+Rama `codex/unicode-rom-paths`: `rom_paths.cpp` recupera nombres FAT16/32 para
+el escáner, usa alias SFN/rutas comprobadas y operaciones SDK para normalizar.
+`rom_name_policy.hpp` separa la política de colisiones; no sobrescribe ROMs ni
+añade sufijos. Diario previo y reconciliación al reiniciar, compatibilidad de
+referencias y migración conservadora de datos. N64 valida antes de ceder GX2.
+Doce suites host incluyen FAT16/FAT32, MBR, LFN/SFN, metadatos corruptos,
+colisiones reales, reinicio y persistencia. No equivale a Wii U; suite en
+[rom-name-normalization.md](../docs/rom-name-normalization.md).
+
 Ronda FBNeo y vídeo N64 confirmada por el usuario el 2026-12-05 en Wii U
 WUHB/Aroma. Integración para v0.5.0; se conservan los catorce ejecutables
 aprobados y las fuentes correspondientes de nueve motores. RPX/Tiramisu se

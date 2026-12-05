@@ -1,6 +1,9 @@
 #include "atari_family.hpp"
 #include "retrou_data.hpp"
 #include "asset_names.hpp"
+#include "rom_paths.hpp"
+#include "rom_name_policy.hpp"
+#include "rom_settings.hpp"
 
 #include <whb/sdcard.h>
 
@@ -89,7 +92,7 @@ std::string stripExtension(const std::string &name);
 void scanTrace(const Library &library, const std::string &system, const std::string &stage)
 {
 #if defined(__wiiu__)
-    const std::string path = library.sd_root + "/retrou/retrou_" + system + ".log";
+    const std::string path = library.sd_root + "/retrou/retrou_" + (system == "atari" ? "atari2600" : system) + ".log";
     if (FILE *out = std::fopen(path.c_str(), "a")) {
         std::fprintf(out, "rom_scan %s count=%u\n", stage.c_str(), static_cast<unsigned>(library.roms.size()));
         std::fclose(out);
@@ -114,7 +117,24 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
 {
     if (depth > 8) return;
     scanTrace(library, system, "directory_begin " + root);
+    struct Item { std::string name; struct stat info; };
+    std::vector<Item> items;
+    std::vector<RomPathEntry> nativeItems;
+    const int nativeResult = library.normalize_names ? nativeRomDirectory(root, nativeItems) : 0;
+    if (nativeResult < 0) {
+        ++library.name_failures;
+        scanTrace(library, system, "name_error directory=\"" + root + "\" reason=error_al_leer_metadatos_FAT"); return;
+    }
+    if (nativeResult > 0) for (const auto &item : nativeItems) {
+        if (item.name.empty() || item.name.front() == '.') continue;
+        struct stat info{}; info.st_mode = item.directory ? S_IFDIR : S_IFREG;
+        info.st_size = static_cast<decltype(info.st_size)>(item.size);
+        items.push_back({item.name, info});
+        if (!item.directory) ++library.previous_aliases[legacyRomPath(originalRomPath(joinPath(root, item.name)))];
+    }
+    else {
     DIR *dir = opendir(root.c_str()); if (!dir) return;
+    errno = 0;
     while (auto *entry = readdir(dir)) {
         const std::string name = entry->d_name;
         if (name.empty() || name[0] == '.') continue;
@@ -126,6 +146,48 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
 #else
         if (stat(path.c_str(), &info)) continue;
 #endif
+        items.push_back({name, info});
+        if (library.normalize_names && !S_ISDIR(info.st_mode))
+            ++library.previous_aliases[legacyRomPath(originalRomPath(path))];
+    }
+    const int enumerationError = errno;
+    closedir(dir);
+    if (enumerationError == ENAMETOOLONG)
+        scanTrace(library, system, "name_error reason=nombre_demasiado_largo directory=" + root);
+    }
+    std::vector<std::string> names; for (const auto &item : items) names.push_back(item.name);
+    const auto decisions = planRomNames(names);
+    for (size_t itemIndex = 0; itemIndex < items.size(); ++itemIndex) {
+        const auto &item = items[itemIndex]; const auto &decision = decisions[itemIndex];
+        std::string name = item.name;
+        struct stat info = item.info;
+        const bool eligible = S_ISDIR(info.st_mode) || isRomExtension(name, system == "atari" ? platform : system) ||
+            (system == "fbneo" && endsWithNoCase(name, ".bin"));
+        if (library.normalize_names && eligible && decision.conflict) {
+            ++library.name_conflicts; ++library.omitted;
+            const std::string issue = "Nombre duplicado: " + joinPath(root, name) + " -> " + decision.normalized + "; corrige el nombre manualmente";
+            if (library.scan_issues.size() < 32) library.scan_issues.push_back(issue);
+            scanTrace(library, system, "name_conflict " + issue); continue;
+        }
+        if (library.normalize_names && eligible && hasNonAscii(name) && !decision.change) {
+            ++library.name_failures; ++library.omitted;
+            scanTrace(library, system, "name_error path=\"" + joinPath(root, name) + "\" reason=caracteres_no_normalizables corrige_el_nombre_manualmente");
+            continue;
+        }
+        if (library.normalize_names && eligible && decision.change) {
+            const std::string from = joinPath(root, name), to = joinPath(root, decision.normalized);
+            std::string error;
+            if (!renameRomPath(from, to, error)) {
+                ++library.name_failures; ++library.omitted;
+                const std::string issue = "No se pudo normalizar " + from + ": " + error;
+                if (library.scan_issues.size() < 32) library.scan_issues.push_back(issue);
+                scanTrace(library, system, "name_error " + issue); continue;
+            }
+            recordRomNameChange({from, to, S_ISDIR(info.st_mode)});
+            ++library.names_normalized; name = decision.normalized;
+            scanTrace(library, system, "name_normalized from=\"" + from + "\" to=\"" + to + "\"");
+        }
+        const std::string path = joinPath(root, name);
         if (S_ISDIR(info.st_mode)) { scanDirectory(library, path, system, platform, depth + 1); continue; }
         if (!S_ISREG(info.st_mode) || !isRomExtension(name, system == "atari" ? platform : system)) continue;
         if (system == "atari" && !atariContentFile(path, platform, info.st_size)) continue;
@@ -133,6 +195,8 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         std::string driver = stem; std::transform(driver.begin(), driver.end(), driver.begin(), [](unsigned char c) { return std::tolower(c); });
         if (system == "fbneo" && (driver == "neogeo" || driver == "aes" || driver == "neocdz" || driver == "neocd" || driver == "ngp" || driver == "ngp_ngp")) continue;
         RomEntry rom; rom.title = displayUtf8(stem); rom.path = path;
+        const std::string previous = originalRomPath(path);
+        if (library.normalize_names && previous != path) rom.previous_path = previous;
         rom.system = system; rom.platform = platform; rom.driver = driver;
         if (system == "msx" && endsWithNoCase(name, ".mx2")) rom.platform = "msx2";
         if (system == "fbneo") {
@@ -218,7 +282,6 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         library.roms.push_back(std::move(rom));
         if (library.roms.size() % 64 == 0) scanTrace(library, system, "progress " + path);
     }
-    closedir(dir);
     scanTrace(library, system, "directory_done " + root);
 }
 
@@ -245,9 +308,13 @@ std::string mountSd()
     return "sd:";
 }
 
-void scanRoms(Library &library, const std::string &system)
+void scanRoms(Library &library, const std::string &system, bool normalizeNames)
 {
     library.omitted = 0; library.scan_issues.clear();
+    library.name_conflicts = library.name_failures = library.names_normalized = 0;
+    library.previous_aliases.clear();
+    library.normalize_names = normalizeNames;
+    if (normalizeNames) beginRomNameScan(library.sd_root, system == "atari" ? "atari2600" : system);
     library.roms.clear();
     const std::string base = joinPath(joinPath(library.sd_root, "retrou"), "roms");
     auto scan = [&](const std::string &folder, const std::string &platform) {
@@ -272,7 +339,8 @@ void scanRoms(Library &library, const std::string &system)
                 row >> std::quoted(line); }
             if (line.empty()) continue;
             const std::string parent = rom.path.substr(0, rom.path.find_last_of('/'));
-            subordinate.insert(normalizedPath(joinPath(parent, line)));
+            std::replace(line.begin(), line.end(), '\\', '/');
+            subordinate.insert(redirectedRomPath(normalizedPath(joinPath(parent, line))));
         }
     }
     if (!subordinate.empty()) library.roms.erase(std::remove_if(library.roms.begin(), library.roms.end(), [&](const RomEntry &rom) {
@@ -283,6 +351,77 @@ void scanRoms(Library &library, const std::string &system)
               [](const RomEntry &a, const RomEntry &b) {
                   return a.title < b.title;
               });
+}
+
+void migrateNormalizedRomData(Library &library, const std::string &system)
+{
+    auto oldAliases = library.previous_aliases;
+    if (oldAliases.empty()) for (const auto &rom : library.roms)
+        ++oldAliases[legacyRomPath(rom.previous_path.empty() ? rom.path : rom.previous_path)];
+    auto copy = [&](const std::string &from, const std::string &to) {
+        struct stat info{};
+        if (from == to || !stat(to.c_str(), &info)) return;
+        std::ifstream input(from, std::ios::binary); if (!input) return;
+        if (!makeDataDirectory(to.substr(0, to.find_last_of('/')))) {
+            ++library.name_failures; scanTrace(library, system, "name_data_migration_failed directory=" + to); return;
+        }
+        const std::string temp = to + ".name-migration.tmp";
+        std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+        char bytes[16384];
+        while (input.read(bytes, sizeof(bytes)) || input.gcount()) output.write(bytes, input.gcount());
+        output.flush(); bool ok = input.eof() && output.good(); output.close(); ok = ok && !output.fail(); input.close();
+        if (!ok || !stat(to.c_str(), &info) || std::rename(temp.c_str(), to.c_str())) {
+            std::remove(temp.c_str()); ++library.name_failures; scanTrace(library, system, "name_data_migration_failed target=" + to); return;
+        }
+        scanTrace(library, system, "name_data_copied from=\"" + from + "\" to=\"" + to + "\" original_conservado=1");
+    };
+    auto stem = [](const std::string &path) {
+        const size_t slash = path.find_last_of('/');
+        return stripExtension(path.substr(slash == std::string::npos ? 0 : slash + 1));
+    };
+    for (const auto &rom : library.roms) {
+        if (rom.previous_path.empty()) continue;
+        const std::string dataSystem = system == "atari2600" ? atariDataNamespace(rom.platform) : system;
+        const std::string config = library.sd_root + "/retrou/config/" + dataSystem;
+        const auto options = romOptionsPath(library.sd_root, dataSystem, rom.path);
+        const auto hash = options.substr(options.find_last_of('/') + 1, 16);
+        std::vector<std::string> originals{rom.previous_path};
+        const auto legacy = legacyRomPath(rom.previous_path);
+        if (legacy != rom.previous_path && oldAliases[legacy] == 1) originals.push_back(legacy);
+        else if (legacy != rom.previous_path) scanTrace(library, system, "name_data_ambiguous legacy=" + legacy + " datos_no_asignados_a_otro_juego=1");
+        for (const auto &old : originals) {
+            const auto oldOptions = romOptionsPath(library.sd_root, dataSystem, old);
+            const auto oldHash = oldOptions.substr(oldOptions.find_last_of('/') + 1, 16);
+            for (const char *suffix : {"", ".bak"}) {
+                copy(oldOptions + suffix, options + suffix);
+                copy(config + "/rom-maps/" + pathHash(old) + ".conf" + suffix,
+                     config + "/rom-maps/" + pathHash(rom.path) + ".conf" + suffix);
+            }
+            RomEntry oldEntry = rom; oldEntry.title = stem(old);
+            const auto oldCover = coverPath(library.sd_root, system, romAssetTitle(oldEntry));
+            const auto newCover = coverPath(library.sd_root, system, romAssetTitle(rom));
+            copy(oldCover, newCover);
+            auto oldBackdrop = oldCover, newBackdrop = newCover;
+            const auto oldPart = oldBackdrop.find("/thumbnails/"), newPart = newBackdrop.find("/thumbnails/");
+            if (oldPart != std::string::npos && newPart != std::string::npos) {
+                oldBackdrop.replace(oldPart, 12, "/backdrops/"); newBackdrop.replace(newPart, 12, "/backdrops/");
+                copy(oldBackdrop, newBackdrop);
+            }
+            if (system == "n64") continue; // Not64 data uses the ROM's own identity.
+            const bool hashed = system == "msx" || system == "fbneo" ||
+                (system == "atari2600" && rom.platform != "atari2600");
+            const std::string save = library.sd_root + "/retrou/saves/" + dataSystem + "/save/";
+            const std::string snap = library.sd_root + "/retrou/snap/" + system + "/";
+            const std::string oldSave = save + ((system == "msx" || system == "fbneo") ? rom.platform + "/" + oldHash + "/" : "");
+            const std::string newSave = save + ((system == "msx" || system == "fbneo") ? rom.platform + "/" + hash + "/" : "");
+            for (const char *suffix : {".srm", ".srm.bak"}) copy(oldSave + stem(old) + suffix, newSave + stem(rom.path) + suffix);
+            for (int slot = 1; slot <= 4; ++slot) for (const char *suffix : {".state", ".png"}) {
+                const std::string oldStem = hashed ? rom.platform + "-" + oldHash : stem(old);
+                const std::string newStem = hashed ? rom.platform + "-" + hash : rom.title;
+                copy(snap + oldStem + "-" + std::to_string(slot) + suffix, snap + newStem + "-" + std::to_string(slot) + suffix);
+            }
+        }
+    }
 }
 
 const char *platformLabel(const std::string &platform)
@@ -331,11 +470,15 @@ std::string favoritesPath(const std::string &sdRoot, const std::string &system)
 
 void loadFavorites(Library &library, const std::string &system)
 {
+    auto oldAliases = library.previous_aliases;
+    if (oldAliases.empty()) for (const auto &rom : library.roms)
+        ++oldAliases[legacyRomPath(rom.previous_path.empty() ? rom.path : rom.previous_path)];
     std::ifstream in(favoritesPath(library.sd_root, system));
     std::string path;
     while (std::getline(in, path)) {
         for (RomEntry &rom : library.roms) {
-            if (rom.path == path) {
+            if (rom.path == path || (!rom.previous_path.empty() && (rom.previous_path == path ||
+                (legacyRomPath(rom.previous_path) == path && oldAliases[path] == 1)))) {
                 rom.favorite = true;
             }
         }

@@ -1,5 +1,35 @@
 # PENDIENTES.md — RetroU
 
+## Normalización de nombres y colisiones — autorizado 2026-12-05
+
+Rama `codex/unicode-rom-paths` desde main v0.5.0. El usuario autoriza corregir
+la normalización automática de ROMs/carpetas con tildes en todas las apps,
+conservando configuración y guardados. La decisión posterior sustituye el
+soporte Unicode transparente: í→i, ñ→n, ü→u. Si existe el destino se conserva;
+si dos candidatos convergen, ambos se omiten y se pide corrección manual con
+toast y log. No se generan sufijos ni se sobrescriben juegos. El log del Conker latino
+usa `mal d_a` y termina en stage=3/result=-1; la SD contiene `mal día`, 64 MiB,
+SHA-256 a196033de6672c222cbe375be9085ca51887667b7a7c01efd4c23b81f5b05a7e.
+El hack aún no llegó al motor. No atribuir una incompatibilidad de emulación.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| ROM-3 | Normalizar tildes y ñ en archivos/carpetas usando nombres FAT originales y una ruta SDK comprobada | 🔧 Compilación de siete apps y doce suites locales OK; pendiente Wii U |
+| ROM-4 | Conservar favoritos, mapas, opciones, SRAM, estados, miniaturas y portadas; error N64 antes de ceder gráficos | 🔧 Pruebas locales de persistencia y no sobrescritura OK; pendiente Wii U |
+| ROM-5 | Colisiones tras normalizar: conservar destino existente, omitir candidatos, toast y detalle por archivo | 🔧 Política implementada y probada localmente; pendiente Wii U |
+| N64-21 | Normalizar automáticamente Conker latino y comprobar su ejecución real | 🔧 Fallo de ruta reproducido en hardware; la emulación del hack todavía no está probada |
+
+Solo WUHB/Aroma; REL-4 descartado. El código autorizado renombra en el escaneo
+de la app y registra los cambios antes de ejecutarlos; esta sesión de desarrollo
+no renombra archivos de la SD ni opera Cemu o hiberna. SDK para operaciones de
+archivo; lectura FAT16/32 para recuperar LFN/SFN, sin escrituras crudas ni
+nueva dependencia. Suite: docs/rom-name-normalization.md. Entrega compilada en dist/wiiu/apps;
+aviso de disponibilidad entregado al usuario antes de publicar el pre-release.
+El usuario autoriza publicar un pre-release y responder al issue #1 bajo
+xoloDev-games, después de avisarle que el compilado está listo; confirma que
+no hay que esperar su resultado de hardware para publicar. Conservar pruebas
+pendientes, sin cerrar el issue como resuelto. Main y v0.5.0 permanecen intactos.
+
 ## Liberación v0.5.0 — autorizada 2026-12-05
 
 El usuario confirma todas las pruebas pendientes OK y solicita la nueva

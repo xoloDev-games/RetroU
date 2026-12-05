@@ -8,7 +8,7 @@ cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_s
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data
 if not "%errorlevel%"=="0" exit /b 1
-cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native\tests\support /I native\src /I native\build\generated native\tests\library_test.cpp native\src\gx2\retrou_data.cpp /Fo:native\build\ /Fe:native\build\library-test-native.exe > native\build\library-test-build.log 2>&1
+cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native\tests\support /I native\src /I native\build\generated native\tests\library_test.cpp native\src\gx2\retrou_data.cpp native\src\rom_paths.cpp native\src\rom_settings.cpp /Fo:native\build\ /Fe:native\build\library-test-native.exe > native\build\library-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\library-test-native.exe native/build/library-fixtures
 if not "%errorlevel%"=="0" exit /b 1
@@ -49,3 +49,7 @@ if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\atari_family_test.cpp /Fo:native\build\ /Fe:native\build\atari-family-test.exe > native\build\atari-family-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\atari-family-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native\tests\support /I native\src /I native\build\generated native\tests\rom_names_test.cpp native\src\gx2\retrou_data.cpp native\src\rom_paths.cpp native\src\rom_settings.cpp /Fo:native\build\ /Fe:native\build\rom-names-test.exe > native\build\rom-names-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\rom-names-test.exe native/build/rom-name-fixtures

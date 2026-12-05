@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <errno.h>
 
 /* Not64's platform storage and generated-code small-data base. */
 char our64_mem2[OUR64_MEM2_SIZE] __attribute__((aligned(64)));
@@ -189,7 +190,14 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
         !rom_path[0])
         return -1;
     if (host->on_stage) host->on_stage(host->user, 3);
-    if (stat(rom_path, &st) || st.st_size <= 0x1000 || st.st_size > UINT32_MAX) return -1;
+    const int file_status = stat(rom_path, &st);
+    if (file_status || st.st_size <= 0x1000 || st.st_size > UINT32_MAX) {
+        const int failure = file_status ? errno : EINVAL;
+        char log_path[512]; snprintf(log_path, sizeof(log_path), "%s/../retrou_n64.log", root);
+        FILE *out = fopen(log_path, "a");
+        if (out) { fprintf(out, "N64 preflight fallo path=\"%s\" errno=%d (%s)\n", rom_path, failure, strerror(failure)); fclose(out); }
+        return -1;
+    }
     if (host->on_stage) host->on_stage(host->user, 4);
     if (OSGetCoreId() != OSGetCodegenCore()) return -2;
     if (host->on_stage) host->on_stage(host->user, 5);
