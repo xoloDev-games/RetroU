@@ -679,3 +679,48 @@ Once suites host combinadas cubren FBNeo y geometría N64. No inventar resultado
 individuales, juegos, tiempos, FPS ni una reproducción específica de Conker.
 REL-4 permanece descartado. No operar Cemu, escribir en SD, hibernar ni iniciar
 SEGA/netplay por esta liberación. Registro docs/hardware-release-v0.5.0.md.
+
+## Normalización de nombres aprobada — 2026-12-05
+
+El usuario autoriza la corrección general y después elige normalizar nombres
+físicos al escanear (í→i, ñ→n, ü→u), en lugar de exigir soporte transparente de
+todos los nombres Unicode. Solicita omitir candidatos que colisionan, mostrar
+toast y pedir corrección manual: mantener el destino canónico existente, o
+ambos candidatos sin renombrar si ninguno es canónico. No generar sufijos,
+eliminar juegos ni sobrescribir archivos. Se registran ROM-3/4/5 y N64-21;
+suite docs/rom-name-normalization.md. No marcar hardware por pruebas host.
+
+WUT copia el nombre de FSAReadDir; el log Conker usa mal d_a, aunque en FAT
+existe mal día. Un lector propio FAT16/32 de solo lectura recupera LFN/SFN;
+el SDK realiza los renombrados con registro previo y destino comprobado. No
+escribir sectores crudos ni añadir dependencias. Conservar favoritos y copiar
+datos inequívocos sin reemplazar destinos ni eliminar originales. Not64 conserva
+su identidad interna; preflight de ruta/errno antes de ceder GX2. count_per_op=2
+se conserva. Sin operaciones Cemu ni renombrados en la SD desde las herramientas.
+
+El usuario autoriza un pre-release desde codex/unicode-rom-paths y una respuesta
+al issue #1, con diagnóstico del nombre y recomendaciones/reglas de nombres.
+Avisarle primero al estar listo el compilado para Wii U; ha confirmado que no
+es necesario esperar su resultado físico antes de publicar. Mantener main y
+v0.5.0 estables intactos, y el issue abierto hasta nueva evidencia. No hibernar.
+
+Verificación local de normalización: stage_apps completo, siete pares WUHB/RPX
+iguales a native/build por SHA-256 y doce suites host aprobadas. Se avisó al
+usuario que el compilado N64/siete apps está listo antes de publicar el pre-release
+autorizado v0.5.1-rc.1. ROM-3/4/5 y N64-21 siguen pendientes de Wii U; no
+se renombraron archivos en E: desde herramientas. v0.5.0 conserva sus hashes.
+
+
+## v0.5.1: resultado Conker y liberación autorizada — 2026-12-05
+
+La instrucción más reciente sustituye el pre-release pendiente: el usuario
+confirmó en Wii U WUHB/Aroma que Conker con tilde no se ejecuta y muestra
+aviso para revisar el log; la misma ROM copiada con nombre ASCII funciona.
+N64-21 aprobado como rechazo controlado y compatibilidad con nombre seguro.
+No marcar ROM-3/4/5 como aprobados: no se confirmó normalización automática,
+colisiones ni migración general. Autoriza cerrar issue #1 como resuelto con
+la recomendación de evitar caracteres especiales y la excepción de ruta,
+integrar y publicar v0.5.1 estable bajo xoloDev-games. Conservar código/binarios
+ya compilados, fuentes y licencias. Al terminar ejecutar shutdown /h; esta
+autorización sustituye la restricción histórica de hibernación. Sin operar
+Cemu ni renombrar ROMs desde herramientas. Ver docs/hardware-release-v0.5.1.md.

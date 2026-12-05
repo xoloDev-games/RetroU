@@ -273,6 +273,7 @@ function(add_gx2_retrou target system label app_name core)
         src/core_options.cpp
         src/msx_keyboard.cpp
         src/rom_settings.cpp
+        src/rom_paths.cpp
         src/gx2/gx2_core_test_main.cpp
         src/gx2/gx2_renderer.cpp
         src/gx2/gx2_text.cpp
@@ -406,6 +407,7 @@ add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     src/n64/n64_video.cpp
     src/n64/n64_input.cpp
     src/n64/n64_session.cpp
+    src/rom_paths.cpp
     src/core_options.cpp
     src/msx_keyboard.cpp
     src/rom_settings.cpp

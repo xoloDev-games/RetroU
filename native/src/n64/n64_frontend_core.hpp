@@ -3,6 +3,10 @@
 #include "n64_session.hpp"
 #include "n64_video.h"
 #include "rpl_core.hpp" // RetroU's physical action maps and frontend types
+#include <cerrno>
+#include <cstring>
+#include <sys/stat.h>
+#include <cstdio>
 
 #include <padscore/wpad.h>
 
@@ -25,6 +29,22 @@ public:
     {
         if (path.empty() || running_) {
             error = "No se puede abrir la ROM N64";
+            return false;
+        }
+        struct stat file{};
+        const int fileStatus = path.size() >= 512 ? -1 : stat(path.c_str(), &file);
+        if (path.size() >= 512 || fileStatus || !S_ISREG(file.st_mode) ||
+            file.st_size <= 0x1000 || uint64_t(file.st_size) > UINT32_MAX) {
+            const int failure = path.size() >= 512 ? ENAMETOOLONG : fileStatus ? errno : EINVAL;
+            error = "No se pudo abrir el archivo N64. Revisa el nombre/ruta y el log.";
+            for (const char *name : {"retrou_n64.log", "retrou_rpx.log"}) {
+                const std::string log = "/vol/external01/retrou/" + std::string(name);
+                if (FILE *out = std::fopen(log.c_str(), "a")) {
+                    std::fprintf(out, "N64 archivo rechazado path=\"%s\" errno=%d (%s) bytes=%lld\n",
+                        path.c_str(), failure, std::strerror(failure), static_cast<long long>(file.st_size));
+                    std::fclose(out);
+                }
+            }
             return false;
         }
         romPath_ = path;

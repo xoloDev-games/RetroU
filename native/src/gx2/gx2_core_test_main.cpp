@@ -11,6 +11,7 @@
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
+#include "rom_paths.hpp"
 #include "msx_keyboard.hpp"
 #include "frame_pixel.hpp"
 #include "atari_controls.hpp"
@@ -1492,12 +1493,16 @@ int main()
     initUiAudio(audioOutput);
     bootLog("audio_ready");
     bootLog("rom_scan_begin");
+    std::string pathStatus;
+    installUnicodeRomPaths(library.sd_root, pathStatus);
+    bootLog(("rom_paths " + pathStatus).c_str());
 #ifdef RETROU_ATARI_MULTI
-    scanRoms(library, "atari");
+    scanRoms(library, "atari", true);
 #else
-    scanRoms(library, RETROU_CORE_SYSTEM);
+    scanRoms(library, RETROU_CORE_SYSTEM, true);
 #endif
     bootLog("rom_scan_ready");
+    migrateNormalizedRomData(library, RETROU_CORE_SYSTEM);
     loadFavorites(library, RETROU_CORE_SYSTEM);
     int themeIndex = loadThemeIndex(library.sd_root);
     int videoAspect = 0;
@@ -2290,10 +2295,8 @@ core.setPortDevices(n64Devices, slotChannels);
     };
     bool coreMenu = false;
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
-#ifdef RETROU_FBNEO
     bool scanToastStarted = false;
     Uint32 scanToastStartedAt = 0;
-#endif
     int coreMenuIndex = 0;
     int slotMode = 0; // 0 = menú, 1 = guardar, 2 = cargar
     int slotIndex = 0;
@@ -4522,19 +4525,27 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             text::drawText("ZL/ZR Sistema", 28, 57, 15, muted);
         }
+        bool scanNotice = library.name_conflicts || library.name_failures;
 #ifdef RETROU_FBNEO
-        if (library.omitted && !inGame && !settingsOpen && !romOptionsOpen &&
-            !mapMode && !orderMode && !searchActive && error.empty() && !g_biosDownloading) {
+        scanNotice = scanNotice || library.omitted;
+#endif
+        bool biosBusy = false;
+#if defined(RETROU_FBNEO) || defined(RETROU_MSX)
+        biosBusy = g_biosDownloading;
+#endif
+        if (scanNotice && !inGame && !settingsOpen && !romOptionsOpen &&
+            !mapMode && !orderMode && !searchActive && error.empty() && !biosBusy) {
             const Uint32 now = SDL_GetTicks();
             if (!scanToastStarted) { scanToastStarted = true; scanToastStartedAt = now; }
             if (Uint32(now - scanToastStartedAt) < 7000) {
                 drawRoundRect(190, 562, 900, 76, 12, Color{70,48,20,245});
-                const std::string notice = "Se omitieron " + std::to_string(library.omitted) + " juegos de la biblioteca.";
+                const std::string notice = library.name_conflicts ? "Nombres duplicados: corrigelos manualmente en la SD." :
+                    library.name_failures ? "Algunos nombres requieren correccion manual en la SD." :
+                    "Se omitieron " + std::to_string(library.omitted) + " juegos de la biblioteca.";
                 text::drawText(text::fitText(notice.c_str(), 19, 850).c_str(), 215, 573, 19, white);
-                text::drawText("Detalle por juego y motivo en retrou/retrou_fbneo.log", 215, 604, 17, white);
+                text::drawText("Archivos omitidos. Detalle en retrou/retrou_" RETROU_CORE_SYSTEM ".log", 215, 604, 17, white);
             }
         }
-#endif
         if (inGame && coreMenu && !stateToast.message().empty()) {
             drawRoundRect(280, 618, 720, 48, 12,
                           stateToast.error() ? Color{85,25,20,245} : Color{20,60,35,245});
@@ -4575,5 +4586,9 @@ core.setPortDevices(n64Devices, slotChannels);
     uiWatchdog.stop();
     ProcUIShutdown();
     bootLog("procui_shutdown_end");
+#ifndef RETROU_N64_ENGINE
+    core.unload();
+#endif
+    shutdownUnicodeRomPaths();
     return 0;
 }
