@@ -17,6 +17,12 @@ int main(int argc, char **argv) {
         std::ofstream out(root + "/" + name, std::ios::binary); out.write(body.data(), body.size());
     };
     std::vector<retrou::ZipFingerprint> entries;
+    unsigned identityCount = 0, reorderedCount = 0;
+    const auto identity = retrou::zipMetadataSignature({{32, 0x1234}, {64, 0x5678}}, identityCount);
+    assert(identity == 0x7bf9bcb1e86afa65ull); // Python generator uses the same byte order/hash.
+    assert(identity == retrou::zipMetadataSignature({{64, 0x5678}, {32, 0x1234}, {32, 0x1234}, {0, 0}}, reorderedCount));
+    assert(identityCount == 2 && reorderedCount == 2);
+    assert(identity != retrou::zipMetadataSignature({{32, 0x1235}, {64, 0x5678}}, reorderedCount));
     const std::string metadata = zipMetadataFixture(524288, 0xf7180631);
     write("cart.zip", metadata);
     assert(retrou::zipFingerprints(root + "/cart.zip", entries) && entries.size() == 1);

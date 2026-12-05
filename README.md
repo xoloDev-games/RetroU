@@ -1,5 +1,12 @@
 # RetroU
 
+Novedades v0.5.0: otras placas arcade de FBNeo se ubican en
+`sd:/retrou/roms/neogeo/`; Pocket/Color conserva `roms/pocket/` y CPS
+`roms/cps/`. Los hacks registrados usan las mismas carpetas y el nombre de su
+driver. La [guía de instalación y configuración](docs/expansion-usage.md#rom-hacks-y-otras-placas-arcade--rama-del-2026-12-05)
+explica paquetes, diagnóstico con toast y log por juego, patched, IPS y RomData.
+La ronda FBNeo y los ajustes de vídeo N64 están confirmados en Wii U WUHB/Aroma.
+
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
 Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
 FCEUmm, Snes9x y mGBA mediante Libretro; N64 utiliza el motor Not64 + GLideN64
@@ -15,9 +22,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.4.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.5.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
-**Las siete apps, Atari 2600 y los ajustes de menú/estados N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.4.0.md); [validación](docs/hardware-release-v0.4.0.md).
+**Las siete apps, Atari multicore y las mejoras FBNeo/vídeo N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.5.0.md); [validación](docs/hardware-release-v0.5.0.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
@@ -237,3 +244,5 @@ v0.4.0 agrupa Atari 2600/5200/7800 en el mismo RetroU Atari con cambio de core y
 ## Atari multicore — v0.4.0
 
 Integrado en main desde codex/atari-multicore, el mismo RetroU Atari agrupa 2600/5200/7800 con Stella 2014, a5200 y ProSystem. Conserva la carpeta de instalación y datos 2600; el catálogo Todos/sistemas cambia de motor automáticamente al abrir una ROM, con un motor activo y datos nuevos por sistema/motor. AT-MC-1..8 confirmados por el usuario en Wii U WUHB/Aroma el 2026-12-03: [guía](docs/atari-multicore-usage.md) y [pruebas AT-MC-1..8](docs/atari-multicore-validation.md). v0.4.0 es el release estable. Se conserva como incidencia conocida N64-20: aspecto/escalado N64 no se aplican al motor; su corrección se trabaja después de publicar, sin incluirla en esta versión.
+
+Corrección posterior N64-20 en `codex/n64-video-options`: conecta aspecto y escala a la presentación nativa, con marcos centrados independientes para TV y GamePad. Original conserva la proporción interna; Ajustar respeta el aspecto elegido, Entero conserva múltiplos de píxel y Estirar llena la pantalla. No cambia el campo de visión del juego. El release v0.4.0 permanece intacto; [pruebas nuevas de vídeo N64](docs/n64-video-validation.md) pendientes en Wii U.

@@ -399,7 +399,7 @@ std::string libretroSystemFolder(const std::string &system)
     if (system == "fb-neocd") return "SNK - Neo Geo CD";
     if (system == "fb-pocket") return "SNK - Neo Geo Pocket";
     if (system == "fb-pocketcolor") return "SNK - Neo Geo Pocket Color";
-    if (system == "fbneo" || system == "fb-cps" || system == "fb-cps1" || system == "fb-cps2" || system == "fb-cps3") return "FBNeo - Arcade Games";
+    if (system == "fbneo" || system == "fb-arcade" || system == "fb-cps" || system == "fb-cps1" || system == "fb-cps2" || system == "fb-cps3") return "FBNeo - Arcade Games";
     if (system == "atari2600") return "Atari - 2600";
     if (system == "atari5200") return "Atari - 5200";
     if (system == "atari7800") return "Atari - 7800";
@@ -572,7 +572,7 @@ static void downloadMetadataCached(const std::string &sdRoot, const std::string 
     }
     const std::string dir = sdRoot + "/retrou/metadata";
     ensureDir(dir);
-    if (system == "fbneo" || system == "fb-neogeo" || system.compare(0, 6, "fb-cps") == 0) {
+    if (system == "fbneo" || system == "fb-arcade" || system == "fb-neogeo" || system.compare(0, 6, "fb-cps") == 0) {
         // The arcade DAT supplies years, but there are no developer/genre DATs
         // for these systems. Do not invent developer data from publisher names.
         if (!requested.insert("fbneo-arcade-metadata").second) return;

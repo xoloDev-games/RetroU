@@ -22,6 +22,8 @@ const char *platformLabel(const std::string &platform);
 struct Library {
     std::string sd_root;
     std::vector<RomEntry> roms;
+    unsigned omitted = 0;
+    std::vector<std::string> scan_issues; // bounded user-facing diagnostics, not ROM contents
 };
 
 // Mounts the SD card and returns its root path (e.g. "/vol/external01").

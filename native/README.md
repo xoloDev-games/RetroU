@@ -1,4 +1,28 @@
-# Seis apps — v0.2.2
+# Siete apps — v0.5.0
+
+Ronda FBNeo y vídeo N64 confirmada por el usuario el 2026-12-05 en Wii U
+WUHB/Aroma. Integración para v0.5.0; se conservan los catorce ejecutables
+aprobados y las fuentes correspondientes de nueve motores. RPX/Tiramisu se
+distribuye sin afirmar validación física, descartada como REL-4.
+[Registro vigente](../docs/hardware-release-v0.5.0.md).
+
+## Rama FBNeo arcade/input/audio — 2026-12-05
+
+Catálogo y registro desde el core fijado: placas arcade y Pocket, excluyendo
+otras consolas domésticas. `roms/neogeo/` acepta Arcade con identidad y assets
+propios. Toast de omisiones durante siete segundos al mostrar la biblioteca,
+sin bloquear navegación. El log por app incluye cada ruta/motivo, aunque haya
+más de 32 omisiones (ese límite solo afecta al resumen en memoria); sugerencia por firma única de
+todo el conjunto tamaño/CRC, sin extracción ni renombrado automático.
+
+`gameplayStickSources` permite ambos ejes; captura UI sigue siendo de una fuente.
+FBNeo recibe ejes nativos respetando direcciones desasignadas. `FrameClock`
+usa FPS del core, repite presentación y limita catch-up a tres frames con vídeo
+omitido en los intermedios. Pausa reinicia reloj; no cambia CPU ni count_per_op N64.
+Se implementan AUDIO_BUFFER_STATUS y MINIMUM_AUDIO_LATENCY. La cola FBNeo no
+se vacía periódicamente. Runtime logs acotados, volcados al pausar/salir; se mide
+también frame completo/presentación. Implementación propia, RetroArch solo como
+referencia, sin importar su frontend. [Suite Wii U](../docs/fbneo-arcade-validation.md).
 
 MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados por el usuario en Wii U WUHB/Aroma. La validación RPX/Tiramisu fue descartada por el usuario (REL-4, 2026-12-03). Registro vigente: [v0.2.2](../docs/hardware-release-v0.2.2.md). Véanse [uso y datos](../docs/expansion-usage.md), [suite](../docs/hardware-validation.md) y [licencias](../docs/expansion-licenses.md).
 
@@ -380,3 +404,5 @@ NAV-14 (2026-12-03): autorización del usuario para retirar reinicios redundante
 Release v0.3.0: ATARI-1..8/REG-ATARI y N64-18/NAV-14 confirmados por el usuario en WUHB/Aroma el 2026-12-03. Integración a main y publicación autorizadas; paquete estable de siete apps con fuentes, licencias y C-BIOS. La ampliación Atari 5200/7800 con selector de core será posterior en el mismo RetroU Atari, sin apps separadas.
 
 Atari multicore: target e instalación atari2600/RetroAtari2600U conservados, nombre RetroU Atari, RETROU_ATARI_MULTI. Tres archivos estáticos derivados con símbolos fuertes prefijados; libc y símbolos débiles de runtime permanecen externos. La API activa se cambia sin ROM cargada, con unload/deinit y limpieza de callbacks/opciones/frame/input antes del nuevo init. a5200 usa MD5/rtime de su libretro-common fijado. Nuevos estados llevan tag de sistema/motor; datos 2600 sin migración. Construir cores con build-static-cores.sh atari; CMake genera aislamiento y una WUHB Atari. Guía/suite en docs/atari-multicore-usage.md y docs/atari-multicore-validation.md. Pendiente hardware.
+
+N64-20, posterior a v0.4.0 (2026-12-04): `N64FrontendCore::setVideoOptions` publica aspecto/escala mediante un atómico de 32 bits. `ui_gfx_scan` calcula marcos separados TV/DRC con `n64/video_layout.hpp`, copia el frame completo sin recortes y deja al escalador de scanout presentar el resultado. GX2DrawDone precede la liberación de un marco cuyo tamaño cambia; todo trabajo GPU permanece en el hilo gráfico. Se conservan resolución/proyección GLideN64 y las rutas de menú/estados. `stage_pair_n64` genera la entrega separada; suite en [n64-video-validation.md](../docs/n64-video-validation.md). No modificar los archivos publicados de v0.4.0; pendiente Wii U WUHB/Aroma.

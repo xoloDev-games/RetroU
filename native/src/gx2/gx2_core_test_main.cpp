@@ -1139,6 +1139,7 @@ enum class UiStage : unsigned { ProcUI, Metadata, Cache, Wpad, Vpad, Input,
 static std::atomic<unsigned> g_uiStage{0}, g_uiFrames{0}, g_uiButtons{0}, g_uiInputEvents{0};
 static std::atomic<int> g_uiVpadError{0};
 static void uiStage(UiStage stage) { g_uiStage.store(static_cast<unsigned>(stage), std::memory_order_relaxed); }
+static std::atomic<bool> g_gameplayActive{false};
 
 // A separate observer can report a blocked UI even when that loop cannot log.
 // No GPU/input calls, recovery attempts or per-frame filesystem writes here.
@@ -1174,7 +1175,7 @@ public:
                     g_uiVpadError.load(), g_uiButtons.load(), g_uiInputEvents.load(), int(g_downloading.load()),
                     int(g_downloadDone.load()), g_downloadProgress.load(), g_downloadTotal.load(), g_downloadFailures.load());
                 OSReport("%s", line); // Emit first, even if filesystem I/O is the blocked service.
-                if (FILE *file = std::fopen("/vol/external01/retrou/retrou_ui_" RETROU_CORE_SYSTEM ".log", "a")) {
+                if (!g_gameplayActive.load(std::memory_order_relaxed)) if (FILE *file = std::fopen("/vol/external01/retrou/retrou_ui_" RETROU_CORE_SYSTEM ".log", "a")) {
                     std::fputs(line, file); std::fclose(file);
                 }
             }
@@ -1677,7 +1678,7 @@ int main()
 #endif
             if (std::string(RETROU_CORE_SYSTEM) == "fbneo" && systemFilter) {
                 const std::string &p = library.roms[i].platform;
-                if (systemFilter == 1 && p != "neogeo" && p != "neocd") continue;
+                if (systemFilter == 1 && p != "neogeo" && p != "neocd" && p != "arcade") continue;
                 if (systemFilter == 2 && p != "pocket" && p != "pocketcolor") continue;
                 if (systemFilter == 3 && p.compare(0, 3, "cps") != 0) continue;
             }
@@ -2289,6 +2290,10 @@ core.setPortDevices(n64Devices, slotChannels);
     };
     bool coreMenu = false;
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
+#ifdef RETROU_FBNEO
+    bool scanToastStarted = false;
+    Uint32 scanToastStartedAt = 0;
+#endif
     int coreMenuIndex = 0;
     int slotMode = 0; // 0 = menú, 1 = guardar, 2 = cargar
     int slotIndex = 0;
@@ -2381,6 +2386,9 @@ core.setPortDevices(n64Devices, slotChannels);
 
     UiWatchdog uiWatchdog;
     while (true) {
+#ifdef RETROU_FBNEO
+        const auto frontendFrameStarted = SDL_GetPerformanceCounter();
+#endif
         uiStage(ProcUIInForeground() ? UiStage::ProcUI : UiStage::Background);
         if (multiSystemLibrary() && !inGame && !mapMode && !orderMode && !visible.empty())
             g_contentPorts = std::max(1, std::min(4, library.roms[visible[focused]].players));
@@ -3747,6 +3755,10 @@ core.setPortDevices(n64Devices, slotChannels);
         }
 
         uiAudioTick(inGame && !coreMenu);
+#ifdef RETROU_FBNEO
+        g_gameplayActive.store(inGame && !coreMenu, std::memory_order_relaxed);
+        core.setFrontendPaused(!inGame || coreMenu);
+#endif
         if (inGame && !coreMenu) {
             uiStage(UiStage::Core);
             core.runFrame();
@@ -4501,7 +4513,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_ATARI_MULTI
             const char *categories[] = {"Todos", "2600 / Stella", "5200 / a5200", "7800 / ProSystem"};
 #else
-            const char *categories[] = {"Todos", "Neo Geo", "Pocket", "CPS"};
+            const char *categories[] = {"Todos", "Neo Geo / Arcade", "Pocket", "CPS"};
 #endif
             for (int i = 0; i < 4; ++i) {
                 const float x = 330 + i * 220;
@@ -4510,13 +4522,37 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             text::drawText("ZL/ZR Sistema", 28, 57, 15, muted);
         }
+#ifdef RETROU_FBNEO
+        if (library.omitted && !inGame && !settingsOpen && !romOptionsOpen &&
+            !mapMode && !orderMode && !searchActive && error.empty() && !g_biosDownloading) {
+            const Uint32 now = SDL_GetTicks();
+            if (!scanToastStarted) { scanToastStarted = true; scanToastStartedAt = now; }
+            if (Uint32(now - scanToastStartedAt) < 7000) {
+                drawRoundRect(190, 562, 900, 76, 12, Color{70,48,20,245});
+                const std::string notice = "Se omitieron " + std::to_string(library.omitted) + " juegos de la biblioteca.";
+                text::drawText(text::fitText(notice.c_str(), 19, 850).c_str(), 215, 573, 19, white);
+                text::drawText("Detalle por juego y motivo en retrou/retrou_fbneo.log", 215, 604, 17, white);
+            }
+        }
+#endif
         if (inGame && coreMenu && !stateToast.message().empty()) {
             drawRoundRect(280, 618, 720, 48, 12,
                           stateToast.error() ? Color{85,25,20,245} : Color{20,60,35,245});
             text::drawText(text::fitText(stateToast.message().c_str(), 19, 670).c_str(), 305, 631, 19, white);
         }
         uiStage(UiStage::Present);
+#ifdef RETROU_FBNEO
+        const auto presentationStarted = SDL_GetPerformanceCounter();
+#endif
         endFrame();
+#ifdef RETROU_FBNEO
+        if (inGame && !coreMenu) {
+            const auto finished = SDL_GetPerformanceCounter();
+            const double msPerTick = 1000.0 / SDL_GetPerformanceFrequency();
+            core.noteFrontendFrame((finished - frontendFrameStarted) * msPerTick,
+                                   (finished - presentationStarted) * msPerTick);
+        }
+#endif
         ++g_uiFrames;
 #ifdef RETROU_N64_ENGINE
         if (n64FirstFrameAfterRestore) {

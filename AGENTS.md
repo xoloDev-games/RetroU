@@ -629,3 +629,53 @@ Verificación local Atari multicore: siete pares compilados, diez suites host, a
 ## Liberación Atari multicore y corrección posterior N64 — 2026-12-03
 
 El usuario confirma todas las pruebas RetroU Atari y N64 OK, pide publicar v0.4.0 y autoriza corregir después que aspecto/escala N64 no se aplican al motor. Registrar AT-MC-1..8 aprobados en Wii U WUHB/Aroma, conservar REL-4 descartado y documentar N64-20 como nueva incidencia conocida. Primero publicar bajo xoloDev-games los mismos 14 ejecutables aprobados de v0.4.0-atari.1, con fuentes de nueve motores, avisos/C-BIOS/hashes; solo después crear una rama de corrección N64 y modificar vídeo. Esta autorización prevalece sobre la prohibición histórica de publicar la ampliación. No operar Cemu ni escribir en SD.
+
+
+## FBNeo arcade/input/audio autorizado — 2026-12-05
+
+Rama codex/fbneo-arcade-input-audio desde main v0.4.0. Autorizados input,
+audio/cadencia, medición de pausas y placas arcade FBNeo en roms/neogeo;
+Pocket/CPS separados y Arcade con identidad real. Autorización adicional
+explícita para aviso de nombres/revisiones y sugerencia por metadatos únicos,
+sin renombrado automático. Documentar hacks, paquetes y patched/IPS/RomData
+en la guía de instalación. El usuario confirma globalmente hacks preparados
+OK, sin precisar sets; no inferir usf2t ni Conker. N64-20 sigue pendiente de
+hardware en codex/n64-video-options. count_per_op=2 se conserva; excepciones
+automáticas quedan como consideración futura. Solo WUHB/Aroma, sin operar
+Cemu ni publicar, tocar BIOS o hibernar por esta tarea. Suite nueva:
+docs/fbneo-arcade-validation.md. Compilar/host no equivale a OK físico.
+
+Verificación local de esta ronda: once suites host y stage_apps completos;
+stage_pair_fbneo repetido tras corregir la prioridad Pocket frente a nombres
+arcade como pacman. Catálogo 9.023 juegos, registro 9.032 entradas; el arranque
+con ese registro ampliado sigue pendiente físico. Aviso de omisiones y primera
+causa en biblioteca, detalle en log, sugerencia conservadora por tamaño/CRC ZIP
+sin renombrar ni cargar automáticamente. Los logs de runtime FBNeo se acumulan
+con límite y se escriben al pausar/salir, por lo que un apagado forzado puede
+perderlos. dist conserva el par N64 de fdb6c8f de su rama separada, aún pendiente
+N64-20; no confundirlo con el N64 base que recompila stage_apps en esta rama.
+v0.4.0 publicado y sus paquetes permanecen intactos. Sin pruebas físicas nuevas.
+
+El usuario autoriza cambiar el aviso fijo de omisiones FBNeo por un toast de
+siete segundos en biblioteca y registrar ruta/motivo por cada juego en el log
+de FBNeo. Usar la presentación de toast existente sin afectar avisos de estados;
+no mostrar encima de errores/descarga BIOS ni bloquear navegación. El límite de
+32 entradas solo corresponde al resumen en memoria, nunca al log completo.
+Verificación de este ajuste: stage_pair_fbneo completo y prueba local del
+escáner con 40 omisiones, todas registradas con ruta y motivo; casos de catálogo
+y sugerencias también pasan. Presentación/duración del toast pendiente Wii U.
+2026-12-04: v0.4.0 publicado bajo xoloDev-games, main/tag ffc1d028, cuatro assets con hashes remotos verificados. N64-20 se desarrolla después en `codex/n64-video-options`: setter del adaptador antes vacío conectado a presentación por aspecto/escala atómicos, marcos independientes TV/DRC y espera GPU antes de reemplazar dimensiones. Sin reconstruir GLideN64 ni cambiar FOV. La nueva suite `docs/n64-video-validation.md` sigue pendiente de Wii U WUHB/Aroma; no convertir compilación/pruebas host en OK físico ni actualizar el ZIP estable con este cambio. El usuario pide hibernar al terminar mediante `shutdown /h`, autorización posterior que sustituye la restricción histórica de hibernación.
+
+
+## Liberación v0.5.0 autorizada — 2026-12-05
+
+El usuario confirma todas las pruebas OK en continuidad con Wii U WUHB/Aroma:
+FB-HACK-1/2, CTRL-16, FB-AUD-2, FB-PERF-1, FB-ARC-1 y N64-20. Autoriza
+integrar en main y publicar nueva versión bajo xoloDev-games. Esta instrucción
+prevalece sobre los estados pendientes y prohibiciones históricas de publicar
+estas dos ramas. Preservar los 14 ejecutables aprobados y verificar sus hashes;
+fuentes de nueve motores, C-BIOS libre, licencias y documentación actualizada.
+Once suites host combinadas cubren FBNeo y geometría N64. No inventar resultados
+individuales, juegos, tiempos, FPS ni una reproducción específica de Conker.
+REL-4 permanece descartado. No operar Cemu, escribir en SD, hibernar ni iniciar
+SEGA/netplay por esta liberación. Registro docs/hardware-release-v0.5.0.md.

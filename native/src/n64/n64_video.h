@@ -38,6 +38,8 @@ typedef struct {
 
 /* Synchronous graphics-thread calls while the N64 CPU is paused at a VI. */
 int n64_video_menu_show(const N64MenuView *view);
+/* UI-thread safe; presentation reads one coherent aspect/scale pair per frame. */
+void n64_video_set_options(int aspect, int scale);
 void n64_video_menu_hide(void);
 /* Serialize UI submissions with engine graphics reset/state restore. */
 void n64_video_state_restore_begin(void);

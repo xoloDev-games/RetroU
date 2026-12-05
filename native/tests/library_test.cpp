@@ -13,9 +13,13 @@ int main(int argc, char **argv) {
     if (argc == 3) {
         Library library; library.sd_root = argv[1]; scanRoms(library, argv[2]);
         std::cout << "Read-only scan: " << library.roms.size() << " ROMs in " << argv[2] << "\n";
+        std::cout << "Omitted: " << library.omitted << "\n";
+        for (const auto &issue : library.scan_issues) std::cout << issue << "\n";
         return library.roms.empty() ? 1 : 0;
     }
     assert(argc == 2); const std::string root = argv[1];
+    for (const char *name : {"goldnaxe.zip", "ikari.zip", "tmnt.zip", "md_sonic.zip"})
+        std::filesystem::remove(root + "/retrou/roms/neogeo/" + name);
     auto file = [&](const std::string &name, const std::string &body = "fixture") {
         const auto path = root + "/retrou/roms/" + name;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path());
@@ -34,6 +38,13 @@ int main(int argc, char **argv) {
     assert(get("sf2").platform == "cps1" && get("ssf2").platform == "cps2" && get("sfiii").platform == "cps3");
     assert(get("kofr1").players == 1 && get("kofr1").platform == "pocket");
     assert(get("game").platform == "neocd" && get("mslug").title != "mslug");
+    file("neogeo/goldnaxe.zip"); file("neogeo/ikari.zip"); file("neogeo/tmnt.zip");
+    file("neogeo/md_sonic.zip"); // Domestic consoles stay outside this arcade app.
+    scanRoms(library, "fbneo");
+    assert(library.roms.size() == 9 && library.omitted >= 1);
+    assert(get("goldnaxe").platform == "arcade" && get("ikari").platform == "arcade" && get("tmnt").platform == "arcade");
+    assert(std::string(platformLabel("arcade")) == "Arcade");
+    assert(coverPath(root, "fbneo", romAssetTitle(get("ikari"))).find("fb-arcade/") != std::string::npos);
     assert(coverPath(root, "fbneo", romAssetTitle(get("sf2"))).find("fb-cps1/") != std::string::npos);
     std::filesystem::create_directories(root + "/retrou/config/fbneo");
     library.roms[0].favorite = true; const auto favorite = library.roms[0].path;
@@ -52,14 +63,14 @@ int main(int argc, char **argv) {
     for (const char *name : {"pocket/Nombre largo con espacios.zip", "pocket/CRC desconocido.zip",
              "pocket/ZIP truncado.zip", "neogeo/cartucho mal colocado.zip"})
         std::filesystem::remove(families.sd_root + "/retrou/roms/" + name);
-    for (const char *name : {"neogeo/mslug.zip", "neogeo/sub/MSLUG2.7Z",
+    for (const char *name : {"neogeo/mslug.zip", "neogeo/sub/MSLUG2.7Z", "neogeo/pacman.zip",
              "pocket/kofr1.zip", "pocket/ngp_sonic.zip", "pocket/pacman.7z",
              "pocket/deep/MAZYM.ZIP", "cps/sf2.zip", "cps/ssf2.7z", "cps/sub/sfiii3.zip"})
         familyFile(name);
     familyFile("neogeo/disc/game.cue", "FILE \"track01.bin\" BINARY\n");
     familyFile("neogeo/disc/track01.bin");
     const std::vector<std::string> rejected = {
-        "neogeo/kofr1.zip", "neogeo/ngp_kofr1.zip", "neogeo/pacman.zip",
+        "neogeo/kofr1.zip", "neogeo/ngp_kofr1.zip",
         "neogeo/mazym.7z", "neogeo/sf2.zip", "neogeo/unknown.zip",
         "pocket/mslug.zip", "pocket/sf2.zip", "pocket/disc.cue", "pocket/unknown.zip",
         "cps/mslug.zip", "cps/kofr1.zip", "cps/ngp_sonic.zip", "cps/game.chd",
@@ -67,7 +78,7 @@ int main(int argc, char **argv) {
     };
     for (const auto &name : rejected) familyFile(name);
     scanRoms(families, "fbneo");
-    assert(families.roms.size() == 10);
+    assert(families.roms.size() == 11);
     for (const auto &name : rejected) {
         const auto path = families.sd_root + "/retrou/roms/" + name;
         for (const auto &rom : families.roms) assert(rom.path != path);
@@ -75,15 +86,15 @@ int main(int argc, char **argv) {
     }
     for (const auto &rom : families.roms) {
         if (rom.path.find("/neogeo/") != std::string::npos)
-            assert(rom.platform == "neogeo" || rom.platform == "neocd");
+            assert(rom.platform == "neogeo" || rom.platform == "neocd" || rom.platform == "arcade");
         else if (rom.path.find("/pocket/") != std::string::npos)
             assert((rom.platform == "pocket" || rom.platform == "pocketcolor") && rom.players == 1);
         else assert(rom.platform == "cps1" || rom.platform == "cps2" || rom.platform == "cps3");
     }
     for (const auto &rom : families.roms)
-        if (rom.driver == "pacman") assert(rom.title == "Pac-Man (World)" && rom.platform == "pocketcolor");
+        if (rom.driver == "pacman" && rom.path.find("/pocket/") != std::string::npos) assert(rom.title == "Pac-Man (World)" && rom.platform == "pocketcolor");
     // A rescan is stable, including the uppercase root compatibility paths.
-    scanRoms(families, "fbneo"); assert(families.roms.size() == 10);
+    scanRoms(families, "fbneo"); assert(families.roms.size() == 11);
     Library uppercase; uppercase.sd_root = families.sd_root + "/uppercase";
     const std::string upperRoms = uppercase.sd_root + "/retrou/roms/";
     for (const char *name : {"NEOGEO/mslug.zip", "POCKET/ngp_sonic.zip", "CPS/sf2.zip", "NEOGEO/pacman.zip"}) {
@@ -91,12 +102,12 @@ int main(int argc, char **argv) {
         std::filesystem::create_directories(std::filesystem::path(path).parent_path());
         std::ofstream(path) << "fixture";
     }
-    scanRoms(uppercase, "fbneo"); assert(uppercase.roms.size() == 3);
+    scanRoms(uppercase, "fbneo"); assert(uppercase.roms.size() == 4);
     familyFile("pocket/Nombre largo con espacios.zip", zipMetadataFixture(524288, 0xf7180631));
     familyFile("pocket/CRC desconocido.zip", zipMetadataFixture(524288, 0x89410850));
     familyFile("pocket/ZIP truncado.zip", "PK\x03\x04");
     familyFile("neogeo/cartucho mal colocado.zip", zipMetadataFixture(524288, 0xf7180631));
-    scanRoms(families, "fbneo"); assert(families.roms.size() == 11);
+    scanRoms(families, "fbneo"); assert(families.roms.size() == 12);
     bool identified = false;
     for (const auto &rom : families.roms) if (rom.driver == "nombre largo con espacios") {
         assert(rom.content_driver == "ngp_mazym" && rom.platform == "pocketcolor");
@@ -136,5 +147,25 @@ int main(int argc, char **argv) {
         assert(path.find("thumbnails/"+rom.platform+"/")!=std::string::npos);
     }
     assert(a2600==1 && a5200==1 && a7800==2);
-    std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets and favorites\n";
+    Library report; report.sd_root = root + "/omission-report";
+    const auto reportRoms = report.sd_root + "/retrou/roms/cps";
+    std::filesystem::create_directories(reportRoms);
+    const auto reportLog = report.sd_root + "/retrou/retrou_fbneo.log";
+    std::filesystem::remove(reportLog);
+    for (int i = 0; i < 40; ++i)
+        std::ofstream(reportRoms + "/unknown-toast-" + std::to_string(i) + ".zip") << "PK";
+    scanRoms(report, "fbneo");
+    assert(report.omitted == 40 && report.scan_issues.size() == 32);
+#ifdef __wiiu__
+    std::ifstream scanLog(reportLog); std::string logLine; unsigned logged = 0;
+    while (std::getline(scanLog, logLine)) {
+        if (logLine.find("omitted path=") == std::string::npos) continue;
+        assert(logLine.find("unknown-toast-") != std::string::npos);
+        assert(logLine.find("reason=unreadable_zip") != std::string::npos);
+        assert(logLine.find("detail=") != std::string::npos);
+        ++logged;
+    }
+    assert(logged == 40);
+#endif
+    std::cout << "OK: catalogs, CPS boards, Pocket, BIOS exclusion, playlists, assets, favorites and omission reporting\n";
 }

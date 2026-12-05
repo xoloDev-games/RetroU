@@ -1,5 +1,11 @@
 # ROMsets y diagnóstico de RetroU FBNeo
 
+Actualización de rama 2026-12-05: otras placas arcade se admiten en
+`retrou/roms/neogeo/` con etiqueta Arcade, conservando las raíces Pocket/CPS.
+No se añaden las otras consolas domésticas FBNeo. Véase la [instalación de
+hacks, paquetes, patched, IPS y RomData](expansion-usage.md#rom-hacks-y-otras-placas-arcade--rama-del-2026-12-05).
+La tabla y auditorías anteriores se conservan como historial de v0.4.0 y anteriores.
+
 ## Sistemas y formatos
 
 | Carpeta de la SD | Contenido de esta compilación |

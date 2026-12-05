@@ -1,4 +1,43 @@
-# RetroU v0.4.0 — Atari multicore
+# RetroU v0.5.0 — FBNeo arcade y vídeo N64
+
+Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.0,
+bajo xoloDev-games. Descomprimir `RetroU-v0.5.0.zip` directamente en la raíz
+de la SD, combinando `wiiu/` y `retrou/` y conservando ROMs, partidas,
+configuración y BIOS propias. Copiar ambas carpetas para instalar también
+la C-BIOS libre de MSX, sin ZIP adicional.
+
+Incluye siete WUHB y siete RPX: NES, SNES, GBA, N64, MSX, FBNeo y Atari
+multicore 2600/5200/7800. Las nuevas mejoras FBNeo y aspecto/escalado N64
+están confirmadas en Wii U WUHB/Aroma el 2026-12-05. RPX se genera para
+Homebrew Launcher/Tiramisu, pero sus pruebas físicas fueron descartadas.
+
+FBNeo: arcade adicional y Neo Geo en `sd:/retrou/roms/neogeo/`, Pocket/Color
+en `sd:/retrou/roms/pocket/`, CPS-1/2/3 en `sd:/retrou/roms/cps/`.
+Conservar nombres de los sets, ZIP/7z y dependencias compatibles con el core;
+un renombrado no convierte una revisión incompatible. El toast de omisiones
+remite a `sd:/retrou/retrou_fbneo.log`, con ruta/motivo por archivo.
+Resto de formatos, hacks y BIOS en [la guía](expansion-usage.md), Atari en
+[su guía multicore](atari-multicore-usage.md).
+
+`RetroU-v0.5.0-sources.zip` contiene las fuentes correspondientes de nueve
+motores y dependencias/avisos necesarios. `build-manifest.json` registra la
+revisión y los binarios; `SHA256SUMS.txt` verifica ambos ZIP. No incluye juegos
+ni BIOS originales. Se mantienen C-BIOS MSX y Altirra 5200 OS libres.
+
+```sh
+bash native/cores/build-static-cores.sh
+bash native/cores/build-n64-engine.sh
+/opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --target stage_apps -j4
+python tools/package_release.py --version v0.5.0 --stable
+```
+
+[Novedades](release-notes-v0.5.0.md) y [validación](hardware-release-v0.5.0.md).
+Sin pruebas WUHB pendientes de esta ronda.
+
+---
+
+# RetroU v0.4.0 — Atari multicore (histórico)
 
 Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.4.0, bajo xoloDev-games. Siete apps, con una sola RetroU Atari para 2600/5200/7800 y cambio de motor. Instalar descomprimiendo `RetroU-v0.4.0.zip` en la raíz de la SD, combinando `wiiu/` y `retrou/` y conservando datos y BIOS propias. Atari sigue en `wiiu/apps/RetroAtari2600U/`, con nombre visible RetroU Atari, para actualizar sin duplicar la app.
 
