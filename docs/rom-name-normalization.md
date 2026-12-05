@@ -1,10 +1,19 @@
-# Normalización de nombres — pruebas de v0.5.1-rc.1
+# Nombres de ROMs — comportamiento y pruebas de v0.5.1
 
 RetroU normaliza nombres de juegos y carpetas al escanear: `á/é/í/ó/ú →
 a/e/i/o/u`, `ü → u` y `ñ → n`, conservando mayúsculas/minúsculas. Reconoce
 también tildes separadas de su letra. Cambia el nombre físico, no el contenido
 ni la extensión del juego. Los nombres ASCII correctos, incluidos los drivers
-de FBNeo, se conservan. Esta ronda todavía requiere pruebas en Wii U.
+de FBNeo, se conservan. Las pruebas generales de esta normalización todavía requieren Wii U.
+
+## Resultado confirmado en Wii U — 2026-12-05
+
+El usuario probó Conker latino: con tilde no se ejecuta y aparece el aviso de
+revisar el log; una copia del mismo contenido con nombre sin caracteres
+especiales sí funciona. N64-21 queda resuelto: el error de nombre se maneja
+como excepción y no demuestra una incompatibilidad del hack. No se confirmó
+el renombrado automático en esa prueba; usar nombres ASCII es la solución
+comprobada. El issue #1 se cierra por instrucción del usuario.
 
 ## Colisiones
 
@@ -77,8 +86,9 @@ conectada. RPX se compila, pero su prueba sigue descartada (REL-4).
 | ROM-4 | Favoritos, mapas/opciones, SRAM, estados/miniaturas y portadas anteriores | Datos recuperados y originales conservados; no reemplaza una partida nueva existente |
 | ROM-4 | Reiniciar, guardar/cargar, HOME, salir y probar una ruta inválida | Persistencia estable; error legible antes de ceder gráficos |
 | ROM-3/4 | FBNeo con drivers ASCII y medios/listas MSX o Neo Geo CD | Drivers intactos y referencias anteriores resueltas dentro de RetroU |
-| N64-21 | Dejar Conker latino con su nombre original y abrir N64 actualizado | Normaliza `día` a `dia`, supera validación y permite probar arranque y juego |
+| N64-21 | Rechazo con aviso si la ruta no es segura; misma ROM con nombre ASCII | ✅ Confirmado por el usuario en Wii U WUHB/Aroma el 2026-12-05 |
 
 Compartir `retrou_n64.log`, sus rotaciones y `n64/retrou_n64.log` para Conker.
 Ante un conflicto conservar también el log de la app y el registro de nombres.
-Corregir la ruta todavía no demuestra la compatibilidad de emulación del hack.
+La ejecución del hack con nombre ASCII ya fue confirmada; no se infiere una
+prueba prolongada ni la aprobación de ROM-3/4/5.

@@ -1,9 +1,12 @@
 # RetroU MSX, FBNeo y ajustes por juego
 
-La rama de pruebas de normalización gestiona tildes y ñ en nombres de juegos
+v0.5.1 gestiona tildes y ñ en nombres de juegos
 y carpetas. Si dos candidatos convergen o existe el destino, conserva los
 archivos, omite los conflictivos y pide corrección manual mediante un toast;
-no añade sufijos ni sobrescribe juegos. [Reglas, datos y pruebas](rom-name-normalization.md).
+no añade sufijos ni sobrescribe juegos. [Reglas, datos y pruebas](rom-name-normalization.md). En Wii U se confirmó
+que Conker con tilde se rechaza con aviso y que la misma ROM funciona con
+nombre ASCII. Se recomienda evitar caracteres especiales; la normalización
+automática general, colisiones y migración siguen pendientes de hardware.
 
 Guía de instalación y configuración. Las rondas publicadas están registradas
 en PENDIENTES.md; la ampliación FBNeo del 2026-12-05 requiere validación nueva.

@@ -709,3 +709,18 @@ iguales a native/build por SHA-256 y doce suites host aprobadas. Se avisó al
 usuario que el compilado N64/siete apps está listo antes de publicar el pre-release
 autorizado v0.5.1-rc.1. ROM-3/4/5 y N64-21 siguen pendientes de Wii U; no
 se renombraron archivos en E: desde herramientas. v0.5.0 conserva sus hashes.
+
+
+## v0.5.1: resultado Conker y liberación autorizada — 2026-12-05
+
+La instrucción más reciente sustituye el pre-release pendiente: el usuario
+confirmó en Wii U WUHB/Aroma que Conker con tilde no se ejecuta y muestra
+aviso para revisar el log; la misma ROM copiada con nombre ASCII funciona.
+N64-21 aprobado como rechazo controlado y compatibilidad con nombre seguro.
+No marcar ROM-3/4/5 como aprobados: no se confirmó normalización automática,
+colisiones ni migración general. Autoriza cerrar issue #1 como resuelto con
+la recomendación de evitar caracteres especiales y la excepción de ruta,
+integrar y publicar v0.5.1 estable bajo xoloDev-games. Conservar código/binarios
+ya compilados, fuentes y licencias. Al terminar ejecutar shutdown /h; esta
+autorización sustituye la restricción histórica de hibernación. Sin operar
+Cemu ni renombrar ROMs desde herramientas. Ver docs/hardware-release-v0.5.1.md.

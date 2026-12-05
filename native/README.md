@@ -1,10 +1,13 @@
-# Siete apps — v0.5.0
+# Siete apps — v0.5.1
 
 Rama `codex/unicode-rom-paths`: `rom_paths.cpp` recupera nombres FAT16/32 para
 el escáner, usa alias SFN/rutas comprobadas y operaciones SDK para normalizar.
 `rom_name_policy.hpp` separa la política de colisiones; no sobrescribe ROMs ni
 añade sufijos. Diario previo y reconciliación al reiniciar, compatibilidad de
 referencias y migración conservadora de datos. N64 valida antes de ceder GX2.
+En Wii U WUHB/Aroma se confirmó el rechazo con aviso de Conker con tilde y
+la ejecución de la misma ROM con nombre ASCII (N64-21). No se ha confirmado
+la normalización automática general ni la migración/colisiones en hardware.
 Doce suites host incluyen FAT16/FAT32, MBR, LFN/SFN, metadatos corruptos,
 colisiones reales, reinicio y persistencia. No equivale a Wii U; suite en
 [rom-name-normalization.md](../docs/rom-name-normalization.md).

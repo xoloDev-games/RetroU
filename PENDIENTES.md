@@ -10,25 +10,28 @@ si dos candidatos convergen, ambos se omiten y se pide corrección manual con
 toast y log. No se generan sufijos ni se sobrescriben juegos. El log del Conker latino
 usa `mal d_a` y termina en stage=3/result=-1; la SD contiene `mal día`, 64 MiB,
 SHA-256 a196033de6672c222cbe375be9085ca51887667b7a7c01efd4c23b81f5b05a7e.
-El hack aún no llegó al motor. No atribuir una incompatibilidad de emulación.
+En los intentos iniciales el hack no llegó al motor. La prueba posterior del
+usuario confirma rechazo con aviso si lleva tilde y ejecución de la misma ROM
+renombrada manualmente sin caracteres especiales; no es incompatibilidad del hack.
 
 | ID | Actividad | Estado |
 |---|---|---|
 | ROM-3 | Normalizar tildes y ñ en archivos/carpetas usando nombres FAT originales y una ruta SDK comprobada | 🔧 Compilación de siete apps y doce suites locales OK; pendiente Wii U |
 | ROM-4 | Conservar favoritos, mapas, opciones, SRAM, estados, miniaturas y portadas; error N64 antes de ceder gráficos | 🔧 Pruebas locales de persistencia y no sobrescritura OK; pendiente Wii U |
 | ROM-5 | Colisiones tras normalizar: conservar destino existente, omitir candidatos, toast y detalle por archivo | 🔧 Política implementada y probada localmente; pendiente Wii U |
-| N64-21 | Normalizar automáticamente Conker latino y comprobar su ejecución real | 🔧 Fallo de ruta reproducido en hardware; la emulación del hack todavía no está probada |
+| N64-21 | Rechazo controlado de ruta problemática y ejecución del mismo Conker latino con nombre ASCII | ✅ 2026-12-05; confirmado por el usuario en Wii U WUHB/Aroma. La normalización automática sigue separada en ROM-3 |
 
 Solo WUHB/Aroma; REL-4 descartado. El código autorizado renombra en el escaneo
 de la app y registra los cambios antes de ejecutarlos; esta sesión de desarrollo
-no renombra archivos de la SD ni opera Cemu o hiberna. SDK para operaciones de
+no renombra archivos de la SD ni opera Cemu. SDK para operaciones de
 archivo; lectura FAT16/32 para recuperar LFN/SFN, sin escrituras crudas ni
 nueva dependencia. Suite: docs/rom-name-normalization.md. Entrega compilada en dist/wiiu/apps;
 aviso de disponibilidad entregado al usuario antes de publicar el pre-release.
-El usuario autoriza publicar un pre-release y responder al issue #1 bajo
-xoloDev-games, después de avisarle que el compilado está listo; confirma que
-no hay que esperar su resultado de hardware para publicar. Conservar pruebas
-pendientes, sin cerrar el issue como resuelto. Main y v0.5.0 permanecen intactos.
+El resultado posterior del usuario sustituye la solicitud de pre-release:
+autoriza resolver el issue #1 y publicar v0.5.1 estable en main bajo
+xoloDev-games. Conservar ROM-3/4/5 pendientes; no extrapolar la prueba de
+Conker a normalización, colisiones o migración general. Hibernar al terminar
+con shutdown /h, por instrucción explícita. Registro: docs/hardware-release-v0.5.1.md.
 
 ## Liberación v0.5.0 — autorizada 2026-12-05
 

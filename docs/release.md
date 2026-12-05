@@ -1,4 +1,26 @@
-# RetroU v0.5.0 — FBNeo arcade y vídeo N64
+# RetroU v0.5.1 — nombres de ROMs
+
+Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.1,
+bajo xoloDev-games. Descomprimir `RetroU-v0.5.1.zip` en la raíz de la SD,
+combinando `wiiu/` y `retrou/` y conservando tus ROMs, partidas y BIOS propias.
+Incluye siete WUHB, siete RPX, C-BIOS libre integrada, fuentes correspondientes
+de nueve motores, licencias y hashes; sin juegos ni BIOS originales.
+
+Conker latino funciona con nombre ASCII en Wii U WUHB/Aroma. Con tilde la
+ruta problemática se rechaza con aviso para revisar el log. Se recomienda
+evitar caracteres especiales. La normalización automática general,
+colisiones y migración de datos (ROM-3/4/5) siguen pendientes de hardware.
+RPX/Tiramisu se genera; sus pruebas fueron descartadas (REL-4).
+
+Reconstrucción: seguir los comandos de motores y stage_apps de abajo;
+empaquetar con `python tools/package_release.py --version v0.5.1 --stable`.
+El manifiesto identifica revisión, binarios y límites de validación.
+[Novedades](release-notes-v0.5.1.md), [resultado físico](hardware-release-v0.5.1.md)
+y [suite pendiente](rom-name-normalization.md).
+
+---
+
+# RetroU v0.5.0 — FBNeo arcade y vídeo N64 (histórico)
 
 Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.0,
 bajo xoloDev-games. Descomprimir `RetroU-v0.5.0.zip` directamente en la raíz
