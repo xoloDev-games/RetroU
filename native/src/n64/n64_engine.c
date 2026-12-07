@@ -302,7 +302,14 @@ done:
     if (cpu_up) cpu_deinit();
     if (memory_up) free_memory();
     if (rom_opened) ROMCache_deinit();
-    if (audio_up) audio_stop();
+    if (audio_up) {
+        unsigned pushed, dropped, rate;
+        int playing;
+        audio_stop();
+        audio_debug(&pushed, &dropped, &rate, &playing);
+        report_line("N64 AX: rate=%u pushed=%u dropped=%u underruns=%u includes_pause=1",
+                    rate, pushed, dropped, audio_underruns());
+    }
     if (graphics_up) {
         video_thread_stop();
         n64_video_release();

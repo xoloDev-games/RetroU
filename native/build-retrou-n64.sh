@@ -4,7 +4,7 @@ set -euo pipefail
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/.." && pwd)
-build="$here/build"
+build="${RETROU_N64_BUILD_DIR:-$here/build-n64}"
 staged="$root/dist/wiiu/apps/RetroN64U/RetroN64U.wuhb"
 mkdir -p "$build/logs"
 logfile="$build/logs/n64-$(date +%Y%m%d-%H%M%S).log"
@@ -18,10 +18,10 @@ echo "RetroU N64 build log: $logfile"
 export DEVKITPRO
 
 echo "RetroU source commit: $(git -C "$root" rev-parse HEAD)"
-"$here/cores/build-n64-engine.sh"
-"$CMAKE_WIIU" -S "$here" -B "$build" -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-cmake --build "$build" --target stage_n64 -j"$JOBS"
+"$CMAKE_WIIU" -S "$here" -B "$build" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DRETROU_N64_ONLY=ON "$@"
+cmake --build "$build" --target stage_pair_n64 -j"$JOBS"
 
 cmp "$build/retrou_n64_gx2.wuhb" "$staged"
+cmp "$build/retrou_n64_gx2.rpx" "$root/dist/wiiu/apps/RetroN64U/RetroN64U.rpx"
 echo "RetroU N64 WUHB: $staged"
 sha256sum "$staged"

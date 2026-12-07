@@ -94,10 +94,10 @@ La interfaz del proyecto es nativa; su navegación se describe en
 | `RetroMSXU.wuhb` | blueMSX | MSX/MSX2/MSX2+/turboR |
 | `RetroFBNeoU.wuhb` | FBNeo | Neo Geo/CD/Pocket/CPS |
 
-N64 se compila en este proyecto: el motor extraído de Our64 se enlaza al
-frontend compartido mediante `native/cores/build-n64-engine.sh` y CMake.
-La revisión pública de Our64 y las adaptaciones se incluyen como fuentes y
-parches para que el release sea reconstruible. La UI antigua no se compila.
+N64 usa RetroCore64 desde `cores/retrocore64`. El comando
+`bash native/build-retrou-n64.sh` configura solo N64 y prepara WUHB y RPX.
+La compilación multicore conserva el target `stage_apps`.
+Consulta [la integración](../docs/retrocore64-integration.md).
 
 Los nombres visibles de las WUHB son `RetroU NES`, `RetroU SNES`,
 `RetroU GBA` y `RetroU N64`, con autor xoloDev. El release incluye además los
@@ -207,7 +207,7 @@ con ambas pantallas; la selección de salida aún requiere prueba en Wii U.
 
 No hay selector de cores: cada app es un sistema.
 
-El port N64 está en extracción. `cores/build-n64-engine.sh` genera una
+En el port histórico de N64, `cores/build-n64-engine.sh` generaba una
 biblioteca estática de Not64/GLideN64 a partir de la revisión de Our64 fijada
 en el propio script. Si CafeGLSL ya está instalado localmente, se puede indicar
 `CAFEGLSL_SOURCE`; de otro modo el script usa el descargador verificado de

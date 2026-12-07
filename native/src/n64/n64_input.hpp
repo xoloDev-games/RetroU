@@ -1,6 +1,6 @@
 #pragma once
 
-#include "player/source/input.h" // evaluador genérico del motor N64; sin lector de Our64
+#include "input.h" // evaluador genérico del motor N64
 
 #include "rumble_pulse.hpp"
 #include <array>

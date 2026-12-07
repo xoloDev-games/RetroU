@@ -32,9 +32,9 @@ La IA no es autora de los motores de terceros ni sustituye sus atribuciones.
 | [cxd4 RSP](https://github.com/cxd4/rsp) | cxd4 y colaboradores: intérprete RSP |
 | [miniLZO](https://www.oberhumer.com/opensource/lzo/) | Markus F. X. J. Oberhumer: compresión |
 
-N64 **no usa Libretro**: RetroU enlaza Not64 + GLideN64 + AX extraídos de
-Our64 dentro de su propio frontend. El código fuente de Our64 acompaña el
-release para reconstruir el motor; sus menús originales no se compilan en RetroU.
+RetroU N64 enlaza RetroCore64 como su motor nativo. Las fuentes incorporadas
+incluyen las adaptaciones procedentes de Our64 y conservan los créditos,
+licencias y revisiones de origen.
 
 Los cores NES/SNES/GBA/MSX/FBNeo se compilan desde sus repositorios de fuentes como
 bibliotecas estáticas. No se extraen de los RPX del buildbot: esos RPX contienen

@@ -19,7 +19,7 @@ se conservan las condiciones específicas de GLideN64 y demás archivos original
 | RetroU GBA | mGBA | MPL 2.0; se entregan las fuentes de los archivos cubiertos y sus modificaciones |
 | RetroU MSX | blueMSX / openMSX y port Libretro | Avisos por archivo y licencia GPL v2 para el conjunto; fuentes correspondientes |
 | RetroU FBNeo | FinalBurn Neo/Final Burn/MAME y port Libretro | Licencia propia: no comercial, publicar cambios y no solicitar donaciones para trabajo en proyectos que usan su fuente |
-| RetroU N64 | Our64, Not64/Wii64/Mupen64, GLideN64, miniLZO | GPL v2, conservando las opciones de versiones posteriores donde existan |
+| RetroU N64 | RetroCore64, con código derivado de Our64, Not64/Wii64/Mupen64, GLideN64 y miniLZO | GPL v2, conservando las opciones de versiones posteriores donde existan |
 
 Las bibliotecas enlazadas mantienen sus licencias: Libretro API/libretro-common
 (MIT según los archivos usados), SDL2/SDL2_image/SDL2_ttf (zlib), WUT (zlib),

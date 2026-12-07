@@ -1,5 +1,12 @@
 # PENDIENTES.md — RetroU
 
+## Integración RetroCore64
+
+| ID | Prueba | Estado |
+|---|---|---|
+| RC64-F05 | RetroN64U con motor RetroCore64, biblioteca y rutas N64 existentes | Build local en rama `codex/retrocore64-integration`; pendiente Wii U WUHB/Aroma |
+
+
 ## Pocket sin comprimir — autorizado 2026-12-06
 
 Rama `codex/fbneo-pocket-raw` desde main v0.5.1. El usuario acepta añadir

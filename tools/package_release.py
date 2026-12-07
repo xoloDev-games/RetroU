@@ -29,7 +29,6 @@ CORES = {
     "fceumm": ("https://github.com/libretro/libretro-fceumm", "e0f3086a8104f8fbbe49a2615b10401504a9533f"),
     "snes9x": ("https://github.com/libretro/snes9x", "fae2fea08f74180759ef540ee94259213f503480"),
     "mgba": ("https://github.com/libretro/mgba", "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6"),
-    "our64": ("https://github.com/Ch0nbo/Our64", "d3c56db253cd1b20987eb33ecd5797c60e527b64"),
     "bluemsx": ("https://github.com/libretro/blueMSX-libretro", "75de53a3c851e1e951f09add6b59314cdf06b46b"),
     "fbneo": ("https://github.com/libretro/FBNeo", "20acf9f515c7e3f6efa48c10b5dd5b180db709af"),
 }
@@ -86,7 +85,17 @@ def main() -> None:
         manifest["tested_environment"] = "Current normalization changes await Wii U WUHB/Aroma validation. Twelve host suites and seven-app build checked locally; stable v0.5.0 validation does not cover this prerelease"
         manifest["validation_suite"] = "docs/rom-name-normalization.md"
         manifest["known_issues"] = ["ROM-3, ROM-4, ROM-5 and N64-21 require physical validation; Conker hack emulation compatibility is not yet established"]
-    cafeglsl = ROOT / ".cores/our64/third_party/cafeglsl"
+    rc64_dir = ROOT / "native/cores/retrocore64"
+    rc64_revision = (rc64_dir / "REVISION").read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", rc64_revision):
+        raise SystemExit("Invalid vendored RetroCore64 revision")
+    manifest["cores"]["retrocore64"] = {
+        "source_project": "RetroCore64",
+        "revision": rc64_revision,
+        "source_path": rc64_dir.relative_to(ROOT).as_posix(),
+    }
+    manifest["known_issues"].append("F05: integrated RetroCore64 awaits Wii U WUHB/Aroma validation")
+    cafeglsl = rc64_dir / "third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
         "archive_sha256": digest((cafeglsl / "lib/libcafeglsl.a").read_bytes()),
         "note": "Exact prebuilt MIT/Mesa SDK supplied with the source package; upstream notices preserved"}
@@ -159,6 +168,7 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
+        put(package, "docs/retrocore64-integration.md", (ROOT / "docs/retrocore64-integration.md").read_bytes())
         put(package, "docs/rom-name-normalization.md", (ROOT / "docs/rom-name-normalization.md").read_bytes())
         if args.prerelease or args.local_build:
             put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/release-notes-v0.5.1-rc.1.md").read_bytes())
@@ -205,9 +215,6 @@ def main() -> None:
         for dependency in dependency_manifest:
             name = dependency["file"]
             put(package, "RetroU/native/build/release-dependencies/" + name, (dependency_dir / name).read_bytes())
-        for path in sorted(cafeglsl.rglob("*")):
-            if path.is_file():
-                put(package, "RetroU/.cores/our64/third_party/cafeglsl/" + path.relative_to(cafeglsl).as_posix(), path.read_bytes())
         put(package, "RetroU/native/build/release-dependencies/manifest.json", (dependency_dir / "manifest.json").read_bytes())
         put(package, "RetroU/build-manifest.json", manifest_data)
     checksums = []

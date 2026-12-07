@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 3.14)
+
+# Native devkitPPC writes drive-letter paths in depfiles, which MSYS Make
+# misreads when CMake prefixes them inside a subdirectory.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "MSYS" AND CMAKE_GENERATOR STREQUAL "Unix Makefiles")
+    set(CMAKE_DEPENDS_USE_COMPILER FALSE)
+endif()
 project(RetroU C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -15,13 +21,18 @@ set(BLUEMSX_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/bluemsx_libretro
 set(FBNEO_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/fbneo_libretro_wiiu.a" CACHE FILEPATH "FBNeo static core")
 set(STELLA2014_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/stella2014/stella2014_libretro_wiiu.a" CACHE FILEPATH "Stella 2014 Atari 2600 static core")
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+option(RETROU_N64_ONLY "Configure only the RetroU N64 target" OFF)
+set(asset_systems nes snes gba n64 msx fbneo atari2600)
+if(RETROU_N64_ONLY)
+    set(asset_systems n64)
+endif()
 set(NEW_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/generated-assets")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_console_assets.py"
-    --systems nes snes gba n64 msx fbneo atari2600 --output "${NEW_ASSETS}" RESULT_VARIABLE ASSET_RESULT)
+    --systems ${asset_systems} --output "${NEW_ASSETS}" RESULT_VARIABLE ASSET_RESULT)
 if(NOT ASSET_RESULT EQUAL 0)
     message(FATAL_ERROR "No se pudieron generar los assets MSX/FBNeo")
 endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro.cpp")
+if(NOT RETROU_N64_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo/src/burner/libretro/libretro.cpp")
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_fbneo_catalog.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/fbneo" "${CMAKE_CURRENT_BINARY_DIR}/generated/fbneo_catalog.inc" RESULT_VARIABLE CATALOG_RESULT)
     if(NOT CATALOG_RESULT EQUAL 0)
@@ -119,6 +130,87 @@ foreach(NEW_SYSTEM msx fbneo atari2600)
         WORKING_DIRECTORY "${NEW_ASSETS}/${NEW_SYSTEM}"
         DEPENDS "${NEW_ASSETS}/${NEW_SYSTEM}/icon.png" "${NEW_ASSETS}/${NEW_SYSTEM}/${NEW_SYSTEM}.png")
 endforeach()
+
+# RetroU N64 uses the versioned RetroCore64 motor.
+add_subdirectory(cores/retrocore64 EXCLUDE_FROM_ALL)
+add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
+    src/gx2/gx2_core_test_main.cpp
+    src/gx2/gx2_renderer.cpp
+    src/gx2/gx2_text.cpp
+    src/gx2/gx2_image.cpp
+    src/gx2/retrou_data.cpp
+    src/wpad_input.cpp
+    src/retrou_assets.cpp
+    src/n64/n64_engine.c
+    src/n64/n64_report.c
+    src/n64/n64_states.c
+    src/n64/n64_video.cpp
+    src/n64/n64_input.cpp
+    src/n64/n64_session.cpp
+    src/rom_paths.cpp
+    src/core_options.cpp
+    src/msx_keyboard.cpp
+    src/rom_settings.cpp
+    "${FONT_REGULAR_OBJ}"
+    "${ICON_OBJ_n64}"
+    "${PAD_OBJ_n64}"
+)
+set_source_files_properties("${ICON_OBJ_n64}" "${PAD_OBJ_n64}"
+    PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+set_source_files_properties(src/n64/n64_engine.c src/n64/n64_states.c
+    PROPERTIES COMPILE_OPTIONS
+        "-std=gnu23;-fgnu89-inline;-fno-strict-aliasing;-Wno-old-style-declaration")
+target_compile_definitions(retrou_n64_gx2 PRIVATE
+    RETROU_N64_ENGINE=1
+    RETROU_CORE_SYSTEM="n64"
+    RETROU_CORE_LABEL="N64"
+    RETROU_PAD_PNG=n64
+)
+target_include_directories(retrou_n64_gx2 PRIVATE
+    src
+    /opt/devkitpro/wut/include
+    /opt/devkitpro/portlibs/wiiu/include
+    /opt/devkitpro/portlibs/wiiu/include/SDL2
+    /opt/devkitpro/portlibs/ppc/include
+    /opt/devkitpro/portlibs/ppc/include/freetype2
+)
+target_compile_options(retrou_n64_gx2 PRIVATE -Wall -Wextra)
+target_link_options(retrou_n64_gx2 PRIVATE -Wl,--wrap=doRspCycles -Wl,--wrap=ProcUIRegisterCallback
+    -Wl,--wrap=GX2SetTVEnable -Wl,--wrap=GX2SetDRCEnable)
+target_link_libraries(retrou_n64_gx2 PRIVATE
+    rc64_engine
+    turbojpeg
+    SDL2 curl mbedtls mbedx509 mbedcrypto
+    freetype png16 z bz2 brotlidec brotlicommon m
+)
+wut_create_rpx(retrou_n64_gx2)
+wut_create_wuhb(retrou_n64_gx2
+    CONTENT    "${CMAKE_CURRENT_SOURCE_DIR}/content"
+    NAME       "RetroU N64"
+    SHORTNAME  "RetroU N64"
+    AUTHOR     "xoloDev"
+    ICON       "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/icon.png"
+    TVSPLASH   "${NEW_ASSETS}/n64/tv-splash.png"
+    DRCSPLASH  "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/drc-splash.png"
+)
+add_custom_target(stage_pair_n64
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroN64U"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_BINARY_DIR}/retrou_n64_gx2.wuhb"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroN64U/RetroN64U.wuhb"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_BINARY_DIR}/retrou_n64_gx2.rpx"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroN64U/RetroN64U.rpx"
+    DEPENDS retrou_n64_gx2_wuhb
+    COMMENT "Staging the RetroU N64 bundle"
+)
+
+add_custom_target(stage_n64 DEPENDS stage_pair_n64)
+
+if(RETROU_N64_ONLY)
+    return()
+endif()
 
 function(configure_retrou target)
     target_sources(${target} PRIVATE "${FONT_REGULAR_OBJ}" "${FONT_BOLD_OBJ}")
@@ -389,89 +481,6 @@ target_compile_definitions(fbneo_registry PRIVATE __LIBRETRO__ WORDS_BIGENDIAN _
 target_compile_options(fbneo_registry PRIVATE -UPPC -ffunction-sections -fdata-sections -fpermissive)
 target_sources(retrou_fbneo_gx2 PRIVATE $<TARGET_OBJECTS:fbneo_registry>)
 
-# RetroU N64 frontend linked with the extracted Not64/GLideN64 engine.
-set(N64_ENGINE_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/n64/not64_gliden64_wiiu.a"
-    CACHE FILEPATH "extracted Not64 and GLideN64 engine")
-set(N64_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/our64")
-add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
-    src/gx2/gx2_core_test_main.cpp
-    src/gx2/gx2_renderer.cpp
-    src/gx2/gx2_text.cpp
-    src/gx2/gx2_image.cpp
-    src/gx2/retrou_data.cpp
-    src/wpad_input.cpp
-    src/retrou_assets.cpp
-    src/n64/n64_engine.c
-    src/n64/n64_report.c
-    src/n64/n64_states.c
-    src/n64/n64_video.cpp
-    src/n64/n64_input.cpp
-    src/n64/n64_session.cpp
-    src/rom_paths.cpp
-    src/core_options.cpp
-    src/msx_keyboard.cpp
-    src/rom_settings.cpp
-    "${FONT_REGULAR_OBJ}"
-    "${ICON_OBJ_n64}"
-    "${PAD_OBJ_n64}"
-)
-set_source_files_properties("${ICON_OBJ_n64}" "${PAD_OBJ_n64}"
-    PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-set_source_files_properties(src/n64/n64_engine.c src/n64/n64_states.c
-    PROPERTIES COMPILE_OPTIONS
-        "-std=gnu23;-fgnu89-inline;-fno-strict-aliasing;-Wno-old-style-declaration")
-target_compile_definitions(retrou_n64_gx2 PRIVATE
-    RETROU_N64_ENGINE=1
-    RETROU_CORE_SYSTEM="n64"
-    RETROU_CORE_LABEL="N64"
-    RETROU_PAD_PNG=n64
-    __WIIU__ __WUT__ HW_RVL NOASM USE_EXPANSION USE_RECOMP_CACHE PPC_DYNAREC FASTMEM RELEASE PROFILE
-)
-target_include_directories(retrou_n64_gx2 PRIVATE
-    src
-    "${LIBRETRO_COMMON}/include"
-    "${N64_SOURCE}/bench/shim"
-    "${N64_SOURCE}/bench/source"
-    "${N64_SOURCE}"
-    "${N64_SOURCE}/player/source"
-    "${N64_SOURCE}/third_party/not64"
-    "${N64_SOURCE}/third_party/minilzo"
-    /opt/devkitpro/wut/include
-    /opt/devkitpro/portlibs/wiiu/include
-    /opt/devkitpro/portlibs/wiiu/include/SDL2
-    /opt/devkitpro/portlibs/ppc/include
-    /opt/devkitpro/portlibs/ppc/include/freetype2
-)
-target_compile_options(retrou_n64_gx2 PRIVATE -Wall -Wextra)
-target_link_options(retrou_n64_gx2 PRIVATE -Wl,--wrap=doRspCycles -Wl,--wrap=ProcUIRegisterCallback
-    -Wl,--wrap=GX2SetTVEnable -Wl,--wrap=GX2SetDRCEnable)
-target_link_libraries(retrou_n64_gx2 PRIVATE
-    "${N64_ENGINE_CORE}"
-    "${N64_SOURCE}/third_party/cafeglsl/lib/libcafeglsl.a"
-    turbojpeg
-    SDL2 curl mbedtls mbedx509 mbedcrypto
-    freetype png16 z bz2 brotlidec brotlicommon m
-)
-wut_create_rpx(retrou_n64_gx2)
-wut_create_wuhb(retrou_n64_gx2
-    CONTENT    "${CMAKE_CURRENT_SOURCE_DIR}/content"
-    NAME       "RetroU N64"
-    SHORTNAME  "RetroU N64"
-    AUTHOR     "xoloDev"
-    ICON       "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/icon.png"
-    TVSPLASH   "${NEW_ASSETS}/n64/tv-splash.png"
-    DRCSPLASH  "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/drc-splash.png"
-)
-add_custom_target(stage_n64
-    COMMAND "${CMAKE_COMMAND}" -E make_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroN64U"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_BINARY_DIR}/retrou_n64_gx2.wuhb"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroN64U/RetroN64U.wuhb"
-    DEPENDS retrou_n64_gx2_wuhb
-    COMMENT "Staging the RetroU N64 bundle"
-)
-
 add_custom_target(stage_wuhb ALL
     COMMAND "${CMAKE_COMMAND}" -E make_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroNESU"
@@ -492,8 +501,8 @@ add_custom_target(stage_wuhb ALL
 )
 
 # Complete local test set, including RPX for Tiramisu.
-add_custom_target(stage_apps)
-foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "n64;RetroN64U" "msx;RetroMSXU" "fbneo;RetroFBNeoU" "atari2600;RetroAtari2600U")
+add_custom_target(stage_apps DEPENDS stage_pair_n64)
+foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "msx;RetroMSXU" "fbneo;RetroFBNeoU" "atari2600;RetroAtari2600U")
     list(GET SYSTEM_APP 0 STAGE_SYSTEM)
     list(GET SYSTEM_APP 1 STAGE_NAME)
     add_custom_target(stage_pair_${STAGE_SYSTEM}

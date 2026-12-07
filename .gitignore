@@ -21,3 +21,6 @@ native/third_party/libmocha/lib/*.a
 tools/cafeglsl/win/
 tools/cafeglsl/*.zip
 tools/cafeglsl/*.gsh
+
+/native/build-n64/
+!/native/cores/retrocore64/third_party/cafeglsl/lib/libcafeglsl.a

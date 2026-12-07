@@ -448,6 +448,8 @@ bool ui_gfx_copy_frame(GX2ColorBuffer *frame, GX2ColorBuffer *to)
     if (to->surface.image &&
         (to->surface.width != frame->surface.width ||
          to->surface.height != frame->surface.height)) {
+        // Queued GX2 copies may still reference the previous allocation.
+        GX2DrawDone();
         MEMFreeToDefaultHeap(to->surface.image);
         to->surface.image = nullptr;
     }

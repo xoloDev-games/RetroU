@@ -1,5 +1,12 @@
 # AGENTS.md — RetroU
 
+## Rama de integración RetroCore64
+
+En `codex/retrocore64-integration`, RetroN64U compila el motor versionado de
+`native/cores/retrocore64`. El build N64 usa `native/build-retrou-n64.sh`.
+Las notas posteriores sobre la extracción desde Our64 describen la referencia
+histórica. La rama se valida antes de integrar cambios en `main`.
+
 ## Liberación v0.5.2 autorizada — 2026-12-06
 
 El usuario confirma que Sonic `.ngc` carga correctamente tanto en Cemu como

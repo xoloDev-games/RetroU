@@ -20,8 +20,7 @@ La ronda FBNeo y los ajustes de vídeo N64 están confirmados en Wii U WUHB/Arom
 
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
 Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
-FCEUmm, Snes9x y mGBA mediante Libretro; N64 utiliza el motor Not64 + GLideN64
-y audio AX adaptado a Wii U por Our64, integrado en el frontend de RetroU.
+FCEUmm, Snes9x y mGBA mediante Libretro; N64 integra RetroCore64, que conserva Not64, GLideN64/GX2 y audio AX para Wii U.
 
 **Hecho con asistencia de IA (OpenAI Codex)** para código, depuración,
 documentación y recursos gráficos. El mantenedor dirige el proyecto y realiza
@@ -102,13 +101,10 @@ La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, 
 - **Branding**: `assets/icon.png`, `assets/tv-splash.png`, `assets/drc-splash.png`.
   Por consola: `assets/console/<consola>/` (generados con
   `tools/generate_console_assets.py`).
-- **N64**: el frontend RetroU enlaza Not64 + GLideN64 + AX extraído de
-  `C:/proyectos/Our64`. `bash native/build-retrou-n64.sh` genera
-  `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb`; la versión anterior con UI de
-  Our64 ya no se compila. El mantenedor confirmó en Wii U el juego, controles,
-  descargas, estados con miniaturas, HOME y reapertura de ROM en una sesión.
-  El log de ejecución
-  es `sd:/retrou/n64/retrou_n64.log`.
+- **N64**: el frontend de RetroU enlaza la copia versionada de RetroCore64.
+  `bash native/build-retrou-n64.sh` prepara WUHB y RPX en
+  `dist/wiiu/apps/RetroN64U/`. El log del motor es
+  `sd:/retrou/n64/retrou_n64.log`. [Integración y pruebas](docs/retrocore64-integration.md).
 - **Mapeo de controles GX2**: editor estilo Our64 por acción del core, con varias
   asignaciones por acción, `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás
   y persistencia explícita de acciones `none` en `control-map.conf` formato `v2`.
