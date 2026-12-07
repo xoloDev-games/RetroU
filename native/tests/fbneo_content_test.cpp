@@ -1,6 +1,7 @@
 #include "fbneo_content.hpp"
 #include "audio_near_unity.hpp"
 #include "zip_fixture.hpp"
+#include "pocket_fixture.hpp"
 #include <cassert>
 #include <cmath>
 #include <filesystem>
@@ -11,6 +12,10 @@ int main(int argc, char **argv) {
 #ifdef _MSC_VER
     _set_error_mode(_OUT_TO_STDERR);
 #endif
+    if (argc == 4 && std::string(argv[1]) == "--pack") {
+        assert(retrou::packagePocketCartridge(argv[2], argv[3]));
+        std::cout << "OK: cartridge packaged without modifying source\n"; return 0;
+    }
     assert(argc == 2);
     const std::string root = argv[1]; std::filesystem::create_directories(root);
     const auto write = [&](const std::string &name, const std::string &body) {
@@ -41,6 +46,36 @@ int main(int argc, char **argv) {
     assert(copy == metadata && std::filesystem::exists(root + "/cart.zip"));
     assert(!retrou::copyPocketAlias(root + "/absent.zip", root + "/mazym.zip"));
     assert(std::filesystem::file_size(root + "/mazym.zip") == metadata.size());
+    assert(retrou::pocketCrc32(0, "123456789", 9) == 0xcbf43926);
+    assert(retrou::pocketCrc32(retrou::pocketCrc32(0, "1234", 4), "56789", 5) == 0xcbf43926);
+    assert(retrou::rawPocketExtension("cart.NGC") && retrou::rawPocketExtension("cart.NgP"));
+    assert(!retrou::rawPocketExtension("cart.zip") && !retrou::rawPocketExtension("cart.ngc.zip"));
+    const auto raw = pocketFixture(2097152, 0x356f0849);
+    write("synthetic.ngc", raw); write("empty.ngp", "");
+    write("oversized.ngc", std::string(8 * 1024 * 1024 + 1, 'X'));
+    retrou::ZipFingerprint cartridge{};
+    assert(retrou::rawPocketFingerprint(root + "/synthetic.ngc", cartridge));
+    assert(cartridge.size == 2097152 && cartridge.crc == 0x356f0849);
+    for (const char *name : {"absent.ngp", "empty.ngp", "oversized.ngc"}) {
+        assert(!retrou::rawPocketFingerprint(root + "/" + name, cartridge));
+        assert(!cartridge.size && !cartridge.crc);
+        assert(!retrou::packagePocketCartridge(root + "/" + name, root + "/mazym.zip"));
+        assert(std::filesystem::file_size(root + "/mazym.zip") == metadata.size());
+    }
+    assert(!retrou::packagePocketCartridge(root + "/synthetic.ngc", root + "/synthetic.ngc"));
+    assert(!retrou::packagePocketCartridge(root + "/synthetic.ngc", root + "/absent/sonic.zip"));
+    assert(retrou::packagePocketCartridge(root + "/synthetic.ngc", root + "/sonic.zip"));
+    assert(retrou::zipFingerprints(root + "/sonic.zip", entries) && entries.size() == 1);
+    assert(entries[0].size == 2097152 && entries[0].crc == 0x356f0849);
+    std::ifstream packed(root + "/sonic.zip", std::ios::binary), original(root + "/synthetic.ngc", std::ios::binary);
+    const std::string archive{std::istreambuf_iterator<char>(packed), {}};
+    assert(archive.substr(43, raw.size()) == raw);
+    assert(std::string(std::istreambuf_iterator<char>(original), {}) == raw);
+    assert(!std::filesystem::exists(root + "/sonic.zip.tmp"));
+    // A failed atomic rename removes its partial file without touching source or destination.
+    std::filesystem::create_directories(root + "/blocked.zip"); write("blocked.zip/keep.txt", "keep");
+    assert(!retrou::packagePocketCartridge(root + "/synthetic.ngc", root + "/blocked.zip"));
+    assert(!std::filesystem::exists(root + "/blocked.zip.tmp") && std::filesystem::exists(root + "/blocked.zip/keep.txt"));
     retrou::FbneoLoadDiagnostics diagnostics;
     diagnostics.consume("[FBNeo] No missing files, proceeding"); assert(!diagnostics.missing);
     diagnostics.consume("[FBNeo] ROM at index 15 with name avspu.key and CRC 0x4e68e346 is required\n");

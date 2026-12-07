@@ -1,5 +1,31 @@
 # AGENTS.md — RetroU
 
+## Liberación v0.5.2 autorizada — 2026-12-06
+
+El usuario confirma que Sonic `.ngc` carga correctamente tanto en Cemu como
+en Wii U WUHB/Aroma y solicita nueva liberación v0.5.2. Integrar la rama
+codex/fbneo-pocket-raw en main, publicar tag/release bajo xoloDev-games con
+los 14 binarios ya compilados, fuentes de nueve motores, C-BIOS y licencias.
+Preservar sus hashes; no cambia código de aplicación ni cores en esta fase.
+FB-NGP-01 aprobado parcialmente para Sonic, sin inferir prueba monocroma,
+partidas largas ni FB-NGP-02/03. ROM-3/4/5 siguen separados. No solicitar RPX
+(REL-4 descartado). Registro docs/hardware-release-v0.5.2.md; suite
+docs/pocket-raw-validation.md. No hibernar ni operar Cemu por esta liberación.
+
+## Trabajo vigente: Pocket sin comprimir — 2026-12-06
+
+El usuario acepta implementar soporte `.ngp`/`.ngc` después de aclarar que
+FBNeo requiere empaquetado. Rama `codex/fbneo-pocket-raw` desde main v0.5.1.
+El escáner solo admite esos cartuchos en Pocket y comprueba tamaño/CRC contra
+el catálogo fijado, aunque tengan nombre de driver válido. El adaptador crea
+ZIP temporal almacenado bajo pocket-cache y usa el subsistema ngp existente;
+no cambia FBNeo ni su requisito. Ruta original para datos; mismo ciclo de
+limpieza de alias/BIOS al cerrar/fallar. Nuevos IDs FB-NGP-01/02/03 pendientes
+de Wii U; suite docs/pocket-raw-validation.md. Pruebas sintéticas y comparación
+del Sonic de Descargas (2 MiB, CRC 356f0849), sin modificarlo. No operar Cemu,
+escribir en SD, publicar ni hibernar por esta tarea. RetroCore64_PLAN.md fue
+leído como propuesta, sin autorización para comenzar ese motor.
+
 Este archivo es la fuente de contexto para cualquier agente que trabaje en
 RetroU. Léelo antes de proponer o tocar código.
 

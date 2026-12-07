@@ -1,5 +1,9 @@
 # RetroU
 
+v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
+empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
+cargó correctamente en Cemu y Wii U WUHB/Aroma. [Resultado y pruebas restantes](docs/pocket-raw-validation.md).
+
 v0.5.1: los errores de nombre se gestionan como excepciones con aviso y log.
 El usuario confirmó en Wii U que Conker latino se rechaza con tilde y funciona
 con el mismo contenido bajo un nombre sin caracteres especiales. Se recomienda
@@ -29,9 +33,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.5.1](https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.1) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.5.2](https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.2) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
-**Las siete apps, Atari multicore y las mejoras FBNeo/vídeo N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.5.1.md); [validación de esta corrección](docs/hardware-release-v0.5.1.md).
+**Las siete apps, Atari multicore y las mejoras FBNeo/vídeo N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.5.2.md); [validación de esta corrección](docs/hardware-release-v0.5.2.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
@@ -73,11 +77,11 @@ Se recomienda añadir las BIOS propias compatibles con blueMSX para los juegos q
 | MSX1/2/2+/turboR | `msx/` | `.rom`, `.ri`, `.mx1`, `.mx2`, `.dsk`, `.cas`, `.m3u` |
 | FBNeo Neo Geo AES/MVS | `neogeo/aes-mvs/` | `.zip`, `.7z` |
 | FBNeo Neo Geo CD/CDZ | `neogeo/cd/` | `.cue`, `.ccd`, `.chd`, `.m3u`, con sus pistas cuando proceda |
-| FBNeo Pocket monocromo | `pocket/mono/` | `.zip`, `.7z` del romset FBNeo |
-| FBNeo Pocket Color | `pocket/color/` | `.zip`, `.7z` del romset FBNeo |
+| FBNeo Pocket monocromo | `pocket/mono/` | `.zip`, `.7z` del romset FBNeo; `.ngp`/`.ngc` compatibles |
+| FBNeo Pocket Color | `pocket/color/` | `.zip`, `.7z` del romset FBNeo; `.ngp`/`.ngc` compatibles |
 | FBNeo CPS-1 / CPS-2 / CPS-3 | `cps/cps1/`, `cps/cps2/`, `cps/cps3/` | `.zip`, `.7z` del romset FBNeo |
 
-Las subcarpetas FBNeo son organizativas: los juegos existentes directamente en `neogeo/`, `pocket/` y `cps/` siguen detectándose. Conservar nombres de los romsets y archivos de sus sets padre. Los NGP/NGC sueltos no son romsets Pocket FBNeo. Extraer ZIP/7z para las otras apps; no cambiar extensiones para convertir formatos.
+Las subcarpetas FBNeo son organizativas: los juegos existentes directamente en `neogeo/`, `pocket/` y `cps/` siguen detectándose. Conservar nombres de los romsets y archivos de sus sets padre. Los NGP/NGC compatibles se adaptan a ZIP temporal; FBNeo sigue necesitando un archivo empaquetado y CRC compatible. Extraer ZIP/7z para las otras apps; no cambiar extensiones para convertir formatos.
 
 MSX1/MSX2/MSX2+/turboR comparten `sd:/retrou/roms/msx/`. RetroU MSX admite cartuchos `.rom/.ri/.mx1/.mx2`, discos `.dsk`, cintas `.cas` y listas `.m3u`; **extraer ZIP/7z antes de copiar los juegos**. La apertura directa de comprimidos aún no está implementada en MSX. Véanse formatos, BIOS y multidisco en la [guía de uso](docs/expansion-usage.md).
 

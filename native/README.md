@@ -1,4 +1,12 @@
-# Siete apps — v0.5.1
+# Siete apps — v0.5.2
+
+v0.5.2: Pocket `.ngp`/`.ngc` solo en `roms/pocket/` identifica
+tamaño/CRC completo contra el catálogo. El adaptador prepara un ZIP almacenado
+para FBNeo en pocket-cache, manteniendo ruta original y limpieza existente.
+Sin cambios al core ni dependencias nuevas. [Suite pendiente Wii U](../docs/pocket-raw-validation.md).
+Trece suites host verifican también el ZIP mediante zipfile de Python, su CRC
+y la igualdad de los bytes. El usuario confirmó la carga de Sonic en Cemu y Wii U WUHB/Aroma el 2026-12-06.
+No se infieren pruebas de guardados/BIOS/temporales ni regresión de ejecución.
 
 Rama `codex/unicode-rom-paths`: `rom_paths.cpp` recupera nombres FAT16/32 para
 el escáner, usa alias SFN/rutas comprobadas y operaciones SDK para normalizar.

@@ -1,5 +1,6 @@
 #include "gx2/retrou_data.hpp"
 #include "zip_fixture.hpp"
+#include "pocket_fixture.hpp"
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
@@ -115,6 +116,40 @@ int main(int argc, char **argv) {
         identified = true;
     }
     assert(identified);
+    // Raw Pocket must use its bytes even if the filename names a valid driver.
+    Library rawPocket; rawPocket.sd_root = root + "/fbneo-raw-checks";
+    const auto rawFile = [&](const std::string &name, const std::string &body) {
+        const auto path = rawPocket.sd_root + "/retrou/roms/" + name;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+        std::ofstream out(path, std::ios::binary); out.write(body.data(), body.size());
+    };
+    const auto sonic = pocketFixture(2097152, 0x356f0849);
+    rawFile("pocket/Sonic with spaces.NGC", sonic);
+    rawFile("pocket/sub/Homebrew.ngp", pocketFixture(2097152, 0xdceb7e11));
+    rawFile("pocket/ngp_sonic.ngc", std::string(2097152, 'X'));
+    rawFile("pocket/sonic.NGP", "short"); rawFile("pocket/empty.ngc", "");
+    rawFile("neogeo/sonic.ngc", sonic); rawFile("cps/sonic.ngp", sonic);
+    rawFile("pocket/ngp_sonic.zip", zipMetadataFixture(2097152, 0x356f0849));
+    rawFile("pocket/ngp.ngc", sonic); // A raw cartridge is not a BIOS archive, regardless of its name.
+    scanRoms(rawPocket, "fbneo");
+    assert(rawPocket.roms.size() == 4 && rawPocket.omitted == 5);
+    bool rawColor = false, rawMono = false;
+    for (const auto &rom : rawPocket.roms) {
+        assert(rom.path.find("/pocket/") != std::string::npos);
+        if (rom.path.find("Sonic with spaces.NGC") != std::string::npos) {
+            assert(rom.content_driver == "ngp_sonic" && rom.platform == "pocketcolor"); rawColor = true;
+        }
+        if (rom.path.find("Homebrew.ngp") != std::string::npos) {
+            assert(rom.content_driver == "ngp_kofr1" && rom.platform == "pocket"); rawMono = true;
+        }
+    }
+    assert(rawColor && rawMono);
+    std::filesystem::create_directories(rawPocket.sd_root + "/retrou/config/fbneo");
+    rawPocket.roms[0].favorite = true; const auto rawFavorite = rawPocket.roms[0].path;
+    saveFavorites(rawPocket, "fbneo"); scanRoms(rawPocket, "fbneo"); loadFavorites(rawPocket, "fbneo");
+    assert(rawPocket.roms[0].favorite && rawPocket.roms[0].path == rawFavorite);
+    std::ifstream originalRaw(rawPocket.sd_root + "/retrou/roms/pocket/Sonic with spaces.NGC", std::ios::binary);
+    assert(std::string(std::istreambuf_iterator<char>(originalRaw), {}) == sonic);
     // Atari accepts raw cartridges only inside its own root, case-insensitively.
     file("atari2600/Adventure.a26"); file("atari2600/sub/PAL.BIN"); file("atari2600/homebrew.mvc");
     file("atari2600/archive.zip"); file("atari2600/other.a78"); file("atari2600/game.nes");

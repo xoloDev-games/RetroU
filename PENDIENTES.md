@@ -1,5 +1,31 @@
 # PENDIENTES.md — RetroU
 
+## Pocket sin comprimir — autorizado 2026-12-06
+
+Rama `codex/fbneo-pocket-raw` desde main v0.5.1. El usuario acepta añadir
+soporte de entrada .ngp/.ngc: FBNeo sigue recibiendo un archivo empaquetado,
+sin modificar el core ni el cartucho original. Sonic de Descargas coincide
+con ngp_sonic (2097152 bytes, CRC32 356f0849). No operar Cemu ni escribir
+en la SD durante la implementación. Posteriormente el usuario autorizó mover
+Sonic a la SD y copiarlo en Cemu; ambas copias se verificaron por SHA-256.
+El 2026-12-06 confirma que Sonic carga correctamente tanto en Cemu como en
+Wii U WUHB/Aroma y solicita integrar/publicar v0.5.2 bajo xoloDev-games.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| FB-NGP-01 | Detectar .ngp/.ngc solo en Pocket, identificar tamaño/CRC y preparar ZIP temporal para el subsistema NGP | 🔧 Parcial: Sonic ✅ 2026-12-06 .ngc carga en Cemu y Wii U WUHB/Aroma; pendiente cartucho monocromo .ngp y variantes de ubicación |
+| FB-NGP-02 | Original intacto, BIOS, datos por ruta original y limpieza del temporal al cerrar/fallar | 🔧 Original intacto, ZIP validado con lector independiente y fallos de escritura probados; ciclo de partida/BIOS/datos pendiente Wii U |
+| FB-NGP-03 | Regresión Pocket ZIP/7z, Neo Geo y CPS; diagnóstico de cartuchos desconocidos | 🔧 Suites locales y clasificación verificadas; regresión de ejecución pendiente Wii U |
+
+Suite física: docs/pocket-raw-validation.md. El resultado de identificación
+y ZIP no equivale a ejecutar el core. Las comprobaciones usan datos sintéticos
+y una copia aislada del Sonic real bajo native/build; Descargas queda intacta.
+Verificación local final: trece suites host OK y stage_apps completo para
+los siete pares WUHB/RPX. El usuario confirma después la carga de Sonic en
+ambos entornos; no se infiere duración de partida ni otras pruebas.
+Registro de liberación: docs/hardware-release-v0.5.2.md. ROM-3/4/5 y
+FB-NGP-01 (parte restante)/02/03 conservan su validación pendiente.
+
 ## Normalización de nombres y colisiones — autorizado 2026-12-05
 
 Rama `codex/unicode-rom-paths` desde main v0.5.0. El usuario autoriza corregir
