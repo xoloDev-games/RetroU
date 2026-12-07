@@ -24,3 +24,17 @@ La segunda compilación, sobre el mismo directorio, también terminó y produjo 
 | `RetroN64U.rpx` | 6652258 | `a9938a7999534db91509139f9a2793afedc73ab7475556aafdccb9d375d60795` |
 
 La validación previa de RetroCore64 independiente cubrió Banjo-Kazooie, GoldenEye, audio, mandos, Rumble y guardados en Zelda. La WUHB integrada requiere su propia prueba en Aroma. Comprobar biblioteca, apertura de Banjo, HOME, guardado y carga de un estado de prueba, salida a biblioteca y apertura de otra ROM. El caso de pantalla negra de 240p Test Suite mantiene su seguimiento separado.
+
+## Cotejo de la SD · 2026-12-07
+
+El usuario reportó que la ronda funcionó. Los logs de la SD registran cierre correcto de Banjo-Kazooie, Ms. Pac-Man y GoldenEye, además de guardado y carga de estados de Banjo. El WUHB instalado tiene SHA-256 `42720d1ecfe79b00e3b42536552fe9bfe825eba4f4d447113743d4b59e1ede98`, el de RetroU v0.5.2. El encabezado del frontend muestra un build del 6 de diciembre y el log interno de esas sesiones carece de las líneas `N64 AX:` del candidato integrado. La evidencia corresponde a la referencia v0.5.2. La validación física del WUHB F05 identificado arriba continúa pendiente.
+
+## Prueba del WUHB integrado
+
+Una nueva lectura de la SD confirmó el SHA-256 `ca56d2344eaeca68651bfcd36357f54030eb24e9d4b930fc5407d018ce9e34a4`. El usuario reportó que biblioteca, favoritos y configuraciones funcionaron. Los logs registran cargas de estado exitosas y cierres limpios en Banjo-Kazooie, Ms. Pac-Man y Resident Evil 2. F05 queda validada para el uso probado.
+
+En GoldenEye 007 el estado del slot 1 se restaura con resultado 0, pero el usuario observa dos pitidos y una imagen que cambia uno o dos cuadros cada 15–20 segundos. Reporta el mismo síntoma con RetroU original y con la integración. Las sesiones terminaron de forma controlada; sus underruns totales incluyen las pausas y no localizan el problema. Se conserva el WUHB probado en `build/retrou-f05-hardware-validated`.
+
+La variante instrumentada registra `N64 estado: post_vi=` en el primer VI y en el VI 60 tras restaurar y reanudar, con tiempo real, tareas gráficas y underruns acumulados. Esto permite separar un avance lento de VI de una presentación detenida mientras el motor sigue ejecutando.
+
+La variante quedó compilada en Release. El SHA-256 de la WUHB preparada en `dist/wiiu/apps/RetroN64U/` es `675a830e243785010731569631660bb12f49ea7172b4669f701c541e57ca489b`.

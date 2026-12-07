@@ -53,6 +53,8 @@ static volatile int s_stop_requested;
 static int s_rumble_allowed[4] = {1, 1, 1, 1};
 static int s_rumble_previous[4], s_rumble_traces;
 static OSTime s_next_vi;
+static OSTime s_restore_started;
+static unsigned s_restore_vis;
 static OSTime s_vi_period;
 
 static int setup_sda(void)
@@ -125,6 +127,16 @@ void n64_engine_set_rumble(int port, int allowed)
 void new_vi(void)
 {
     ++g_bench.vis;
+    if (s_restore_vis < 60 && s_restore_started) {
+        ++s_restore_vis;
+        if (s_restore_vis == 1 || s_restore_vis == 60) {
+            const unsigned long long elapsed =
+                OSTicksToMilliseconds(OSGetSystemTime() - s_restore_started);
+            report_line("N64 estado: post_vi=%u elapsed_ms=%llu gfx=%u/%u underruns=%u",
+                        s_restore_vis, elapsed, gfx_tasks_posted(), video_tasks_done(),
+                        audio_underruns());
+        }
+    }
     if (g_ai_stream) ai_stream_tick();
     if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports))
         s_stop_requested = 1;
@@ -211,6 +223,8 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     s_plugin_input_seen = 0;
     memset(&g_bench, 0, sizeof(g_bench));
     s_running = s_stop_requested = 0;
+    s_restore_started = 0;
+    s_restore_vis = 0;
     int result = -4, graphics_up = 0, audio_up = 0;
     int cpu_up = 0, memory_up = 0, saves_up = 0, writer_up = 0, states_up = 0;
     int rom_opened = 0, video_up = 0;
@@ -273,13 +287,18 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
         if (s_stop_requested || !n64_states_load_pending()) break;
         n64_video_state_restore_begin();
         gfx_reset();
-        if (!n64_states_apply_load()) our64_dynarec_unlink();
+        const int restored = n64_states_apply_load() == 0;
+        if (restored) our64_dynarec_unlink();
         n64_video_state_restore_end();
         s_next_vi = OSGetSystemTime();
         stop = 0;
         // Re-enter the host pause before executing restored instructions. A
         // second load can be requested here without entering go() in between.
         if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports)) break;
+        if (restored) {
+            s_restore_vis = 0;
+            s_restore_started = OSGetSystemTime();
+        }
     }
     s_running = 0;
     result = 0;
