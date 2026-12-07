@@ -1,5 +1,19 @@
 # AGENTS.md — RetroU
 
+## Trabajo vigente: Pocket sin comprimir — 2026-12-06
+
+El usuario acepta implementar soporte `.ngp`/`.ngc` después de aclarar que
+FBNeo requiere empaquetado. Rama `codex/fbneo-pocket-raw` desde main v0.5.1.
+El escáner solo admite esos cartuchos en Pocket y comprueba tamaño/CRC contra
+el catálogo fijado, aunque tengan nombre de driver válido. El adaptador crea
+ZIP temporal almacenado bajo pocket-cache y usa el subsistema ngp existente;
+no cambia FBNeo ni su requisito. Ruta original para datos; mismo ciclo de
+limpieza de alias/BIOS al cerrar/fallar. Nuevos IDs FB-NGP-01/02/03 pendientes
+de Wii U; suite docs/pocket-raw-validation.md. Pruebas sintéticas y comparación
+del Sonic de Descargas (2 MiB, CRC 356f0849), sin modificarlo. No operar Cemu,
+escribir en SD, publicar ni hibernar por esta tarea. RetroCore64_PLAN.md fue
+leído como propuesta, sin autorización para comenzar ese motor.
+
 Este archivo es la fuente de contexto para cualquier agente que trabaje en
 RetroU. Léelo antes de proponer o tocar código.
 

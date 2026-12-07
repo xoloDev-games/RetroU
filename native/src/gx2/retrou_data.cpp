@@ -4,6 +4,7 @@
 #include "rom_paths.hpp"
 #include "rom_name_policy.hpp"
 #include "rom_settings.hpp"
+#include "fbneo_content.hpp"
 
 #include <whb/sdcard.h>
 
@@ -19,7 +20,6 @@
 #include <cstdio>
 #ifdef RETROU_FBNEO
 #include "fbneo_catalog.inc"
-#include "fbneo_content.hpp"
 #endif
 
 namespace retrou {
@@ -58,6 +58,7 @@ bool isRomExtension(const std::string &name, const std::string &system)
         return false;
     }
     if (system == "fbneo") {
+        if (rawPocketExtension(name)) return true;
         for (const char *ext : {".zip", ".7z", ".cue", ".ccd", ".chd", ".m3u"})
             if (endsWithNoCase(name, ext)) return true;
         return false;
@@ -193,7 +194,7 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         if (system == "atari" && !atariContentFile(path, platform, info.st_size)) continue;
         const std::string stem = stripExtension(name);
         std::string driver = stem; std::transform(driver.begin(), driver.end(), driver.begin(), [](unsigned char c) { return std::tolower(c); });
-        if (system == "fbneo" && (driver == "neogeo" || driver == "aes" || driver == "neocdz" || driver == "neocd" || driver == "ngp" || driver == "ngp_ngp")) continue;
+        if (system == "fbneo" && !rawPocketExtension(name) && (driver == "neogeo" || driver == "aes" || driver == "neocdz" || driver == "neocd" || driver == "ngp" || driver == "ngp_ngp")) continue;
         RomEntry rom; rom.title = displayUtf8(stem); rom.path = path;
         const std::string previous = originalRomPath(path);
         if (library.normalize_names && previous != path) rom.previous_path = previous;
@@ -201,6 +202,12 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         if (system == "msx" && endsWithNoCase(name, ".mx2")) rom.platform = "msx2";
         if (system == "fbneo") {
             rom.players = platform == "pocket" ? 1 : 2;
+            const bool rawPocket = rawPocketExtension(name);
+            if (rawPocket && platform != "pocket") {
+                recordScanOmission(library, system, path, "wrong_family",
+                    name + ": cartucho Pocket fuera de roms/pocket");
+                continue;
+            }
             const bool disc = endsWithNoCase(name, ".cue") || endsWithNoCase(name, ".ccd") ||
                               endsWithNoCase(name, ".chd") || endsWithNoCase(name, ".m3u");
             if (disc) {
@@ -219,9 +226,33 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
                 };
                 // Pocket names such as pacman collide with arcade names now
                 // that both are compiled. Its explicit root selects NGP first.
-                const auto *found = platform == "pocket" && driver.compare(0, 4, "ngp_") != 0
+                const auto *found = rawPocket ? nullptr : platform == "pocket" && driver.compare(0, 4, "ngp_") != 0
                     ? lookup("ngp_" + driver) : lookup(driver);
-                if (!found) found = lookup(driver);
+                if (!found && !rawPocket) found = lookup(driver);
+                if (rawPocket) {
+                    ZipFingerprint cart{};
+                    const bool knownSize = std::any_of(std::begin(kFbnPocketRoms), std::end(kFbnPocketRoms),
+                        [&](const FbnPocketRom &entry) { return entry.size == info.st_size; });
+                    const bool read = knownSize && rawPocketFingerprint(path, cart);
+                    if (!knownSize || !read) {
+                        recordScanOmission(library, system, path, knownSize ? "unreadable_cartridge" : "unknown_cartridge_size",
+                            name + (knownSize ? ": no se pudo leer el cartucho" : ": tamano de cartucho Pocket no registrado"));
+                        continue;
+                    }
+                    std::string matched; bool ambiguous = false;
+                    for (const auto &entry : kFbnPocketRoms) {
+                        if (entry.size != cart.size || entry.crc != cart.crc) continue;
+                        if (!matched.empty() && matched != entry.driver) ambiguous = true;
+                        matched = entry.driver;
+                    }
+                    if (!ambiguous && !matched.empty()) found = lookup(matched);
+                    if (!found) {
+                        char crc[9]; std::snprintf(crc, sizeof(crc), "%08x", static_cast<unsigned>(cart.crc));
+                        recordScanOmission(library, system, path, ambiguous ? "ambiguous_cartridge" : "unknown_cartridge_crc",
+                            name + ": tamano=" + std::to_string(cart.size) + " CRC32=" + crc + "; cartucho Pocket no identificado");
+                        continue;
+                    }
+                }
                 if (!found && platform == "pocket" && endsWithNoCase(name, ".zip")) {
                     std::vector<ZipFingerprint> members;
                     if (zipFingerprints(path, members)) {

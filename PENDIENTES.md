@@ -1,5 +1,25 @@
 # PENDIENTES.md — RetroU
 
+## Pocket sin comprimir — autorizado 2026-12-06
+
+Rama `codex/fbneo-pocket-raw` desde main v0.5.1. El usuario acepta añadir
+soporte de entrada .ngp/.ngc: FBNeo sigue recibiendo un archivo empaquetado,
+sin modificar el core ni el cartucho original. Sonic de Descargas coincide
+con ngp_sonic (2097152 bytes, CRC32 356f0849). No operar Cemu ni escribir
+en la SD; no publicar una nueva versión por esta tarea.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| FB-NGP-01 | Detectar .ngp/.ngc solo en Pocket, identificar tamaño/CRC y preparar ZIP temporal para el subsistema NGP | 🔧 Escáner y empaquetado del Sonic real verificados localmente; pendiente ejecutar en Wii U |
+| FB-NGP-02 | Original intacto, BIOS, datos por ruta original y limpieza del temporal al cerrar/fallar | 🔧 Original intacto, ZIP validado con lector independiente y fallos de escritura probados; ciclo de partida/BIOS/datos pendiente Wii U |
+| FB-NGP-03 | Regresión Pocket ZIP/7z, Neo Geo y CPS; diagnóstico de cartuchos desconocidos | 🔧 Suites locales y clasificación verificadas; regresión de ejecución pendiente Wii U |
+
+Suite física: docs/pocket-raw-validation.md. El resultado de identificación
+y ZIP no equivale a ejecutar el core. Las comprobaciones usan datos sintéticos
+y una copia aislada del Sonic real bajo native/build; Descargas queda intacta.
+Verificación local final: trece suites host OK y stage_apps completo para
+los siete pares WUHB/RPX. No hay ejecución Cemu/Wii U de esta adaptación.
+
 ## Normalización de nombres y colisiones — autorizado 2026-12-05
 
 Rama `codex/unicode-rom-paths` desde main v0.5.0. El usuario autoriza corregir

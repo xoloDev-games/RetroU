@@ -1,5 +1,12 @@
 # Siete apps — v0.5.1
 
+Desarrollo posterior: Pocket `.ngp`/`.ngc` solo en `roms/pocket/` identifica
+tamaño/CRC completo contra el catálogo. El adaptador prepara un ZIP almacenado
+para FBNeo en pocket-cache, manteniendo ruta original y limpieza existente.
+Sin cambios al core ni dependencias nuevas. [Suite pendiente Wii U](../docs/pocket-raw-validation.md).
+Trece suites host verifican también el ZIP mediante zipfile de Python, su CRC
+y la igualdad de los bytes. La ejecución real del cartucho sigue pendiente.
+
 Rama `codex/unicode-rom-paths`: `rom_paths.cpp` recupera nombres FAT16/32 para
 el escáner, usa alias SFN/rutas comprobadas y operaciones SDK para normalizar.
 `rom_name_policy.hpp` separa la política de colisiones; no sobrescribe ROMs ni

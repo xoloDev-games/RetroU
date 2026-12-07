@@ -20,6 +20,32 @@ Pocket añade identificación por tamaño y CRC del cartucho en el directorio ce
 
 Pocket con nombre largo o prefijo `ngp_` utiliza un alias temporal abreviado en `retrou/config/fbneo/system/fbneo/pocket-cache/`; el subsistema ya añade `ngp_`. La ruta original sigue identificando favoritos, ajustes y partidas. El alias se elimina al cerrar o fallar la carga. Si existe `ngp.zip` junto al juego original también se prepara temporalmente; se recomienda la instalación siguiente.
 
+### Cartuchos Pocket sin comprimir — rama de desarrollo
+
+RetroU también acepta `.ngp` y `.ngc` (incluidas mayúsculas) dentro de
+`sd:/retrou/roms/pocket/` y sus subcarpetas. Identifica el driver mediante
+el tamaño y CRC32 completos, sin fiarse del nombre ni de la extensión para
+distinguir Pocket de Pocket Color. Solo admite revisiones del catálogo
+compilado. Un cartucho desconocido, ilegible o ambiguo se omite con toast y
+detalle en `retrou/retrou_fbneo.log`; fuera de Pocket se omite por familia.
+
+**FBNeo sigue requiriendo un archivo empaquetado.** Al abrir el cartucho,
+RetroU genera un ZIP temporal sin compresión bajo `pocket-cache/`, con alias
+del driver y contenido idéntico al original. El core vuelve a validar el
+contenido y la BIOS. No modifica el core, renombra el cartucho ni requiere
+otro motor. El ZIP y la copia temporal de BIOS adyacente se eliminan al cerrar
+la ROM o fallar su carga. Los fallos de escritura no sustituyen el original.
+
+La ruta del `.ngp`/`.ngc` permanece como identidad de favoritos, opciones,
+mapas y partidas; no se utiliza el alias temporal como juego nuevo. Cambiar
+manualmente el nombre, ruta o formato de una biblioteca anterior no implica
+migrar automáticamente sus datos. La BIOS `ngp.zip` sigue siendo necesaria
+en la ruta siguiente y conserva su comprobación/descarga habitual.
+
+El Sonic revisado de Descargas mide 2.097.152 bytes y tiene CRC32 `356f0849`,
+coincidente con `ngp_sonic`. Eso confirma su identificación y preparación,
+no su ejecución física con esta adaptación. [Pruebas pendientes](pocket-raw-validation.md).
+
 ## BIOS Pocket y archivos requeridos
 
 Instalar **las propias BIOS compatibles** en `sd:/retrou/config/fbneo/system/fbneo/ngp.zip`:

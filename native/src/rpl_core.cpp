@@ -1001,9 +1001,12 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
         const auto slash = rom_path.find_last_of("/\\");
         std::string stem = rom_path.substr(slash == std::string::npos ? 0 : slash + 1, dot - (slash == std::string::npos ? 0 : slash + 1));
         std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return std::tolower(c); });
-        if (stem != content_driver_.substr(4)) {
-            content_alias_ = directory + "/" + content_driver_.substr(4) + extension;
-            if ((extension != ".zip" && extension != ".7z") || !makeDataDirectory(directory) || !copyPocketAlias(rom_path, content_alias_)) {
+        const bool raw = rawPocketExtension(rom_path);
+        if (raw) log("Pocket: preparar ZIP temporal desde cartucho " + rom_path_);
+        if (raw || stem != content_driver_.substr(4)) {
+            content_alias_ = directory + "/" + content_driver_.substr(4) + (raw ? ".zip" : extension);
+            if ((!raw && extension != ".zip" && extension != ".7z") || !makeDataDirectory(directory) ||
+                !(raw ? packagePocketCartridge(rom_path, content_alias_) : copyPocketAlias(rom_path, content_alias_))) {
                 content_alias_.clear(); error = "No se pudo preparar el cartucho en retrou/config/fbneo/system/fbneo/pocket-cache"; return false;
             }
             // Preserve the documented game-directory BIOS lookup for long names.
