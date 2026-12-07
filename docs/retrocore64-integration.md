@@ -33,7 +33,7 @@ El usuario reportó que la ronda funcionó. Los logs de la SD registran cierre c
 
 Una nueva lectura de la SD confirmó el SHA-256 `ca56d2344eaeca68651bfcd36357f54030eb24e9d4b930fc5407d018ce9e34a4`. El usuario reportó que biblioteca, favoritos y configuraciones funcionaron. Los logs registran cargas de estado exitosas y cierres limpios en Banjo-Kazooie, Ms. Pac-Man y Resident Evil 2. F05 queda validada para el uso probado.
 
-En GoldenEye 007 el estado del slot 1 se restaura con resultado 0, pero el usuario observa dos pitidos y una imagen que cambia uno o dos cuadros cada 15–20 segundos. Reporta el mismo síntoma con RetroU original y con la integración. Las sesiones terminaron de forma controlada; sus underruns totales incluyen las pausas y no localizan el problema. Se conserva el WUHB probado en `build/retrou-f05-hardware-validated`.
+En GoldenEye 007 el estado del slot 1 se restaura con resultado 0, pero el usuario observa dos pitidos y una imagen que cambia uno o dos cuadros cada 15–20 segundos **solo en RetroN64U con RetroCore64**. El síntoma ocurre al cargar estados creados por RetroU original y también estados creados por el nuevo RetroN64U. El usuario confirma que RetroU original carga correctamente. Se registra como regresión de F05 y queda abierta. Las sesiones terminaron de forma controlada; sus underruns totales incluyen las pausas y no localizan el problema. Se conserva el WUHB probado en `build/retrou-f05-hardware-validated`.
 
 La variante instrumentada registra `N64 estado: post_vi=` en el primer VI y en el VI 60 tras restaurar y reanudar, con tiempo real, tareas gráficas y underruns acumulados. Esto permite separar un avance lento de VI de una presentación detenida mientras el motor sigue ejecutando.
 
