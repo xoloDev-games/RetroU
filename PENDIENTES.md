@@ -4,7 +4,7 @@
 
 | ID | Prueba | Estado |
 |---|---|---|
-| RC64-F05 | RetroN64U con motor RetroCore64, biblioteca y rutas N64 existentes | Pruebas generales confirmadas en Wii U WUHB/Aroma. Regresión abierta en GoldenEye: ralentización al cargar estados de ambas versiones en el nuevo RetroN64U. |
+| RC64-F05 | RetroN64U con motor RetroCore64, biblioteca y rutas N64 existentes | ✅ Wii U WUHB/Aroma, 2026-12-07. Confirmada también la corrección de carga de estados en GoldenEye y la prueba de control en Banjo-Kazooie. |
 
 
 ## Pocket sin comprimir — autorizado 2026-12-06

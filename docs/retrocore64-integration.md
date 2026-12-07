@@ -85,3 +85,21 @@ Al VI 10, el dynarec consumió cerca del 93 % del tiempo medido compilando bloqu
 El despachador propaga marcas de invalidez entre direcciones equivalentes. Tras restaurar y marcar todas las páginas, una dirección espejo preexistente puede conservar la marca y volver a invalidar código recién compilado. El candidato descarta todas las funciones compiladas y la tabla de bloques una sola vez después de una carga exitosa, fuera del despachador. La siguiente entrada a `go()` reconstruye la tabla con el PC, registros y TLB restaurados. Se sigue usando el dynarec y se conservan los formatos de estado y guardado.
 
 Release compiló y se preparó como WUHB `21ef26bae618bdc4463b25aa210695eea0c30a1dc6e67c941ae1fb015974cbc6`. El binario instrumentado anterior queda en `build/retrou-f05-goldeneye-profile`. La prueba en Wii U debe cargar el mismo slot 1 de GoldenEye que registró 224623 compilaciones en 10 VI y comprobar si la imagen y el audio recuperan su ritmo. Conservar `N64 estado: dynarec_cache_reset` y las líneas posteriores `N64 estado CPU:`. Comprobar también que Banjo-Kazooie siga cargando estados. La causa precisa y la corrección quedan pendientes de confirmación física.
+
+### Cotejo de la siguiente ronda
+
+La SD tenía instalada la WUHB instrumentada anterior (`927c9c7b…`). GoldenEye siguió lento y en esa prueba hizo 78312 recompilaciones en los primeros 10 VI después de cargar. El frontend registró el inicio posterior de Banjo-Kazooie, pero no su cierre. El usuario observó congelación de imagen y audio tras cargar. La sesión no aporta una traza completa del motor para ese bloqueo de Banjo. El candidato con reinicio de caché (`21ef26ba…`) aún carece de una prueba confirmada por hash.
+
+### Confirmación en Wii U · 2026-12-07
+
+El SHA-256 del WUHB instalado coincide con `21ef26ba…`. El usuario confirma que cargó un estado de GoldenEye sin sobrescribirlo y que Banjo-Kazooie cargó y siguió funcionando. Se confirmaron el reinicio de caché, la reanudación y el cierre de ambas sesiones.
+
+| Juego y slot | Primeros 10 VI | Compilaciones en 10 VI | Primeros 60 VI |
+|---|---:|---:|---:|
+| GoldenEye, slot 1 | 391 ms | 1233 | 1226 ms |
+| GoldenEye, slot 3 | 237 ms | 333 | 1070 ms |
+| Banjo-Kazooie, slot 1 | 216 ms | 947 | 1225 ms |
+
+Para el slot 1 de GoldenEye, la medición previa de referencia fue 224623 recompilaciones y 30377 ms en 10 VI. Con el reinicio, en ese mismo slot solo hubo 13 compilaciones adicionales del VI 10 al 60. El log principal de esta comprobación es `sd:/retrou/n64/retrou_n64.log`. Los logs de la raíz registran las transiciones del frontend y el sufijo `.1` corresponde a la rotación anterior.
+
+**F05 se cierra para los casos probados en Wii U.** La migración de rutas y la incidencia de 240p Test Suite tienen seguimiento separado.
