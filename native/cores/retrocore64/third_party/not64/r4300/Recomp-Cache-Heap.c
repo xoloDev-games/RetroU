@@ -308,6 +308,22 @@ static inline void update_lru(PowerPC_func* func){
 	}
 }
 
+#ifdef __WIIU__
+/* Call outside the dispatcher, while the block table still owns each function. */
+unsigned RecompCache_Clear(void)
+{
+	const unsigned count = heapSize;
+	while (heapSize) {
+		CacheMetaNode* node = cacheHeap[--heapSize];
+		free_func(node->func, node->addr);
+		free(node);
+	}
+	cacheSize = 0;
+	nextLRU = 0;
+	return count;
+}
+#endif
+
 static void release(int minNeeded){
 	// Frees alloc'ed blocks so that at least minNeeded bytes are available
 	int toFree = minNeeded * 2; // Free 2x what is needed

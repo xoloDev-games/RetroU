@@ -44,6 +44,9 @@ void RecompCache_Update(PowerPC_func* func);
 void RecompCache_Link(PowerPC_func* src_func, PowerPC_instr* src_instr,
                       PowerPC_func* dst_func, PowerPC_instr* dst_instr);
 void RecompCache_Init(void);
+#ifdef __WIIU__
+unsigned RecompCache_Clear(void);
+#endif
 
 // Allocate memory from the meta cache
 //   This will free from both the recomp and meta caches if capacity is hit

@@ -66,3 +66,22 @@ El síntoma afecta al avance de la emulación y aparece en varios slots. Los con
 ### Candidato con mediciones de CPU y RSP
 
 Release `927c9c7b60d5a98ea159f8a7de0ca6312f2903169d2b93a7b1fc8918b3855745`. La WUHB añade líneas `N64 estado CPU:` con delta de Count, PC del despachador, tiempo y llamadas a compilación de bloques, tiempo de intérprete instrumentado, espera de la CPU por el RSP de audio y tiempo de actualización de pantalla. Los bloques PPC ya compilados no se cronometran individualmente. Las líneas `N64 estado:` mantienen la medición de tiempo real y las otras esperas. `phase=before` toma los primeros 60 VI de ejecución, y `phase=after` mide tras reanudar un estado. El cierre del despachador deja una muestra parcial cuando corresponda. La aceptación en hardware sigue pendiente.
+
+### Resultado de CPU en Wii U
+
+El SHA-256 de la SD coincidió con `927c9c7b…`. GoldenEye restauró el slot 1 y salió con resultado 0.
+
+| Ventana | Tiempo real | Llamadas de recompilación | Tiempo en recompilar |
+|---|---:|---:|---:|
+| Arranque, 60 VI | 1069 ms | 193 | 13,2 ms |
+| Tras restaurar, 1 VI | 4093 ms | 23103 | 3769,8 ms |
+| Tras restaurar, 10 VI | 30377 ms | 224623 | 28301,3 ms |
+| Tras restaurar, 23 VI al salir | 74662 ms | 522878 | 66881,2 ms |
+
+Al VI 10, el dynarec consumió cerca del 93 % del tiempo medido compilando bloques. En esa muestra la espera del RSP de audio fue cero y el procesamiento de pantalla consumió 0,1 ms. El PC registrado estaba en `0x7f03e470`. El cuello de botella queda identificado como recompilación repetida después de restaurar. Sigue pendiente determinar qué invalidación, traducción o expulsión de caché impide reutilizar ese código. Las ventanas de arranque y restauración corresponden a escenas distintas.
+
+### Candidato de reinicio del dynarec
+
+El despachador propaga marcas de invalidez entre direcciones equivalentes. Tras restaurar y marcar todas las páginas, una dirección espejo preexistente puede conservar la marca y volver a invalidar código recién compilado. El candidato descarta todas las funciones compiladas y la tabla de bloques una sola vez después de una carga exitosa, fuera del despachador. La siguiente entrada a `go()` reconstruye la tabla con el PC, registros y TLB restaurados. Se sigue usando el dynarec y se conservan los formatos de estado y guardado.
+
+Release compiló y se preparó como WUHB `21ef26bae618bdc4463b25aa210695eea0c30a1dc6e67c941ae1fb015974cbc6`. El binario instrumentado anterior queda en `build/retrou-f05-goldeneye-profile`. La prueba en Wii U debe cargar el mismo slot 1 de GoldenEye que registró 224623 compilaciones en 10 VI y comprobar si la imagen y el audio recuperan su ritmo. Conservar `N64 estado: dynarec_cache_reset` y las líneas posteriores `N64 estado CPU:`. Comprobar también que Banjo-Kazooie siga cargando estados. La causa precisa y la corrección quedan pendientes de confirmación física.

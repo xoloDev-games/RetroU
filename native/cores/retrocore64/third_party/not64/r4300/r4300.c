@@ -1583,6 +1583,29 @@ void init_blocks()
 }
 
 static int cpu_inited;
+
+#if defined(__WIIU__) && defined(PPC_DYNAREC)
+/* A restored TLB can alias the same page at different virtual addresses.
+ * Rebuild the block table as a unit so stale alias flags cannot invalidate
+ * newly compiled code on the next visit. Keep all restored guest state. */
+unsigned our64_dynarec_reset_for_state(void)
+{
+	extern void our64_dynarec_unlink(void);
+	our64_dynarec_unlink();
+	const unsigned compiled = RecompCache_Clear();
+	clear_freed_funcs();
+	for (unsigned page = 0; page < 0x100000; ++page) {
+		free(blocks_get(page));
+		blocks_set(page, NULL);
+	}
+	free(PC);
+	PC = NULL;
+	actual = NULL;
+	cpu_inited = 1;
+	return compiled;
+}
+#endif
+
 void go()
 {
 	stop = 0;

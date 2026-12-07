@@ -41,7 +41,7 @@ extern const float two16;
 extern double our64_cvt_tmp;
 extern const double our64_cvt_magic;
 void format_mempacks(void);
-void our64_dynarec_unlink(void);
+unsigned our64_dynarec_reset_for_state(void);
 
 static N64EngineHost s_host;
 static uint32_t s_ports[4];
@@ -366,7 +366,8 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
         n64_video_state_restore_begin();
         gfx_reset();
         const int restored = n64_states_apply_load() == 0;
-        if (restored) our64_dynarec_unlink();
+        if (restored)
+            report_line("N64 estado: dynarec_cache_reset blocks=%u", our64_dynarec_reset_for_state());
         n64_video_state_restore_end();
         s_next_vi = OSGetSystemTime();
         stop = 0;
