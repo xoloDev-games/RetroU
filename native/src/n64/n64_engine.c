@@ -59,7 +59,12 @@ static OSTime s_restore_pace_ticks;
 static OSTime s_restore_host_ticks;
 static video_stats_t s_restore_video;
 static double s_restore_audio_wait_us;
+static double s_rsp_wait_base;
 static unsigned s_restore_underruns;
+static int s_trace_baseline;
+static uint32_t s_trace_count_base;
+static OSTime s_section_start[16], s_section_ticks[16];
+static unsigned s_section_calls[16];
 static OSTime s_vi_period;
 
 static int setup_sda(void)
@@ -135,9 +140,10 @@ static void report_restore_timing(const char *reason)
     video_stats(&video);
     const unsigned long long elapsed =
         OSTicksToMilliseconds(OSGetSystemTime() - s_restore_started);
-    report_line("N64 estado: post_vi=%u reason=%s elapsed_ms=%llu gfx=%u/%u frames=%u shown=%u"
+    report_line("N64 estado: phase=%s post_vi=%u reason=%s elapsed_ms=%llu gfx=%u/%u frames=%u shown=%u"
                 " cpu_video_ms=%.1f gpu_ms=%.1f ax_wait_ms=%.1f pace_ms=%llu host_ms=%llu underruns=%u",
-                s_restore_vis, reason, elapsed, gfx_tasks_posted(), video_tasks_done(),
+                s_trace_baseline ? "before" : "after", s_restore_vis, reason, elapsed,
+                gfx_tasks_posted(), video_tasks_done(),
                 video.game_frames - s_restore_video.game_frames,
                 video.frames_shown - s_restore_video.frames_shown,
                 (video.cpu_wait_us - s_restore_video.cpu_wait_us) / 1000.0,
@@ -146,6 +152,34 @@ static void report_restore_timing(const char *reason)
                 (unsigned long long)OSTicksToMilliseconds(s_restore_pace_ticks),
                 (unsigned long long)OSTicksToMilliseconds(s_restore_host_ticks),
                 audio_underruns() - s_restore_underruns);
+    report_line("N64 estado CPU: phase=%s vi=%u count_delta=%u pc=%08x"
+                " compile_calls=%u compile_ms=%.1f interp_calls=%u interp_ms=%.1f"
+                " rsp_audio_wait_ms=%.1f screen_ms=%.1f",
+                s_trace_baseline ? "before" : "after", s_restore_vis,
+                (uint32_t)reg_cop0[9] - s_trace_count_base, (unsigned)interp_addr,
+                s_section_calls[COMPILER_SECTION],
+                OSTicksToMicroseconds(s_section_ticks[COMPILER_SECTION]) / 1000.0,
+                s_section_calls[INTERP_SECTION],
+                OSTicksToMicroseconds(s_section_ticks[INTERP_SECTION]) / 1000.0,
+                (rsp_audio_wait_us() - s_rsp_wait_base) / 1000.0,
+                OSTicksToMicroseconds(s_section_ticks[SCREEN_SECTION]) / 1000.0);
+}
+
+static void begin_timing_window(int baseline)
+{
+    s_trace_baseline = baseline;
+    s_restore_vis = 0;
+    s_restore_pace_ticks = 0;
+    s_restore_host_ticks = 0;
+    memset(s_section_start, 0, sizeof(s_section_start));
+    memset(s_section_ticks, 0, sizeof(s_section_ticks));
+    memset(s_section_calls, 0, sizeof(s_section_calls));
+    video_stats(&s_restore_video);
+    s_restore_audio_wait_us = audio_wait_us();
+    s_rsp_wait_base = rsp_audio_wait_us();
+    s_restore_underruns = audio_underruns();
+    s_trace_count_base = reg_cop0[9];
+    s_restore_started = OSGetSystemTime();
 }
 
 void new_vi(void)
@@ -155,7 +189,8 @@ void new_vi(void)
     const OSTime host_begin = tracing ? OSGetSystemTime() : 0;
     if (tracing) {
         ++s_restore_vis;
-        if (s_restore_vis == 1 || s_restore_vis == 10 || s_restore_vis == 30 || s_restore_vis == 60)
+        if (s_restore_vis == 60 || (!s_trace_baseline &&
+            (s_restore_vis == 1 || s_restore_vis == 10 || s_restore_vis == 30)))
             report_restore_timing("sample");
     }
     if (g_ai_stream) ai_stream_tick();
@@ -211,8 +246,24 @@ void DEBUG_stats(int id, char *info, unsigned type, unsigned adj)
     (void)id; (void)info; (void)type; (void)adj;
 }
 void InitTimer(void) {}
-void start_section(int section) { (void)section; }
-void end_section(int section) { (void)section; }
+static int sampled_section(int section)
+{
+    return section == COMPILER_SECTION || section == INTERP_SECTION || section == SCREEN_SECTION;
+}
+
+void start_section(int section)
+{
+    if (s_restore_started && s_restore_vis < 60 && sampled_section(section))
+        s_section_start[section] = OSGetSystemTime();
+}
+
+void end_section(int section)
+{
+    if (!s_restore_started || !sampled_section(section) || !s_section_start[section]) return;
+    s_section_ticks[section] += OSGetSystemTime() - s_section_start[section];
+    s_section_start[section] = 0;
+    ++s_section_calls[section];
+}
 void refresh_stat(void) {}
 
 int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost *host)
@@ -305,6 +356,7 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     s_running = 1;
     if (host->on_stage) host->on_stage(host->user, 10);
     report_line("N64: ejecutando region=%c", ROM_HEADER.Country_code);
+    begin_timing_window(1);
     for (;;) {
         if (!n64_states_load_pending()) go();
         if (s_restore_started && s_restore_vis < 60)
@@ -321,15 +373,7 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
         // Re-enter the host pause before executing restored instructions. A
         // second load can be requested here without entering go() in between.
         if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports)) break;
-        if (restored) {
-            s_restore_vis = 0;
-            s_restore_pace_ticks = 0;
-            s_restore_host_ticks = 0;
-            video_stats(&s_restore_video);
-            s_restore_audio_wait_us = audio_wait_us();
-            s_restore_underruns = audio_underruns();
-            s_restore_started = OSGetSystemTime();
-        }
+        if (restored) begin_timing_window(0);
     }
     s_running = 0;
     result = 0;

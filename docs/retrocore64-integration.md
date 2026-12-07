@@ -56,3 +56,13 @@ El cotejo con las fuentes locales usadas por la referencia encontró que las fue
 El candidato registra muestras tras 1, 10, 30 y 60 VI, y un cierre parcial si el despacho termina antes del VI 60. El log `N64 estado: post_vi=` incluye espera de la CPU por vídeo, espera de GPU, espera al escribir audio AX, tiempo de regulación de VI y tiempo de atención al frontend, además de contadores de presentación. Son mediciones acumuladas desde la reanudación. Los tiempos pueden solaparse entre hilos. La instrumentación no cambia el formato de estado ni modifica la lógica de restauración.
 
 Compilación Release verificada. SHA-256 de `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb`: `11657929dbc0916e2a356c8fdfb05f028ed1944930c8157092f66d878d9909db`. Para la siguiente prueba física, cargar el slot 2 que reprodujo el fallo, mantener el menú cerrado unos 15 segundos y salir normalmente. Conservar las líneas `N64 estado: post_vi=`, incluida `reason=dispatch_exit` si aparece.
+
+### Resultado del desglose en Wii U
+
+La WUHB instalada coincidió con `11657929…`. Tres cargas exitosas de GoldenEye alcanzaron el VI 10 en **8,660 s (slot 1), 30,828 s (slot 2) y 6,659 s (slot 3)**. En las tres muestras la espera medida de CPU por vídeo, la espera por espacio de AX y la regulación de VI fueron cero. La espera GPU fue como máximo 0,1 ms y el tiempo del frontend como máximo 305 ms. Los contadores gráfico de envío y finalización coincidían y hubo cuadros presentados. Se excluyen de esta comparación las muestras de salida que incluyen el menú y su sincronización.
+
+El síntoma afecta al avance de la emulación y aparece en varios slots. Los contadores reducen el área de búsqueda al trabajo entre VI que aún no está medido. El siguiente aislamiento debe cubrir el trabajo del VR4300 y dynarec, las esperas del RSP de audio y las operaciones de VI fuera de los contadores actuales. El contador AX de esta prueba mide espera por espacio en su ring, no el tiempo de emulación de audio.
+
+### Candidato con mediciones de CPU y RSP
+
+Release `927c9c7b60d5a98ea159f8a7de0ca6312f2903169d2b93a7b1fc8918b3855745`. La WUHB añade líneas `N64 estado CPU:` con delta de Count, PC del despachador, tiempo y llamadas a compilación de bloques, tiempo de intérprete instrumentado, espera de la CPU por el RSP de audio y tiempo de actualización de pantalla. Los bloques PPC ya compilados no se cronometran individualmente. Las líneas `N64 estado:` mantienen la medición de tiempo real y las otras esperas. `phase=before` toma los primeros 60 VI de ejecución, y `phase=after` mide tras reanudar un estado. El cierre del despachador deja una muestra parcial cuando corresponda. La aceptación en hardware sigue pendiente.

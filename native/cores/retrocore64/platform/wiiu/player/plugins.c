@@ -1215,6 +1215,9 @@ static int audio_task(void)
 	return 1;
 }
 
+static double g_rsp_audio_wait_us;
+double rsp_audio_wait_us(void) { return g_rsp_audio_wait_us; }
+
 /* Takes the task back from core 2, waiting for it if need be, and applies its end. */
 static void audio_collect(void)
 {
@@ -1223,6 +1226,7 @@ static void audio_collect(void)
 		const double t = report_now_us();
 		OSWaitEvent(&g_au_done);
 		blocked = report_now_us() - t;
+		g_rsp_audio_wait_us += blocked;
 		g_au_window_waits++;
 	} else {
 		OSWaitEvent(&g_au_done); /* set already: this only resets it */

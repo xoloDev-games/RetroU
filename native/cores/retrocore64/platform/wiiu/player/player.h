@@ -100,6 +100,7 @@ int  audio_ring_full(void);       /* the audio ring holds FULL_MS or more */
 unsigned audio_underruns(void);   /* times the ring ran dry and the voices stopped */
 void audio_smoothing(int *lowest_pm, int *highest_pm, unsigned *dips); /* playback rate range since last call, volume dips */
 double audio_wait_us(void);       /* total time audio_push waited for room */
+double rsp_audio_wait_us(void);   /* total CPU wait for the RSP audio worker */
 void audio_route(int tv, int drc); /* which speakers play */
 void audio_debug(unsigned *pushed, unsigned *dropped, unsigned *rate, int *playing); /* frame totals */
 
