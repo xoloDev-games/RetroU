@@ -55,6 +55,11 @@ static int s_rumble_previous[4], s_rumble_traces;
 static OSTime s_next_vi;
 static OSTime s_restore_started;
 static unsigned s_restore_vis;
+static OSTime s_restore_pace_ticks;
+static OSTime s_restore_host_ticks;
+static video_stats_t s_restore_video;
+static double s_restore_audio_wait_us;
+static unsigned s_restore_underruns;
 static OSTime s_vi_period;
 
 static int setup_sda(void)
@@ -124,18 +129,34 @@ void n64_engine_set_rumble(int port, int allowed)
     if (s_running) player_set_pak(port, s_rumble_allowed[port]);
 }
 
+static void report_restore_timing(const char *reason)
+{
+    video_stats_t video;
+    video_stats(&video);
+    const unsigned long long elapsed =
+        OSTicksToMilliseconds(OSGetSystemTime() - s_restore_started);
+    report_line("N64 estado: post_vi=%u reason=%s elapsed_ms=%llu gfx=%u/%u frames=%u shown=%u"
+                " cpu_video_ms=%.1f gpu_ms=%.1f ax_wait_ms=%.1f pace_ms=%llu host_ms=%llu underruns=%u",
+                s_restore_vis, reason, elapsed, gfx_tasks_posted(), video_tasks_done(),
+                video.game_frames - s_restore_video.game_frames,
+                video.frames_shown - s_restore_video.frames_shown,
+                (video.cpu_wait_us - s_restore_video.cpu_wait_us) / 1000.0,
+                (video.gpu_wait_us - s_restore_video.gpu_wait_us) / 1000.0,
+                (audio_wait_us() - s_restore_audio_wait_us) / 1000.0,
+                (unsigned long long)OSTicksToMilliseconds(s_restore_pace_ticks),
+                (unsigned long long)OSTicksToMilliseconds(s_restore_host_ticks),
+                audio_underruns() - s_restore_underruns);
+}
+
 void new_vi(void)
 {
     ++g_bench.vis;
-    if (s_restore_vis < 60 && s_restore_started) {
+    const int tracing = s_restore_vis < 60 && s_restore_started;
+    const OSTime host_begin = tracing ? OSGetSystemTime() : 0;
+    if (tracing) {
         ++s_restore_vis;
-        if (s_restore_vis == 1 || s_restore_vis == 60) {
-            const unsigned long long elapsed =
-                OSTicksToMilliseconds(OSGetSystemTime() - s_restore_started);
-            report_line("N64 estado: post_vi=%u elapsed_ms=%llu gfx=%u/%u underruns=%u",
-                        s_restore_vis, elapsed, gfx_tasks_posted(), video_tasks_done(),
-                        audio_underruns());
-        }
+        if (s_restore_vis == 1 || s_restore_vis == 10 || s_restore_vis == 30 || s_restore_vis == 60)
+            report_restore_timing("sample");
     }
     if (g_ai_stream) ai_stream_tick();
     if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports))
@@ -143,10 +164,12 @@ void new_vi(void)
     saves_poll(report_now_us());
     if (s_stop_requested) stop = 1;
     OSTime now = OSGetSystemTime();
+    if (tracing) s_restore_host_ticks += now - host_begin;
     s_next_vi += s_vi_period;
-    if (s_next_vi > now)
+    if (s_next_vi > now) {
         OSSleepTicks(s_next_vi - now);
-    else if (now - s_next_vi > 4 * s_vi_period)
+        if (tracing) s_restore_pace_ticks += OSGetSystemTime() - now;
+    } else if (now - s_next_vi > 4 * s_vi_period)
         s_next_vi = now;
 }
 
@@ -284,6 +307,9 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     report_line("N64: ejecutando region=%c", ROM_HEADER.Country_code);
     for (;;) {
         if (!n64_states_load_pending()) go();
+        if (s_restore_started && s_restore_vis < 60)
+            report_restore_timing("dispatch_exit");
+        s_restore_started = 0;
         if (s_stop_requested || !n64_states_load_pending()) break;
         n64_video_state_restore_begin();
         gfx_reset();
@@ -297,6 +323,11 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
         if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports)) break;
         if (restored) {
             s_restore_vis = 0;
+            s_restore_pace_ticks = 0;
+            s_restore_host_ticks = 0;
+            video_stats(&s_restore_video);
+            s_restore_audio_wait_us = audio_wait_us();
+            s_restore_underruns = audio_underruns();
             s_restore_started = OSGetSystemTime();
         }
     }

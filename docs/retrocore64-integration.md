@@ -38,3 +38,21 @@ En GoldenEye 007 el estado del slot 1 se restaura con resultado 0, pero el usuar
 La variante instrumentada registra `N64 estado: post_vi=` en el primer VI y en el VI 60 tras restaurar y reanudar, con tiempo real, tareas gráficas y underruns acumulados. Esto permite separar un avance lento de VI de una presentación detenida mientras el motor sigue ejecutando.
 
 La variante quedó compilada en Release. El SHA-256 de la WUHB preparada en `dist/wiiu/apps/RetroN64U/` es `675a830e243785010731569631660bb12f49ea7172b4669f701c541e57ca489b`.
+
+### Repetición del fallo en Wii U
+
+La SD tenía el WUHB `ca56d234…` de la integración inicial. La sesión más reciente cargó el slot 1 en el VI 5821, completó tareas gráficas después de restaurar y cerró con resultado 0 en el VI 5969. El motor avanzó tras la carga. Esta compilación no registra duración real después de restaurar, así que esos 148 VI no permiten calcular el ritmo. La medición continúa pendiente con el WUHB instrumentado `675a830e…`.
+
+### Medición con el WUHB instrumentado
+
+El SHA-256 instalado coincidió con `675a830e…`. GoldenEye restauró el slot 2 con resultado 0. El primer VI tras reanudar tardó 1352 ms. El contador de gráficos estaba al día en ese punto (`955/955`) y se registraron más tareas completadas, con `968/968` al cerrar. El contador acumulado de underruns era 26 en el primer VI y 32 al cierre. No quedó registrada la muestra del VI 60. El log del frontend confirma cierre normal. La demora afecta al menos al inicio de la ejecución tras la carga. Estos datos no bastan para identificar si el tiempo se consume en el intérprete/recompilador, en la sincronización de audio o en esperas de vídeo.
+
+El usuario precisa que la imagen del juego avanza aproximadamente a un cuadro por segundo mientras el menú rápido conserva su fluidez. Hasta ahora lo observa solo en GoldenEye y después de cargar un estado. El número de cuadros visibles se recoge como observación del usuario y los VI como métrica del motor. La siguiente comparación conservará el estado que reproduce el fallo y contrastará la misma escena al jugar sin cargarlo y después de restaurarlo.
+
+### Candidato con desglose de esperas
+
+El cotejo con las fuentes locales usadas por la referencia encontró que las fuentes C/C++ de Not64, los servicios y el RSP coinciden con las vendorizadas en las rutas comparadas. En GLideN64 y el archivo de vídeo de plataforma se encontraron cambios de nombres de logs. Por separado, la integración usa CMake, el adaptador AX revisado y la espera GX2 antes de liberar un búfer redimensionado. El cotejo de fuentes no determina cuál de estas diferencias influye en GoldenEye.
+
+El candidato registra muestras tras 1, 10, 30 y 60 VI, y un cierre parcial si el despacho termina antes del VI 60. El log `N64 estado: post_vi=` incluye espera de la CPU por vídeo, espera de GPU, espera al escribir audio AX, tiempo de regulación de VI y tiempo de atención al frontend, además de contadores de presentación. Son mediciones acumuladas desde la reanudación. Los tiempos pueden solaparse entre hilos. La instrumentación no cambia el formato de estado ni modifica la lógica de restauración.
+
+Compilación Release verificada. SHA-256 de `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb`: `11657929dbc0916e2a356c8fdfb05f028ed1944930c8157092f66d878d9909db`. Para la siguiente prueba física, cargar el slot 2 que reprodujo el fallo, mantener el menú cerrado unos 15 segundos y salir normalmente. Conservar las líneas `N64 estado: post_vi=`, incluida `reason=dispatch_exit` si aparece.
