@@ -77,10 +77,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "User confirmed Conker name-error rejection with notice and execution of the same ROM under an ASCII filename on Wii U WUHB/Aroma on 2026-12-05 (N64-21). Prior v0.5.0 validation retained. ROM-3/4/5 remain unverified on hardware; RPX testing discarded by user",
+                "tested_environment": "User confirmed Sonic Pocket Adventure .ngc loads in both Cemu and Wii U WUHB/Aroma on 2026-12-06 (part of FB-NGP-01). Thirteen host suites and seven-app build passed. Prior validation retained. Remaining Pocket and ROM-3/4/5 hardware checks are separate; RPX testing discarded by user",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/hardware-release-v0.5.1.md",
-                "known_issues": ["ROM-3/4/5: general automatic normalization, saved-data migration and collision handling require hardware validation; use ASCII ROM filenames"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/hardware-release-v0.5.2.md",
+                "known_issues": ["FB-NGP-01 remaining monochrome/location checks, FB-NGP-02 saved data/BIOS/cache lifecycle and FB-NGP-03 execution regressions require hardware validation", "ROM-3/4/5: general automatic normalization, saved-data migration and collision handling require hardware validation; use ASCII ROM filenames"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     if args.prerelease or args.local_build:
         manifest["tested_environment"] = "Current normalization changes await Wii U WUHB/Aroma validation. Twelve host suites and seven-app build checked locally; stable v0.5.0 validation does not cover this prerelease"
@@ -147,7 +147,7 @@ def main() -> None:
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
                     'Incluye C-BIOS libre para MSX. '
                     + ('Pre-release: normalizacion de nombres y Conker pendientes de Wii U WUHB/Aroma; RPX sin prueba fisica.' if args.prerelease or args.local_build else
-                       'Conker con nombre ASCII y rechazo de ruta problematica confirmados en WUHB/Aroma. Normalizacion, migracion y colisiones generales pendientes; RPX sin prueba fisica.')
+                       'Sonic .ngc confirmado en Cemu y Wii U WUHB/Aroma. Otras pruebas Pocket y ROM-3/4/5 pendientes; RPX sin prueba fisica.')
                     + '</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
@@ -162,7 +162,7 @@ def main() -> None:
         put(package, "docs/rom-name-normalization.md", (ROOT / "docs/rom-name-normalization.md").read_bytes())
         if args.prerelease or args.local_build:
             put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/release-notes-v0.5.1-rc.1.md").read_bytes())
-        for name in ("hardware-release-v0.5.1.md", "release-notes-v0.5.1.md", "hardware-release-v0.5.0.md", "release-notes-v0.5.0.md", "fbneo-arcade-validation.md", "n64-video-validation.md", "hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("hardware-release-v0.5.2.md", "release-notes-v0.5.2.md", "pocket-raw-validation.md", "hardware-release-v0.5.1.md", "release-notes-v0.5.1.md", "hardware-release-v0.5.0.md", "release-notes-v0.5.0.md", "fbneo-arcade-validation.md", "n64-video-validation.md", "hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

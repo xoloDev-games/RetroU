@@ -20,7 +20,7 @@ Pocket añade identificación por tamaño y CRC del cartucho en el directorio ce
 
 Pocket con nombre largo o prefijo `ngp_` utiliza un alias temporal abreviado en `retrou/config/fbneo/system/fbneo/pocket-cache/`; el subsistema ya añade `ngp_`. La ruta original sigue identificando favoritos, ajustes y partidas. El alias se elimina al cerrar o fallar la carga. Si existe `ngp.zip` junto al juego original también se prepara temporalmente; se recomienda la instalación siguiente.
 
-### Cartuchos Pocket sin comprimir — rama de desarrollo
+### Cartuchos Pocket sin comprimir — v0.5.2
 
 RetroU también acepta `.ngp` y `.ngc` (incluidas mayúsculas) dentro de
 `sd:/retrou/roms/pocket/` y sus subcarpetas. Identifica el driver mediante
@@ -43,8 +43,8 @@ migrar automáticamente sus datos. La BIOS `ngp.zip` sigue siendo necesaria
 en la ruta siguiente y conserva su comprobación/descarga habitual.
 
 El Sonic revisado de Descargas mide 2.097.152 bytes y tiene CRC32 `356f0849`,
-coincidente con `ngp_sonic`. Eso confirma su identificación y preparación,
-no su ejecución física con esta adaptación. [Pruebas pendientes](pocket-raw-validation.md).
+coincidente con `ngp_sonic`. El usuario confirmó que carga correctamente en
+Cemu y Wii U WUHB/Aroma el 2026-12-06. [Pruebas restantes](pocket-raw-validation.md).
 
 ## BIOS Pocket y archivos requeridos
 

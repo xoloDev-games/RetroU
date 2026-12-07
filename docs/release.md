@@ -1,4 +1,25 @@
-# RetroU v0.5.1 — nombres de ROMs
+# RetroU v0.5.2 — Pocket sin comprimir
+
+Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.2,
+bajo xoloDev-games. Descomprimir `RetroU-v0.5.2.zip` directamente en la raíz
+de la SD, combinando `wiiu/` y `retrou/` y conservando tus datos y BIOS propias.
+Incluye siete WUHB, siete RPX, C-BIOS libre, fuentes de nueve motores, licencias
+y SHA-256; sin juegos ni BIOS originales de fabricantes.
+
+Pocket acepta `.ngp`/`.ngc` compatibles en `sd:/retrou/roms/pocket/`.
+RetroU identifica el cartucho y prepara el ZIP temporal requerido por FBNeo.
+Sonic `.ngc` carga en Cemu y Wii U WUHB/Aroma según confirmación del usuario.
+Pruebas de Pocket monocromo, datos/temporales y regresión de ejecución siguen
+pendientes; ROM-3/4/5 mantienen su estado separado. RPX físico descartado.
+
+Reconstruir motores y stage_apps como se indica abajo; empaquetar con
+`python tools/package_release.py --version v0.5.2 --stable`.
+[Novedades](release-notes-v0.5.2.md), [validación](hardware-release-v0.5.2.md)
+y [suite restante](pocket-raw-validation.md).
+
+---
+
+# RetroU v0.5.1 — nombres de ROMs (histórico)
 
 Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.1,
 bajo xoloDev-games. Descomprimir `RetroU-v0.5.1.zip` en la raíz de la SD,

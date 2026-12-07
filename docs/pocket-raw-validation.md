@@ -1,8 +1,12 @@
 # Pocket .ngp/.ngc — pruebas en Wii U WUHB/Aroma
 
-Rama `codex/fbneo-pocket-raw`, posterior a v0.5.1. No confundir los resultados
+Implementación de v0.5.2 desde `codex/fbneo-pocket-raw`. No confundir los resultados
 históricos de ZIP/7z con la nueva adaptación. No requiere RPX (REL-4 descartado).
 El core conserva su requisito de archivo empaquetado; RetroU prepara el ZIP.
+
+El usuario confirmó el 2026-12-06 que Sonic `.ngc` carga correctamente en
+**Cemu y Wii U WUHB/Aroma**. Esa parte de FB-NGP-01 está aprobada. No se
+reportó duración de partida ni el resto de las comprobaciones de esta tabla.
 
 | ID | Prueba | Resultado esperado |
 |---|---|---|
