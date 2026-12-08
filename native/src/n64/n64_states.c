@@ -174,15 +174,12 @@ static int slot_path(char *out, size_t size, int slot)
     return n > 0 && (size_t)n < size ? 0 : -1;
 }
 
-int n64_states_init(const char *root)
+int n64_states_init(const char *directory)
 {
-    char id[64], path[384];
-    if (!root || !*root) return -1;
+    char id[64];
+    if (!directory || !*directory) return -1;
     saves_game_id(id, sizeof(id), ROM_HEADER.Name, ROM_HEADER.CRC1);
-    int n = snprintf(path, sizeof(path), "%s/states", root);
-    if (n <= 0 || (size_t)n >= sizeof(path)) return -1;
-    mkdir(path, 0777);
-    n = snprintf(s_dir, sizeof(s_dir), "%s/%s", path, id);
+    int n = snprintf(s_dir, sizeof(s_dir), "%s/%s", directory, id);
     if (n <= 0 || (size_t)n >= sizeof(s_dir)) return -1;
     mkdir(s_dir, 0777);
     s_raw = memalign(64, N64_RAW_MAX);

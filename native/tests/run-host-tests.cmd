@@ -55,3 +55,7 @@ if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /DRETROU_FBNEO /I native\tests\windows /I native\tests\support /I native\src /I native\build\generated native\tests\rom_names_test.cpp native\src\gx2\retrou_data.cpp native\src\rom_paths.cpp native\src\rom_settings.cpp /Fo:native\build\ /Fe:native\build\rom-names-test.exe > native\build\rom-names-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-names-test.exe native/build/rom-name-fixtures
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /utf-8 /std:c++17 /EHsc /W4 /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\src /I native\tests /I native\build\bios-test-deps /I native\build\bios-test-deps\include native\tests\n64_migration_test.cpp native\src\n64\n64_migration.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c /Fo:native\build\ /Fe:native\build\n64-migration-test.exe > native\build\n64-migration-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\n64-migration-test.exe native/build/n64-migration-fixtures-%RANDOM%-%RANDOM%

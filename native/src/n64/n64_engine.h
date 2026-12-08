@@ -16,10 +16,13 @@ typedef struct {
     void *user;
 } N64EngineHost;
 
+typedef struct {
+    const char *mount, *config, *saves, *states, *shaders, *logs;
+} N64EnginePaths;
+
 /* Run on a worker pinned to OSGetCodegenCore(), after RetroU releases GX2.
- * This call owns GLideN64's GX2 thread until it returns. root must already
- * exist and stays under sd:/retrou/n64. Returns 0 after a normal stop. */
-int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost *host);
+ * The directories and strings must remain valid until this call returns. */
+int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64EngineHost *host);
 /* Safe to call from RetroU's UI/ProcUI thread. */
 void n64_engine_request_stop(void);
 /* Configure before startup or from the emulation thread at a VI boundary. */

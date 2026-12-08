@@ -284,8 +284,8 @@ No extender el RPL sin petición explícita. Si se retoma, hacerlo en su rama.
 ## 8. Logs
 
 ```text
-sd:/retrou/retrou_rpx.log      app estática (init/run; .1/.2/.3 anteriores)
-sd:/retrou/retrou_rpl.log      RPL (solo rama experimental)
+sd:/retrou/logs/<app>/retrou_rpx.log      app estática (actual y .1/.2)
+sd:/retrou/logs/<app>/retrou_rpl.log      RPL
 ```
 
 `retrou_rpx.log` registra también el índice de nombres de Libretro y fallos de
@@ -308,7 +308,7 @@ sd:/retrou/roms/nes/
 sd:/retrou/roms/snes/
 sd:/retrou/roms/gba/
 sd:/retrou/roms/n64/
-sd:/retrou/n64/retrou_n64.log
+sd:/retrou/logs/n64/retrou_n64.log
 
 sd:/retrou/config/theme.conf
 sd:/retrou/config/<consola>/<consola>.conf

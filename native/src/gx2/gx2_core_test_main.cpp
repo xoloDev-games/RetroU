@@ -12,11 +12,14 @@
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
 #include "rom_paths.hpp"
+#include "retrou_paths.hpp"
+#include "retrou_log_rotation.h"
 #include "msx_keyboard.hpp"
 #include "frame_pixel.hpp"
 #include "atari_controls.hpp"
 #ifdef RETROU_N64_ENGINE
 #include "n64/n64_frontend_core.hpp"
+#include "n64/n64_migration.hpp"
 #include "n64/n64_video.h"
 using FrontendCore = N64FrontendCore;
 #else
@@ -88,20 +91,30 @@ using namespace retrou::gx2;
 #define RETROU_CORE_LABEL "NES"
 #endif
 
-static void bootLog(const char *stage, bool truncate = false)
+static std::string &bootLogDirectory = appLogDirectory();
+static std::string pendingBootLog;
+
+static void bootLog(const char *stage)
 {
-    mkdir("/vol/external01/retrou", 0777);
-    for (const std::string &base : {std::string("/vol/external01/retrou/retrou_rpx.log"),
-            std::string("/vol/external01/retrou/retrou_" RETROU_CORE_SYSTEM ".log")}) {
-        if (truncate) {
-            std::remove((base + ".3").c_str());
-            std::rename((base + ".2").c_str(), (base + ".3").c_str());
-            std::rename((base + ".1").c_str(), (base + ".2").c_str());
-            std::rename(base.c_str(), (base + ".1").c_str());
-        }
-        std::ofstream out(base, truncate ? std::ios::trunc : std::ios::app);
-        if (out) out << "GX2 boot " << RETROU_CORE_SYSTEM << ": " << stage << "\n";
+    const std::string line = std::string("GX2 boot " RETROU_CORE_SYSTEM ": ") + stage + "\n";
+    if (bootLogDirectory.empty()) {
+        if (pendingBootLog.size() + line.size() <= 8192) pendingBootLog += line;
+        OSReport("%s", line.c_str());
+        return;
     }
+    std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
+    if (out) out << line;
+}
+
+static void startAppLogs(const std::string &mount)
+{
+    if (!ensureLogDirectory(mount, RETROU_CORE_SYSTEM)) return;
+    bootLogDirectory = logDirectory(mount, RETROU_CORE_SYSTEM);
+    for (const char *name : {"retrou_rpx.log", "retrou_scan.log", "retrou_ui.log", "retrou_rpl.log"})
+        retrou_rotate_log((bootLogDirectory + "/" + name).c_str());
+    std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
+    if (out) out << pendingBootLog;
+    pendingBootLog.clear();
 }
 
 static bool saveFrameThumbnail(const FrontendCore &core, const std::string &path)
@@ -1176,7 +1189,7 @@ public:
                     g_uiVpadError.load(), g_uiButtons.load(), g_uiInputEvents.load(), int(g_downloading.load()),
                     int(g_downloadDone.load()), g_downloadProgress.load(), g_downloadTotal.load(), g_downloadFailures.load());
                 OSReport("%s", line); // Emit first, even if filesystem I/O is the blocked service.
-                if (!g_gameplayActive.load(std::memory_order_relaxed)) if (FILE *file = std::fopen("/vol/external01/retrou/retrou_ui_" RETROU_CORE_SYSTEM ".log", "a")) {
+                if (!g_gameplayActive.load(std::memory_order_relaxed) && !bootLogDirectory.empty()) if (FILE *file = std::fopen((bootLogDirectory + "/retrou_ui.log").c_str(), "a")) {
                     std::fputs(line, file); std::fclose(file);
                 }
             }
@@ -1449,9 +1462,107 @@ static void uiAudioTick(bool gameAudio)
     }
 }
 
+#ifdef RETROU_N64_ENGINE
+static bool runN64Migration(const std::string &mount)
+{
+    const auto state = n64MigrationState(mount);
+    const bool showNotice = state == N64MigrationState::Pending;
+    std::atomic<bool> finished{false}, cancel{false};
+    std::mutex progressLock;
+    std::string progress = "Comprobando datos";
+    std::string result, logResult;
+    const auto publish = [&](const std::string &stage) {
+        if (cancel.load()) return false;
+        std::lock_guard<std::mutex> lock(progressLock);
+        progress = stage;
+        return true;
+    };
+    const auto render = [&](const std::string &label) {
+        const Color white{240, 242, 249, 255};
+        const Color muted{181, 203, 225, 255};
+        beginFrame({16, 24, 42, 255});
+        text::drawText(showNotice ? "Actualizando datos de N64" : "Datos de RetroU",
+                       70, 130, 36, white);
+        if (showNotice) {
+            text::drawText("RetroU ahora usa otra estructura para los datos de N64.", 70, 220, 24, white);
+            text::drawText("Migraremos tus datos automaticamente, sin perdida de datos.", 70, 265, 24, white);
+            text::drawText("La carpeta original se conservara en la papelera de RetroU.", 70, 310, 24, white);
+        }
+        text::drawText(text::fitText(label.c_str(), 22, 1140).c_str(), 70, 422, 22, muted);
+        endFrame();
+    };
+
+    wpad_input_init();
+    bool queued = false;
+    const auto drainInputs = [&] {
+        VPADStatus samples[16]{};
+        VPADReadError error;
+        const int count = VPADRead(VPAD_CHAN_0, samples, 16, &error);
+        wpad_input_poll();
+        queued = count > 0 && (samples[0].hold || samples[0].tpNormal.touched ||
+                 std::abs(samples[0].leftStick.x) > 0.4f || std::abs(samples[0].leftStick.y) > 0.4f);
+        for (const auto &pad : wpad_input_states())
+            queued |= pad.connected && (pad.buttons || std::abs(pad.left_x) > 13000 ||
+                                        std::abs(pad.left_y) > 13000);
+    };
+    if (showNotice && ProcUIInForeground()) render(progress);
+    const auto updateSystem = [&] {
+        const auto status = ProcUIProcessMessages(TRUE);
+        if (status == PROCUI_STATUS_RELEASE_FOREGROUND) ProcUIDrawDoneRelease();
+        return status != PROCUI_STATUS_EXITING;
+    };
+    auto migration = N64MigrationResult::Absent;
+    std::thread worker([&] {
+        migration = migrateN64Data(mount, publish, result);
+        if (!cancel.load()) migrateHistoricalLogs(mount, publish, logResult);
+        finished.store(true);
+    });
+
+    while (!finished.load()) {
+        if (!updateSystem()) {
+            cancel.store(true);
+            break;
+        }
+        if (ProcUIInForeground()) {
+            drainInputs();
+            if (showNotice) {
+                std::string label;
+                {
+                    std::lock_guard<std::mutex> lock(progressLock);
+                    label = progress;
+                }
+                render(label);
+            }
+        }
+        OSSleepTicks(OSMillisecondsToTicks(16));
+    }
+    worker.join();
+    if (cancel.load()) return false;
+    if (!logResult.empty()) bootLog(("log_import_pending " + logResult).c_str());
+    if (migration == N64MigrationResult::Pending)
+        result = "Migracion pendiente. " + result;
+
+    const bool showResult = !result.empty() || !logResult.empty();
+    if (!showResult && !showNotice) return true;
+    int shown = 0;
+    unsigned neutralFrames = 0;
+    while (shown < 180 || neutralFrames < 3) {
+        if (!updateSystem()) return false;
+        if (ProcUIInForeground()) {
+            drainInputs();
+            neutralFrames = queued ? 0 : neutralFrames + 1;
+            render(!result.empty() ? result : "Archivo de logs pendiente. " + logResult);
+            ++shown;
+        }
+        OSSleepTicks(OSMillisecondsToTicks(16));
+    }
+    return true;
+}
+#endif
+
 int main()
 {
-    bootLog("main_enter", true);
+    bootLog("main_enter");
     bootLog("build " __DATE__ " " __TIME__);
     // HOME belongs to RetroU while a ROM runs. This must precede ProcUIInit.
     OSEnableHomeButtonMenu(FALSE);
@@ -1480,7 +1591,17 @@ int main()
 
     Library library;
     library.sd_root = mountSd();
+    startAppLogs(library.sd_root);
     bootLog("sd_ready");
+#ifdef RETROU_N64_ENGINE
+    if (!runN64Migration(library.sd_root)) {
+        ProcUIShutdown();
+        text::unloadFont();
+        shutdown();
+        SDL_Quit();
+        return 0;
+    }
+#endif
     mkdir((library.sd_root + "/retrou").c_str(), 0777);
     mkdir((library.sd_root + "/retrou/config").c_str(), 0777);
     mkdir(controlConfigDir(library.sd_root).c_str(), 0777);
@@ -3728,9 +3849,8 @@ core.setPortDevices(n64Devices, slotChannels);
             OSEnableHomeButtonMenu(FALSE);
             bootLog("n64_home_menu_disabled_for_launch");
             releaseGx2ForN64();
-            mkdir((library.sd_root + "/retrou/n64").c_str(), 0777);
             n64LastStartupStage = ~0u;
-            if (core.startGame(library.sd_root + "/retrou/n64")) {
+            if (core.startGame(library.sd_root)) {
                 n64Running = true;
                 bootLog(("n64_session_started rom=" + library.roms[activeRom].path).c_str());
                 continue;
@@ -4543,7 +4663,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     library.name_failures ? "Algunos nombres requieren correccion manual en la SD." :
                     "Se omitieron " + std::to_string(library.omitted) + " juegos de la biblioteca.";
                 text::drawText(text::fitText(notice.c_str(), 19, 850).c_str(), 215, 573, 19, white);
-                text::drawText("Archivos omitidos. Detalle en retrou/retrou_" RETROU_CORE_SYSTEM ".log", 215, 604, 17, white);
+                text::drawText("Archivos omitidos. Detalle en retrou/logs/" RETROU_CORE_SYSTEM "/retrou_scan.log", 215, 604, 17, white);
             }
         }
         if (inGame && coreMenu && !stateToast.message().empty()) {

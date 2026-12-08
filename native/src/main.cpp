@@ -1,3 +1,5 @@
+#include "retrou_paths.hpp"
+#include "retrou_log_rotation.h"
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <SDL_image.h>
@@ -2237,8 +2239,8 @@ void run_rpl_core(AppState &app, const std::string &core_path, const std::string
                   SDL_Renderer *tv, SDL_Renderer *drc, TTF_Font *heading_font,
                   TTF_Font *body_font, TTF_Font *small_font)
 {
-    {
-        std::ofstream log("/vol/external01/retrou/retrou_rpl.log", std::ios::trunc);
+    if (!retrou::appLogDirectory().empty()) {
+        std::ofstream log(retrou::appLogDirectory() + "/retrou_rpl.log", std::ios::app);
         if (log) {
             log << "=== run_rpl_core " << core_path << " rom=" << rom_path << " ===\n";
         }
@@ -2340,8 +2342,8 @@ void run_static_core(AppState &app, const std::string &rom_path,
                      TTF_Font *heading_font, TTF_Font *body_font,
                      TTF_Font *small_font)
 {
-    {
-        std::ofstream log("/vol/external01/retrou/retrou_rpx.log", std::ios::trunc);
+    if (!retrou::appLogDirectory().empty()) {
+        std::ofstream log(retrou::appLogDirectory() + "/retrou_rpx.log", std::ios::app);
         if (log) {
             log << "=== run_static_core rom=" << rom_path << " ===\n";
         }
@@ -2551,6 +2553,17 @@ int main(int argc, char **argv)
     AppState app;
     boot_log("before load_library");
     app.library = load_library();
+#ifdef RETROU_CORE_SYSTEM
+    const char *logSystem = RETROU_CORE_SYSTEM;
+#else
+    const char *logSystem = "legacy";
+#endif
+    if (retrou::ensureLogDirectory(app.library.sd_root, logSystem)) {
+        auto &logs = retrou::appLogDirectory();
+        logs = retrou::logDirectory(app.library.sd_root, logSystem);
+        for (const char *name : {"retrou_rpx.log", "retrou_rpl.log"})
+            retrou_rotate_log((logs + "/" + name).c_str());
+    }
     boot_log("after load_library");
     ensure_system_dirs(app.library.sd_root);
     boot_log("after ensure_dirs");

@@ -160,7 +160,7 @@ void player_plugins_init(void);
 void gfx_watch_vi(unsigned vi);  /* plugins.c: logs a stall report once a game starts no RSP task for 180 VIs */
 
 /* saves_wiiu.c: in-game saves in sd:/wiiu/our64/saves, on the CPU core. */
-int  saves_start(const char *root); /* after the ROM and memory are set up: loads the game's saves */
+int  saves_start(const char *directory, const char *mount); /* loads the game's saves */
 void saves_poll(double now_us);     /* each VI: marks saves the game stopped changing as due */
 double saves_waiting_since(void);   /* when the oldest due save started waiting for a resume point; < 0: none */
 int  saves_pending(void);           /* an in-game save the game made is not with the writer yet */

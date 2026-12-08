@@ -75,7 +75,7 @@ Instalar las apps conservando `retrou/`; no borrar configuración, partidas ni i
 | CFG-ROM-5 | Ya reportado como aparentemente funcional por el usuario. Completar persistencia/restablecer en Wii U cuando AS-9 pase. | Persisten las excepciones; conserva mapas, saves y estados anteriores. |
 | Resto de la suite | Bloqueado hasta superar AS-9/MSX-8. Incluye Mazy/MSX-6, CFG-ROM restantes, MSX/Neo Geo/CPS, N64-15 y REL-4. | Reanudar solo tras confirmar descargas estables. |
 
-Si se congela, conservar `retrou/retrou_ui_<app>.log`, `retrou_<app>.log`, `retrou_rpx.log` (y rotaciones) y log Cemu antes de abrir otra app. El observador independiente registra frame, etapa, error VPAD, botones/eventos de mando y contadores de descarga; emite también por OSReport. `UI stalled` significa que no detectó avance de frames en tres segundos: puede ser una operación larga y no prueba por sí solo un deadlock. Tiene límites de registro, no reinicia la app y no cambia input/GPU. N64 conserva su diagnóstico propio. No pedir el menú del sistema Wii U en Cemu.
+Si se congela, conservar `retrou_ui.log`, `retrou_scan.log` y `retrou_rpx.log` en `retrou/logs/<app>/` (con rotaciones `.1` y `.2`) y log Cemu antes de abrir otra app. El observador independiente registra frame, etapa, error VPAD, botones/eventos de mando y contadores de descarga; emite también por OSReport. `UI stalled` significa que no detectó avance de frames en tres segundos: puede ser una operación larga y no prueba por sí solo un deadlock. Tiene límites de registro, no reinicia la app y no cambia input/GPU. N64 conserva su diagnóstico propio. No pedir el menú del sistema Wii U en Cemu.
 
 Pruebas locales: las cinco suites pasan, incluida una nueva prueba del cargador con 3.000 consultas/cambios de navegación y escrituras simultáneas en otro hilo, cancelación y lectura posterior. No reproduce CafeOS ni valida GX2. Las consultas reales previas de GitHub/PNG pasaron para MSX, GBA y SNES; no aseguran que cada título tenga assets ni validan TLS en Wii U.
 
@@ -97,7 +97,7 @@ Comparación controlada posterior, 2026-12-01: el usuario desactivó descargas a
 
 | ID | Pasos | Resultado esperado |
 |---|---|---|
-| BOOT-4 | Abrir FBNeo actualizado con una biblioteca pequeña; esperar a biblioteca. Abrir/cerrar una ROM propia válida. | Llega a biblioteca y mantiene respuesta. Conservar `retrou/retrou_fbneo.log` y log de Cemu si falla. |
+| BOOT-4 | Abrir FBNeo actualizado con una biblioteca pequeña; esperar a biblioteca. Abrir/cerrar una ROM propia válida. | Llega a biblioteca y mantiene respuesta. Conservar `retrou/logs/fbneo/retrou_scan.log` y log de Cemu si falla. |
 | BOOT-5 | Abrir GBA actualizado con la biblioteca habitual (221 ROMs en el diagnóstico); recorrerla y ejecutar una ROM. Repetir arranque. | Completa `rom_scan_ready`, entra a biblioteca y no se cierra. Conservar `retrou/retrou_gba.log` si falla. |
 | MSX-7 | Extraer `RetroU-MSX-CBIOS-test.zip` en la raíz de la SD; probar cartucho con preset Auto. | Encuentra Machines/Databases y puede iniciar cartuchos compatibles con C-BIOS. DSK/CAS/turboR requieren otro firmware; no se validan con este paquete. |
 | MSX-8 | Tras diagnóstico/corrección, permanecer y navegar en biblioteca sin abrir ROM, comparando descarga automática activa y desactivada. | Biblioteca conserva respuesta; registrar si audio/imagen avanzan y si mando/touch responden. En Cemu no exigir abrir el menú del sistema Wii U. |
@@ -114,7 +114,7 @@ Después de estas seis pruebas, continuar con los IDs de configuración, motores
 2. Preparar juegos propios de prueba y firmware compatible según [rutas y uso](expansion-usage.md). MSX necesita Machines y Databases; FBNeo necesita los romsets de su revisión. No usar los archivos ficticios de las pruebas locales como juegos.
 3. Probar primero arranque y una ROM sencilla por app; después configuración/mandos, medios y guardados; al final audio prolongado y regresiones. Probar CPS-3 por separado: compilar el core no garantiza velocidad adecuada en Wii U.
 4. Repetir las pruebas de arranque, HOME, guardados y salida en **Aroma y Tiramisu**, registrando el entorno en cada resultado. Un OK en WUHB no valida RPX.
-5. Tras un fallo, copiar logs antes de volver a abrir la app: `retrou/retrou_<app>.log` (nes/snes/gba/n64/msx/fbneo) y `.1/.2/.3`; se conserva también `retrou_rpx.log`. Para N64 añadir `retrou/n64/retrou_n64.log`, `player-log.txt`, `gx2-log.txt`/`gx2-log-prev.txt` y `frame-check.txt` si existen. Incluir qué juego/driver y versión de romset se usaron. No hace falta compartir ROMs ni BIOS.
+5. Tras un fallo, copiar logs antes de volver a abrir la app: `retrou_scan.log` y `retrou_rpx.log` en `retrou/logs/<app>/` con sus rotaciones `.1` y `.2`. Para N64 añadir `retrou_n64.log` y `retrocore64_gx2.log` de la misma carpeta. Incluir qué juego/driver y versión de romset se usaron. No hace falta compartir ROMs ni BIOS.
 
 Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu; mando(s); juego/driver; pasos; observado`. Si se bloquea, anotar última pantalla y tiempo esperado. Una capacidad que no ofrece un juego no se marca OK sin probarla en otro compatible.
 
@@ -188,7 +188,7 @@ En REL-4 repetir también regresiones ya resueltas: selección al cambiar letra 
 Esta guía cubre las rondas del 12 y 13 de noviembre de 2026. Las tres
 WUHB están en `dist/wiiu/apps/`; Cemu y la compilación no cuentan como prueba
 en hardware. Antes de cada ronda, conserva una copia de
-`sd:/retrou/retrou_rpx.log` y sus versiones `.1`, `.2`, `.3` si aparece un
+`sd:/retrou/logs/<app>/retrou_rpx.log` y sus versiones `.1` y `.2` si aparece un
 fallo. El arranque rota esos archivos.
 
 El usuario confirmó en Wii U la navegación, controles, guardados y Assets de
@@ -451,7 +451,7 @@ Corrección autorizada y preparada para prueba, no confirmada en hardware. No ob
 | FB-CAT-1 | Dejar únicamente romsets Neo Geo compatibles directamente en `retrou/roms/neogeo/`, sin subcarpetas; arrancar y recorrer Todos/Neo Geo/Pocket/CPS. | Los juegos aparecen en Neo Geo; Pocket/CPS no reciben copias ni aliases de ellos. Contador correcto. |
 | FB-CAT-1 | Si ya se dispone de dumps propios, colocar temporalmente copias de un Pocket y un CPS conocidos en neogeo/, conservando sus nombres. | Se omiten de todas las categorías; log `wrong_family` o `unknown_driver`. Archivos intactos. |
 | FB-CAT-1 / NEO-3 | Colocar esos archivos en pocket/ y cps/, reiniciar la app; probar un Pocket con prefijo ngp_ y un nombre abreviado válido, sin duplicar el mismo juego. | Aparecen solo en su familia y con título/puertos correctos; Pocket carga si su romset y ngp.zip propios son compatibles. |
-| FB-CAT-1 | Revisar un archivo no conocido y, si existe, un descriptor CD en pocket/cps. | Omitidos con motivo en retrou_fbneo.log, sin archivos movidos o renombrados. |
+| FB-CAT-1 | Revisar un archivo no conocido y, si existe, un descriptor CD en pocket/cps. | Omitidos con motivo en `retrou/logs/fbneo/retrou_scan.log`, sin archivos movidos o renombrados. |
 | FB-CAT-1 / NEO-1 / CPS-1 | Abrir un Neo Geo y un CPS válidos; cerrar y reabrir; probar un CD propio si está disponible. | Clasificación correcta y carga como antes; pistas/BIOS no se listan como juegos. |
 
 Registrar por separado Wii U/Aroma/WUHB y Wii U/Tiramisu/RPX, juego/build/resultado. No exigir repetir las demás pruebas ya aprobadas, ni declarar NEO-3 resuelto si faltan BIOS o contenido. Si un romset válido desaparece, compartir su nombre/ruta y líneas `rom_scan skipped`; no cambiar su extensión para forzar detección.

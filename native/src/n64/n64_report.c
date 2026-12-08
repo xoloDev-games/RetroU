@@ -1,4 +1,5 @@
 #include "n64_report.h"
+#include "../retrou_log_rotation.h"
 
 #include <coreinit/mutex.h>
 #include <coreinit/time.h>
@@ -10,12 +11,13 @@
 static OSMutex s_lock;
 static int s_ready;
 static FILE *s_file;
-static char s_root[256];
+static const char *s_config, *s_logs, *s_shaders;
 
-int n64_report_open(const char *root)
+int n64_report_open(const char *config, const char *logs, const char *shaders)
 {
-    if (!root || !root[0] || strlen(root) + sizeof("/retrou_n64.log") > sizeof(s_root))
-        return -1;
+    char path[512];
+    int length = snprintf(path, sizeof(path), "%s/retrou_n64.log", logs);
+    if (length < 0 || (size_t)length >= sizeof(path)) return -1;
     if (!s_ready) {
         OSInitMutex(&s_lock);
         s_ready = 1;
@@ -25,10 +27,11 @@ int n64_report_open(const char *root)
         fclose(s_file);
         s_file = NULL;
     }
-    snprintf(s_root, sizeof(s_root), "%s", root);
-    char path[sizeof(s_root) + sizeof("/retrou_n64.log")];
-    snprintf(path, sizeof(path), "%s/retrou_n64.log", s_root);
+    retrou_rotate_log(path);
     s_file = fopen(path, "a");
+    s_config = s_file ? config : NULL;
+    s_logs = s_file ? logs : NULL;
+    s_shaders = s_file ? shaders : NULL;
     if (s_file)
         setvbuf(s_file, NULL, _IONBF, 0);
     OSUnlockMutex(&s_lock);
@@ -44,7 +47,7 @@ void n64_report_close(void)
         fclose(s_file);
         s_file = NULL;
     }
-    s_root[0] = 0;
+    s_config = s_logs = s_shaders = NULL;
     OSUnlockMutex(&s_lock);
 }
 
@@ -77,8 +80,12 @@ bool report_save(void)
 
 const char *report_sd_root(void)
 {
-    return s_root[0] ? s_root : NULL;
+    return s_config;
 }
+
+const char *report_log_directory(void) { return s_logs; }
+const char *report_shader_directory(void) { return s_shaders; }
+int report_rotate_log(const char *path) { return retrou_rotate_log(path); }
 
 double report_now_us(void)
 {

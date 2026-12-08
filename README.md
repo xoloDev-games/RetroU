@@ -104,7 +104,7 @@ La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, 
 - **N64**: el frontend de RetroU enlaza la copia versionada de RetroCore64.
   `bash native/build-retrou-n64.sh` prepara WUHB y RPX en
   `dist/wiiu/apps/RetroN64U/`. El log del motor es
-  `sd:/retrou/n64/retrou_n64.log`. [Integración y pruebas](docs/retrocore64-integration.md).
+  `sd:/retrou/logs/n64/retrou_n64.log`. [Integración y pruebas](docs/retrocore64-integration.md).
 - **Mapeo de controles GX2**: editor estilo Our64 por acción del core, con varias
   asignaciones por acción, `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás
   y persistencia explícita de acciones `none` en `control-map.conf` formato `v2`.
@@ -190,7 +190,9 @@ sd:/retrou/snap/<consola>/
 sd:/retrou/thumbnails/<consola>/
 sd:/retrou/backdrops/<consola>/
 sd:/retrou/roms/n64/
-sd:/retrou/n64/                 configuración, arte, guardados y log N64
+sd:/retrou/shaders/n64/         caché gráfica de N64
+sd:/retrou/logs/<consola>/      logs por aplicación, actual y dos anteriores
+sd:/retrou/trash/n64/           respaldo del directorio anterior de N64 tras migrar
 ```
 
 ## Hoja de ruta

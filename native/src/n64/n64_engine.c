@@ -266,20 +266,20 @@ void end_section(int section)
 }
 void refresh_stat(void) {}
 
-int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost *host)
+int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64EngineHost *host)
 {
     uintptr_t caller_sda;
     __asm__ volatile("mr %0,13" : "=r"(caller_sda));
     if (host && host->on_stage) host->on_stage(host->user, 2);
     struct stat st;
-    if (!rom_path || !root || !host || !host->on_vi ||
+    if (!rom_path || !paths || !host || !host->on_vi ||
         !rom_path[0])
         return -1;
     if (host->on_stage) host->on_stage(host->user, 3);
     const int file_status = stat(rom_path, &st);
     if (file_status || st.st_size <= 0x1000 || st.st_size > UINT32_MAX) {
         const int failure = file_status ? errno : EINVAL;
-        char log_path[512]; snprintf(log_path, sizeof(log_path), "%s/../retrou_n64.log", root);
+        char log_path[512]; snprintf(log_path, sizeof(log_path), "%s/retrou_scan.log", paths->logs);
         FILE *out = fopen(log_path, "a");
         if (out) { fprintf(out, "N64 preflight fallo path=\"%s\" errno=%d (%s)\n", rom_path, failure, strerror(failure)); fclose(out); }
         return -1;
@@ -287,7 +287,7 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     if (host->on_stage) host->on_stage(host->user, 4);
     if (OSGetCoreId() != OSGetCodegenCore()) return -2;
     if (host->on_stage) host->on_stage(host->user, 5);
-    if (n64_report_open(root)) return -3;
+    if (n64_report_open(paths->config, paths->logs, paths->shaders)) return -3;
     if (host->on_stage) host->on_stage(host->user, 6);
     report_line("N64: inicio ROM=%s bytes=%lu", rom_path, (unsigned long)st.st_size);
     s_host = *host;
@@ -335,10 +335,10 @@ int n64_engine_play(const char *rom_path, const char *root, const N64EngineHost 
     cpu_init();
     cpu_up = 1;
     report_line("N64: CPU lista");
-    if (!n64_states_init(root)) states_up = 1;
+    if (!n64_states_init(paths->states)) states_up = 1;
     else report_line("N64: estados no disponibles en esta sesion");
     if (!writer_start()) writer_up = 1;
-    if (writer_up && !saves_start(root)) saves_up = 1;
+    if (writer_up && !saves_start(paths->saves, paths->mount)) saves_up = 1;
     report_line("N64: iniciando video");
     if (video_start()) { result = -7; goto done; }
     video_up = 1;

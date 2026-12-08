@@ -1,5 +1,6 @@
 #include "retrou_assets.hpp"
 #include "asset_names.hpp"
+#include "retrou_paths.hpp"
 
 #include <curl/curl.h>
 
@@ -26,7 +27,12 @@ void ensureDir(const std::string &dir)
 
 void assetLog(const std::string &sdRoot, const std::string &message)
 {
-    std::ofstream out(sdRoot + "/retrou/retrou_rpx.log", std::ios::app);
+#ifdef RETROU_CORE_SYSTEM
+    std::ofstream out(logDirectory(sdRoot, RETROU_CORE_SYSTEM) + "/retrou_rpx.log", std::ios::app);
+#else
+    if (!ensureLogDirectory(sdRoot, "legacy")) return;
+    std::ofstream out(logDirectory(sdRoot, "legacy") + "/retrou_rpx.log", std::ios::app);
+#endif
     if (out) out << "GX2 asset: " << message << "\n";
 }
 

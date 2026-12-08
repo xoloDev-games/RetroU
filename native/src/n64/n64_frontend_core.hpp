@@ -36,9 +36,9 @@ public:
         if (path.size() >= 512 || fileStatus || !S_ISREG(file.st_mode) ||
             file.st_size <= 0x1000 || uint64_t(file.st_size) > UINT32_MAX) {
             const int failure = path.size() >= 512 ? ENAMETOOLONG : fileStatus ? errno : EINVAL;
-            error = "No se pudo abrir el archivo N64. Revisa el nombre/ruta y el log.";
-            for (const char *name : {"retrou_n64.log", "retrou_rpx.log"}) {
-                const std::string log = "/vol/external01/retrou/" + std::string(name);
+            error = "No se pudo abrir el archivo N64. Detalle en retrou/logs/n64/retrou_scan.log.";
+            if (!retrou::appLogDirectory().empty()) {
+                const std::string log = retrou::appLogDirectory() + "/retrou_scan.log";
                 if (FILE *out = std::fopen(log.c_str(), "a")) {
                     std::fprintf(out, "N64 archivo rechazado path=\"%s\" errno=%d (%s) bytes=%lld\n",
                         path.c_str(), failure, std::strerror(failure), static_cast<long long>(file.st_size));

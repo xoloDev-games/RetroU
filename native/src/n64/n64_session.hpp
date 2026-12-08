@@ -1,6 +1,7 @@
 #pragma once
 
 #include "n64_input.hpp"
+#include "n64_data_paths.hpp"
 
 #include <atomic>
 #include <array>
@@ -71,7 +72,7 @@ private:
     OSThread thread_{};
     alignas(16) uint8_t stack_[1024 * 1024]{};
     std::string romPath_;
-    std::string root_;
+    N64DataPaths paths_;
     std::atomic<int> pendingSave_{-1};
     std::array<uint16_t, 160 * 120> pendingThumbnail_{};
     std::atomic<int> pendingLoad_{-1};

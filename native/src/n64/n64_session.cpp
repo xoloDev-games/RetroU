@@ -79,14 +79,13 @@ void N64Session::applyPendingMaps()
     }
 }
 
-bool N64Session::start(const std::string &romPath, const std::string &root)
+bool N64Session::start(const std::string &romPath, const std::string &mount)
 {
-    if (started_ || romPath.empty() || root.empty()) return false;
+    if (started_ || romPath.empty() || mount.empty() || !prepareN64Paths(mount, paths_)) return false;
     stateBusy_ = false; stateAwaiting_ = false;
     startupStage_ = 0;
     resumeCount_ = -1;
     romPath_ = romPath;
-    root_ = root;
     pendingSave_ = pendingLoad_ = -1;
     stateResult_ = 0;
     stopRequested_ = false;
@@ -171,7 +170,10 @@ int N64Session::threadMain(int, void *argv)
     host.on_rumble = onRumble;
     host.on_stage = onStage;
     host.user = session;
-    return n64_engine_play(session->romPath_.c_str(), session->root_.c_str(), &host);
+    const auto &paths = session->paths_;
+    const N64EnginePaths enginePaths{paths.mount.c_str(), paths.config.c_str(), paths.saves.c_str(),
+                                     paths.states.c_str(), paths.shaders.c_str(), paths.logs.c_str()};
+    return n64_engine_play(session->romPath_.c_str(), &enginePaths, &host);
 }
 
 void N64Session::onStage(void *user, unsigned stage)

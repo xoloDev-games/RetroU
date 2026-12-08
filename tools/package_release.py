@@ -82,9 +82,9 @@ def main() -> None:
                 "known_issues": ["FB-NGP-01 remaining monochrome/location checks, FB-NGP-02 saved data/BIOS/cache lifecycle and FB-NGP-03 execution regressions require hardware validation", "ROM-3/4/5: general automatic normalization, saved-data migration and collision handling require hardware validation; use ASCII ROM filenames"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     if args.prerelease or args.local_build:
-        manifest["tested_environment"] = "Current normalization changes await Wii U WUHB/Aroma validation. Twelve host suites and seven-app build checked locally; stable v0.5.0 validation does not cover this prerelease"
-        manifest["validation_suite"] = "docs/rom-name-normalization.md"
-        manifest["known_issues"] = ["ROM-3, ROM-4, ROM-5 and N64-21 require physical validation; Conker hack emulation compatibility is not yet established"]
+        manifest["tested_environment"] = "N64 migration and persistence confirmed in Wii U WUHB/Aroma. Migration and input blocking confirmed in Cemu. Seven application pairs verified locally."
+        manifest["validation_suite"] = "docs/n64-data-migration-plan.md"
+        manifest["known_issues"] = ["240p Test Suite remains under separate investigation", "Other outstanding hardware cases are tracked in PENDIENTES.md"]
     rc64_dir = ROOT / "native/cores/retrocore64"
     rc64_revision = (rc64_dir / "REVISION").read_text(encoding="ascii").strip()
     if not re.fullmatch(r"[0-9a-f]{40}", rc64_revision):
@@ -94,7 +94,6 @@ def main() -> None:
         "revision": rc64_revision,
         "source_path": rc64_dir.relative_to(ROOT).as_posix(),
     }
-    manifest["known_issues"].append("F05: integrated RetroCore64 awaits Wii U WUHB/Aroma validation")
     cafeglsl = rc64_dir / "third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
         "archive_sha256": digest((cafeglsl / "lib/libcafeglsl.a").read_bytes()),
@@ -155,7 +154,7 @@ def main() -> None:
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
                     'Incluye C-BIOS libre para MSX. '
-                    + ('Pre-release: normalizacion de nombres y Conker pendientes de Wii U WUHB/Aroma; RPX sin prueba fisica.' if args.prerelease or args.local_build else
+                    + ('RetroCore64 integrado. Migracion automatica de N64 con respaldo en retrou/trash.' if args.prerelease or args.local_build else
                        'Sonic .ngc confirmado en Cemu y Wii U WUHB/Aroma. Otras pruebas Pocket y ROM-3/4/5 pendientes; RPX sin prueba fisica.')
                     + '</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
@@ -168,10 +167,11 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
+        put(package, "docs/n64-data-migration-plan.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())
         put(package, "docs/retrocore64-integration.md", (ROOT / "docs/retrocore64-integration.md").read_bytes())
         put(package, "docs/rom-name-normalization.md", (ROOT / "docs/rom-name-normalization.md").read_bytes())
         if args.prerelease or args.local_build:
-            put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/release-notes-v0.5.1-rc.1.md").read_bytes())
+            put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())
         for name in ("hardware-release-v0.5.2.md", "release-notes-v0.5.2.md", "pocket-raw-validation.md", "hardware-release-v0.5.1.md", "release-notes-v0.5.1.md", "hardware-release-v0.5.0.md", "release-notes-v0.5.0.md", "fbneo-arcade-validation.md", "n64-video-validation.md", "hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):

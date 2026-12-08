@@ -1103,17 +1103,16 @@ void call(void (*fn)(void *), void * arg)
 
 void start_on_graphics_core(void * result)
 {
-	static char log_path[256], shader_dir[256];
-	if (const char * root = report_sd_root()) {
-		// The previous run's log stays as retrocore64_gx2.prev.log (once a session: later games add to this one).
-		char prev[256];
-		snprintf(log_path, sizeof(log_path), "%s/retrocore64_gx2.log", root);
-		snprintf(prev, sizeof(prev), "%s/retrocore64_gx2.prev.log", root);
-		if (!g_plugin_up) {
-			remove(prev);
-			rename(log_path, prev);
+	static char log_path[512];
+	if (const char * logs = report_log_directory()) {
+		const int length = snprintf(log_path, sizeof(log_path), "%s/retrocore64_gx2.log", logs);
+		if (length >= 0 && (size_t)length < sizeof(log_path)) {
+			if (!g_plugin_up) report_rotate_log(log_path);
+			our64_gx2_log_path = log_path;
 		}
-		our64_gx2_log_path = log_path;
+	}
+	if (const char * root = report_sd_root()) {
+		char prev[256];
 		// sd:/wiiu/our64/player-gx2-debug.txt: GLideN64's GX2 debug switches
 		// ("trace": each GPU operation logged, then waited for, so a GPU hang
 		// shows as the last line without "ok"). Lines starting with # are notes.
@@ -1133,13 +1132,11 @@ void start_on_graphics_core(void * result)
 					*c = ' ';
 			if (strspn(debug, " ") != strlen(debug)) {
 				our64_gx2_debug = debug;
-				report_line("GX2 debug: %s (sd:/wiiu/our64/player-gx2-debug.txt)", debug);
+				report_line("GX2 debug: %s (%s)", debug, prev);
 			}
 		}
 		// Compiled shaders, kept between runs: compiling takes up to a second each.
-		snprintf(shader_dir, sizeof(shader_dir), "%s/shaders", root);
-		mkdir(shader_dir, 0777);
-		our64_gx2_shader_dir = shader_dir;
+		our64_gx2_shader_dir = report_shader_directory();
 		// GLideN64's per-game settings: sd:/wiiu/our64/GLideN64.custom.ini.
 		our64_config_shared_dir(root);
 		// .frag files in sd:/wiiu/our64/shader-bench: time a compile on each

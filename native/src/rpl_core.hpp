@@ -185,7 +185,7 @@ private:
     bool initialized_ = false;
     bool loaded_ = false;
     bool static_test_ = false;
-    std::string log_path_ = "/vol/external01/retrou/retrou_rpl.log";
+    std::string log_path_ = "/vol/external01/retrou/logs/legacy/retrou_rpl.log";
     std::string name_;
     std::string rom_path_;
     std::string system_directory_ = "/vol/external01/retrou/config/system";

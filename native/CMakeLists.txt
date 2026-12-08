@@ -147,6 +147,7 @@ add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     src/n64/n64_video.cpp
     src/n64/n64_input.cpp
     src/n64/n64_session.cpp
+    src/n64/n64_migration.cpp
     src/rom_paths.cpp
     src/core_options.cpp
     src/msx_keyboard.cpp

@@ -11,5 +11,8 @@ bool report_save(void);
 void report_continue(size_t keep); /* one file across starts, the oldest dropped past keep bytes */
 void report_restart(void); /* saves, then empties the buffer; later saves append to the file (the sweep: no 256 KB cap) */
 const char *report_sd_root(void); /* "<sd mount>/wiiu/our64", or NULL when no SD */
+const char *report_log_directory(void);
+const char *report_shader_directory(void);
+int report_rotate_log(const char *path);
 double report_now_us(void);
 #endif

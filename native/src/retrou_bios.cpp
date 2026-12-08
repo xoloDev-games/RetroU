@@ -1,6 +1,7 @@
 #include "retrou_bios.hpp"
 #include "rom_settings.hpp"
 #include "msx_machine.hpp"
+#include "retrou_paths.hpp"
 #include <mbedtls/sha256.h>
 #include <zlib.h>
 #include <algorithm>
@@ -25,7 +26,7 @@ bool readBounded(const std::string &path, size_t maximum, std::vector<unsigned c
     return bool(in.read(reinterpret_cast<char *>(data.data()), data.size()));
 }
 void log(const std::string &root, const std::string &message, bool msx = false) {
-    std::ofstream out(root + (msx ? "/retrou/retrou_msx.log" : "/retrou/retrou_fbneo.log"), std::ios::app);
+    std::ofstream out(logDirectory(root, msx ? "msx" : "fbneo") + "/retrou_scan.log", std::ios::app);
     if (out) out << "BIOS: " << message << "\n";
 }
 bool exists(const std::string &path) { struct stat s{}; return stat(path.c_str(), &s) == 0; }

@@ -9,6 +9,7 @@
 #include "rpl_core.hpp"
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
+#include "retrou_paths.hpp"
 #include <padscore/wpad.h>
 #include <vpad/input.h>
 
@@ -78,8 +79,10 @@ void RplCore::log(const std::string &message) const
         out << message << "\n";
     }
 #ifdef RETROU_CORE_SYSTEM
-    std::ofstream app("/vol/external01/retrou/retrou_" RETROU_CORE_SYSTEM ".log", std::ios::app);
-    if (app) app << message << "\n";
+    if (!appLogDirectory().empty()) {
+        std::ofstream app(appLogDirectory() + "/retrou_scan.log", std::ios::app);
+        if (app) app << message << "\n";
+    }
 #endif
 }
 
@@ -746,7 +749,8 @@ bool RplCore::load(const std::string &path, SDL_Renderer *tv, SDL_Renderer *drc,
     tv_ = tv;
     drc_ = drc;
     static_test_ = false;
-    log_path_ = "/vol/external01/retrou/retrou_rpl.log";
+    log_path_ = appLogDirectory().empty() ? "/vol/external01/retrou/logs/legacy/retrou_rpl.log"
+                                          : appLogDirectory() + "/retrou_rpl.log";
     log("RplCore::load " + path);
 
     if (!loader_.load(path, error)) {
@@ -814,7 +818,8 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     tv_ = tv;
     drc_ = drc;
     static_test_ = true;
-    log_path_ = "/vol/external01/retrou/retrou_rpx.log";
+    log_path_ = appLogDirectory().empty() ? "/vol/external01/retrou/logs/legacy/retrou_rpx.log"
+                                          : appLogDirectory() + "/retrou_rpx.log";
     mkdir("/vol/external01/retrou/config/system", 0777);
     mkdir("/vol/external01/retrou/saves/default/save", 0777);
     log("RplCore::loadStaticCore");

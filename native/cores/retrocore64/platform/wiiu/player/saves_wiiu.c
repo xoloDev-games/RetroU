@@ -144,17 +144,15 @@ static int hook_read(fileBrowser_file *file, void *buf, unsigned int len)
 	return (int)len;
 }
 
-int saves_start(const char *root)
+int saves_start(const char *directory, const char *mount)
 {
-	g_legacy_allowed = !strcmp(root, report_sd_root());
-	char dir[256], id[64];
-	snprintf(dir, sizeof(dir), "%s/saves", root);
-	mkdir(dir, 0777);
+	g_legacy_allowed = mount && *mount;
+	char id[64];
 	saves_game_id(id, sizeof(id), ROM_HEADER.Name, ROM_HEADER.CRC1);
 	for (int t = 0; t < TYPES; t++) {
-		int n = snprintf(g_path[t], sizeof(g_path[t]), "%s/%s.%s", dir, id, g_type[t].ext);
+		int n = snprintf(g_path[t], sizeof(g_path[t]), "%s/%s.%s", directory, id, g_type[t].ext);
 		int old_n = snprintf(g_legacy_path[t], sizeof(g_legacy_path[t]),
-		                     "%s/wiiu/our64/saves/%s.%s", WHBGetSdCardMountPath(), id, g_type[t].ext);
+		                     "%s/wiiu/our64/saves/%s.%s", mount ? mount : "", id, g_type[t].ext);
 		if (n <= 0 || (size_t)n >= sizeof(g_path[t]) ||
 		    old_n <= 0 || (size_t)old_n >= sizeof(g_legacy_path[t])) {
 			report_line("SAVE FAILED: path too long for %s", g_type[t].what);
@@ -181,7 +179,7 @@ int saves_start(const char *root)
 			            g_legacy_loaded[t] ? g_legacy_path[t] : g_path[t]);
 		}
 	}
-	report_line("SAVE: saves for %s go to %s", id, dir);
+	report_line("SAVE: saves for %s go to %s", id, directory);
 	g_on = 1;
 	return 0;
 }

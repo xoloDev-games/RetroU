@@ -5,7 +5,7 @@
 | ID | Prueba | Estado |
 |---|---|---|
 | RC64-F05 | RetroN64U con motor RetroCore64, biblioteca y rutas N64 existentes | ✅ Wii U WUHB/Aroma, 2026-12-07. Confirmada también la corrección de carga de estados en GoldenEye y la prueba de control en Banjo-Kazooie. |
-
+| RC64-MIG | Migración N64 y persistencia de partidas y estados | ✅ Wii U WUHB/Aroma, 2026-12-07. Bloqueo de mandos confirmado en Cemu. [Evidencia](docs/n64-data-migration-plan.md). |
 
 ## Pocket sin comprimir — autorizado 2026-12-06
 

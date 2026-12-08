@@ -173,7 +173,7 @@ struct FbneoLoadDiagnostics {
     }
     std::string error() const {
         return "ROMset incompleto: faltan " + std::to_string(missing) + " archivos. Primero: " + first +
-            ". Detalle en retrou_fbneo.log. BIOS Pocket: retrou/config/fbneo/system/fbneo/ngp.zip";
+            ". Detalle en retrou/logs/fbneo/retrou_scan.log. BIOS Pocket: retrou/config/fbneo/system/fbneo/ngp.zip";
     }
 };
 } // namespace retrou

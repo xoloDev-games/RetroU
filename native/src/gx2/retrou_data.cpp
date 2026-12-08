@@ -93,7 +93,7 @@ std::string stripExtension(const std::string &name);
 void scanTrace(const Library &library, const std::string &system, const std::string &stage)
 {
 #if defined(__wiiu__)
-    const std::string path = library.sd_root + "/retrou/retrou_" + (system == "atari" ? "atari2600" : system) + ".log";
+    const std::string path = logDirectory(library.sd_root, system) + "/retrou_scan.log";
     if (FILE *out = std::fopen(path.c_str(), "a")) {
         std::fprintf(out, "rom_scan %s count=%u\n", stage.c_str(), static_cast<unsigned>(library.roms.size()));
         std::fclose(out);
@@ -530,3 +530,4 @@ void saveFavorites(const Library &library, const std::string &system)
 }
 
 } // namespace retrou
+#include "retrou_paths.hpp"
