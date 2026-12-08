@@ -5,7 +5,9 @@ denominado RetroCore64 pasa a llamarse RetroU64. El anterior motor r64 se
 retira del árbol de build; las licencias, créditos y procedencia se conservan.
 Los nombres de logs históricos se mantienen solo como entradas del migrador.
 
-Fuentes: native/cores/retrou64. Compilación del set: bash native/build-retrou.sh
+El checkout activo de la rama vive en `C:/proyectos/RetroU`. Desde esa raíz,
+`native/cores/retrou64` contiene las fuentes del motor. Ejecutar
+`bash native/build-retrou.sh` en ese repositorio para compilar el set
 con el toolchain WUT y los cores Libretro ya construidos. stage_apps prepara
 NES, SNES, GBA, N64, MSX, FBNeo y Atari: siete WUHB y siete RPX.
 El build CMake predeterminado también depende de stage_apps; stage_wuhb

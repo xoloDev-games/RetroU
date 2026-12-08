@@ -3,6 +3,9 @@
 ## Trabajo autorizado: RetroU64 y set completo — 2026-12-07
 
 Solo codex/retrocore64-integration, sin merge/push a main ni release.
+El checkout activo y los builds de integración viven en C:/proyectos/RetroU.
+Compilar motor y frontend desde este repositorio. El checkout anterior bajo
+RetroCore64 queda como referencia histórica.
 El motor integrado se llama RetroU64; r64 designa al anterior únicamente
 como referencia histórica. Fuentes en native/cores/retrou64; no depender de
 copias del motor anterior r64. Mantener licencias, autoría y procedencia
