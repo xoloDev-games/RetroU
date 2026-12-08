@@ -15,7 +15,7 @@ Inventario consultado el **2026-11-23** en el [buildbot oficial](https://buildbo
 El índice contiene **130 cores/variantes**: tres ya integrados en RetroU
 (FCEUmm, Snes9x y mGBA) y **127 pendientes**. No son necesariamente
 sistemas distintos: incluye variantes, motores de juegos y cores antiguos.
-N64 usa Not64 + GLideN64 procedentes de Our64 y queda fuera de este conteo.
+N64 usa Not64 + GLideN64 procedentes de r64 y queda fuera de este conteo.
 
 ## Una aplicación por sistema, con selector de core
 

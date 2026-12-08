@@ -350,7 +350,7 @@ static void saveVideoOptions(const std::string &sdRoot, int aspect, int scale, i
     }
 }
 
-// CTRL-3 (modelo Our64): el editor muestra las ACCIONES del core y cada una
+// CTRL-3 (modelo RetroU64): el editor muestra las ACCIONES del core y cada una
 // puede tener varias fuentes físicas (máscara del dispositivo). Acción ->
 // fuentes en vez de botón físico -> acción. Acción: 0=B, 1=Y, 2=Select,
 // 3=Start, 4..7=D-Pad, 8=A, 9=X, 10=L, 11=R.
@@ -733,7 +733,7 @@ static const PadSpot *padSpots()
     return spots;
 }
 
-// New keyword format (v2, CTRL-3 modelo Our64):
+// New keyword format (v2, CTRL-3 modelo RetroU64):
 //   v2
 //   p1 <device> / p2 <device>
 //   [gamepad] / [pro]  followed by:  <accion> = <mascara> <mascara> ...
@@ -964,7 +964,7 @@ static std::vector<int> consoleActions()
 }
 
 // NAV-6: el stick L navega toda la UI como si fuera el D-Pad (igual que
-// Our64). Devuelve los bits "pulsados" al empujar hacia una nueva dirección;
+// RetroU64). Devuelve los bits "pulsados" al empujar hacia una nueva dirección;
 // hay que volver al centro y empujar de nuevo para otro paso (igual que el
 // trigger del D-Pad físico).
 static uint32_t stickNavBits(const VPADStatus &vpad, uint32_t &lastDir)
@@ -1694,7 +1694,7 @@ int main()
     auto mapOfDevice = [&](int device) -> ActionSources & {
         return device == 0 ? vpadMap : proMap;
     };
-    // CTRL-3: editor de mapeo estilo Our64 (acciones -> botones físicos).
+    // CTRL-3: editor de mapeo estilo RetroU64 (acciones -> botones físicos).
     bool mapMode = false;
     bool profileMode = false;
     int profileSlot = 0;
@@ -3271,7 +3271,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 }
             } else if (mapMode) {
-                // CTRL-3: editor estilo Our64. Filas = acciones del core;
+                // CTRL-3: editor estilo RetroU64. Filas = acciones del core;
                 // A reemplaza (con intercambio), Y añade, X desasigna,
                 // - reinicia el dispositivo, L/R cambia GamePad/Pro.
                 const std::vector<int> acts = consoleActions();
@@ -3326,7 +3326,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         mapCaptureArmed = true;
                     }
                     if (mapCaptureArmed && held != 0) {
-                        // Our64: un solo botón (el más bajo de los pulsados).
+                        // RetroU64: un solo botón (el más bajo de los pulsados).
                         const uint32_t one = held & (~held + 1);
                         const int row = acts[mapRow];
                         if (mapCapture == 2) {
@@ -4040,7 +4040,7 @@ core.setPortDevices(n64Devices, slotChannels);
             text::drawText(optionsStatus.substr(0, 90).c_str(), 370, 565, 15, accent);
             text::drawText("A Elegir   IZQ/DER Cambiar   B Volver", 370, 615, 16, muted);
         } else if (mapMode) {
-            // CTRL-3: editor de mapeo estilo Our64. Izquierda: acciones del
+            // CTRL-3: editor de mapeo estilo RetroU64. Izquierda: acciones del
             // core (4 visibles, paginadas). Derecha: imagen del mando con el
             // resaltado verde de la acción seleccionada.
             const std::vector<int> acts = consoleActions();
@@ -4200,7 +4200,7 @@ core.setPortDevices(n64Devices, slotChannels);
                 if (!profileStatus.empty())
                     text::drawText(profileStatus.c_str(), 700.0f, 525.0f, 16, white);
             } else if (mapCapture) {
-                // Diálogo de captura con cuenta atrás (5 s), como Our64.
+                // Diálogo de captura con cuenta atrás (5 s), como RetroU64.
                 drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{10, 12, 16, 170});
                 drawRoundRect(340.0f, 272.0f, 600.0f, 176.0f, 14.0f,
                               Color{40, 44, 52, 255});

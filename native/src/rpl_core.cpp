@@ -565,7 +565,7 @@ void RplCore::inputPollCallback()
     }
 }
 
-// CTRL-3 (modelo Our64): cada acción con fuentes mapeadas se activa si
+// CTRL-3 (modelo RetroU64): cada acción con fuentes mapeadas se activa si
 // cualquiera de ellas está pulsada. Acción == bit retro (0..11).
 static void applyActionMap(const CoreActionMap &m, uint32_t hold, uint16_t &state)
 {

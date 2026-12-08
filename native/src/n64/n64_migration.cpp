@@ -176,7 +176,7 @@ bool isGeneration(const std::string &name, const std::string &base)
 
 bool n64Log(const std::string &name)
 {
-    for (const auto *base : {"retrou_n64.log", "retrocore64_n64.log", "retrocore64_rpx.log",
+    for (const auto *base : {"retrou_n64.log", "retrou64_gx2.log", "retrou64_gx2.prev.log", "retrocore64_n64.log", "retrocore64_rpx.log",
                              "retrocore64_gx2.log", "retrocore64_gx2.prev.log", "player-log.txt",
                              "gx2-log.txt", "gx2-log-prev.txt", "frame-check.txt"})
         if (isGeneration(name, base)) return true;

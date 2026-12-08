@@ -131,8 +131,8 @@ foreach(NEW_SYSTEM msx fbneo atari2600)
         DEPENDS "${NEW_ASSETS}/${NEW_SYSTEM}/icon.png" "${NEW_ASSETS}/${NEW_SYSTEM}/${NEW_SYSTEM}.png")
 endforeach()
 
-# RetroU N64 uses the versioned RetroCore64 motor.
-add_subdirectory(cores/retrocore64 EXCLUDE_FROM_ALL)
+# RetroU N64 uses the versioned RetroU64 motor.
+add_subdirectory(cores/retrou64 EXCLUDE_FROM_ALL)
 add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     src/gx2/gx2_core_test_main.cpp
     src/gx2/gx2_renderer.cpp
@@ -179,7 +179,7 @@ target_compile_options(retrou_n64_gx2 PRIVATE -Wall -Wextra)
 target_link_options(retrou_n64_gx2 PRIVATE -Wl,--wrap=doRspCycles -Wl,--wrap=ProcUIRegisterCallback
     -Wl,--wrap=GX2SetTVEnable -Wl,--wrap=GX2SetDRCEnable)
 target_link_libraries(retrou_n64_gx2 PRIVATE
-    rc64_engine
+    retrou64_engine
     turbojpeg
     SDL2 curl mbedtls mbedx509 mbedcrypto
     freetype png16 z bz2 brotlidec brotlicommon m
@@ -187,8 +187,8 @@ target_link_libraries(retrou_n64_gx2 PRIVATE
 wut_create_rpx(retrou_n64_gx2)
 wut_create_wuhb(retrou_n64_gx2
     CONTENT    "${CMAKE_CURRENT_SOURCE_DIR}/content"
-    NAME       "RetroU N64"
-    SHORTNAME  "RetroU N64"
+    NAME       "RetroU64"
+    SHORTNAME  "RetroU64"
     AUTHOR     "xoloDev"
     ICON       "${CMAKE_CURRENT_SOURCE_DIR}/../assets/console/n64/icon.png"
     TVSPLASH   "${NEW_ASSETS}/n64/tv-splash.png"
@@ -482,7 +482,7 @@ target_compile_definitions(fbneo_registry PRIVATE __LIBRETRO__ WORDS_BIGENDIAN _
 target_compile_options(fbneo_registry PRIVATE -UPPC -ffunction-sections -fdata-sections -fpermissive)
 target_sources(retrou_fbneo_gx2 PRIVATE $<TARGET_OBJECTS:fbneo_registry>)
 
-add_custom_target(stage_wuhb ALL
+add_custom_target(stage_wuhb
     COMMAND "${CMAKE_COMMAND}" -E make_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroNESU"
             "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/RetroSNESU"
@@ -502,7 +502,7 @@ add_custom_target(stage_wuhb ALL
 )
 
 # Complete local test set, including RPX for Tiramisu.
-add_custom_target(stage_apps DEPENDS stage_pair_n64)
+add_custom_target(stage_apps ALL DEPENDS stage_pair_n64)
 foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "msx;RetroMSXU" "fbneo;RetroFBNeoU" "atari2600;RetroAtari2600U")
     list(GET SYSTEM_APP 0 STAGE_SYSTEM)
     list(GET SYSTEM_APP 1 STAGE_NAME)
@@ -514,4 +514,14 @@ foreach(SYSTEM_APP "nes;RetroNESU" "snes;RetroSNESU" "gba;RetroGBAU" "msx;RetroM
             "${CMAKE_CURRENT_SOURCE_DIR}/../dist/wiiu/apps/${STAGE_NAME}/${STAGE_NAME}.rpx"
         DEPENDS retrou_${STAGE_SYSTEM}_gx2_wuhb)
     add_dependencies(stage_apps stage_pair_${STAGE_SYSTEM})
+endforeach()
+
+# Production default: the seven stage_apps pairs. Legacy prototypes remain
+# explicitly invocable; WUT's bundle targets otherwise add them back to ALL.
+foreach(prototype retrou_nes retrou_snes retrou_gba retrou_gx2_test retrou_gx2_diag)
+    foreach(candidate "${prototype}" "${prototype}_wuhb")
+        if(TARGET "${candidate}")
+            set_target_properties("${candidate}" PROPERTIES EXCLUDE_FROM_ALL TRUE)
+        endif()
+    endforeach()
 endforeach()

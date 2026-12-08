@@ -5,7 +5,7 @@
 
 #include <gctypes.h>
 #include "bench.h"
-#include "our64_jit.h"
+#include "retrou64_jit.h"
 #include "player.h"
 #include "report.h"
 #include "saves.h"
@@ -30,18 +30,18 @@
 #include <errno.h>
 
 /* Not64's platform storage and generated-code small-data base. */
-char our64_mem2[OUR64_MEM2_SIZE] __attribute__((aligned(64)));
-char *our64_sda_base;
+char retrou64_mem2[RETROU64_MEM2_SIZE] __attribute__((aligned(64)));
+char *retrou64_sda_base;
 bench_counters g_bench;
 
 extern long long int reg_cop1_fgr_64[32];
 extern unsigned int nextLRU;
 extern int noCheckInterrupt;
 extern const float two16;
-extern double our64_cvt_tmp;
-extern const double our64_cvt_magic;
+extern double retrou64_cvt_tmp;
+extern const double retrou64_cvt_magic;
 void format_mempacks(void);
-unsigned our64_dynarec_reset_for_state(void);
+unsigned retrou64_dynarec_reset_for_state(void);
 
 static N64EngineHost s_host;
 static uint32_t s_ports[4];
@@ -75,7 +75,7 @@ static int setup_sda(void)
         {reg_cop1_fgr_64, 8 * 32}, {&llbit, 4}, {&local_rs32, 4},
         {&FCR31, 4}, {&last_addr, 4}, {&next_interupt, 4},
         {&nextLRU, 4}, {&noCheckInterrupt, 4}, {&two16, 4},
-        {&our64_cvt_tmp, 8}, {&our64_cvt_magic, 8},
+        {&retrou64_cvt_tmp, 8}, {&retrou64_cvt_magic, 8},
     };
     uintptr_t first = UINTPTR_MAX, end = 0;
     for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
@@ -84,7 +84,7 @@ static int setup_sda(void)
         if (at + values[i].n > end) end = at + values[i].n;
     }
     if (end - first > 0xFFF0) return -1;
-    our64_sda_base = (char *)first + 0x8000;
+    retrou64_sda_base = (char *)first + 0x8000;
     return 0;
 }
 
@@ -117,7 +117,7 @@ uint32_t input_keys(int port)
     return port >= 0 && port < 4 ? s_ports[port] : 0;
 }
 
-void our64_rumble(int port, int enabled)
+void retrou64_rumble(int port, int enabled)
 {
     if (port >= 0 && port < 4 && s_rumble_previous[port] != !!enabled) {
         if (s_rumble_traces++ < 64)
@@ -224,7 +224,7 @@ void player_capture_start(void) {}
 void player_capture_task(uint32_t task) { (void)task; }
 void bench_on_gfx_task(void) { ++g_bench.gfx_tasks; }
 
-void our64_bad_mem_call(unsigned addr, unsigned value, int count, int type,
+void retrou64_bad_mem_call(unsigned addr, unsigned value, int count, int type,
                         unsigned pc, int delay)
 {
     report_line("N64 memoria: direccion=%08x valor=%08x repeticiones=%d tipo=%d pc=%08x delay=%d",
@@ -308,10 +308,10 @@ int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64
     graphics_up = 1;
     if (host->on_stage) host->on_stage(host->user, 7);
     report_line("N64: hilo grafico listo");
-    if (our64_jit_init() || setup_sda()) goto done;
+    if (retrou64_jit_init() || setup_sda()) goto done;
     if (host->on_stage) host->on_stage(host->user, 8);
     report_line("N64: JIT y SDA listos");
-    __asm__ volatile("mr 13,%0" : : "r"(our64_sda_base));
+    __asm__ volatile("mr 13,%0" : : "r"(retrou64_sda_base));
     if (audio_start()) report_line("N64: audio no disponible");
     else audio_up = 1;
     fileBrowser_file file;
@@ -367,7 +367,7 @@ int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64
         gfx_reset();
         const int restored = n64_states_apply_load() == 0;
         if (restored)
-            report_line("N64 estado: dynarec_cache_reset blocks=%u", our64_dynarec_reset_for_state());
+            report_line("N64 estado: dynarec_cache_reset blocks=%u", retrou64_dynarec_reset_for_state());
         n64_video_state_restore_end();
         s_next_vi = OSGetSystemTime();
         stop = 0;
@@ -386,7 +386,7 @@ done:
         n64_video_menu_hide();
     }
     if (video_up) {
-        // Match Our64 teardown: no RSP, audio task or DMA survives the ROM.
+        // Match RetroU64 teardown: no RSP, audio task or DMA survives the ROM.
         gfx_reset();
         report_line("N64: tareas drenadas puente=%u video=%u", gfx_tasks_posted(), video_tasks_done());
         video_stop();

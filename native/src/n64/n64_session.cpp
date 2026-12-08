@@ -101,7 +101,7 @@ bool N64Session::start(const std::string &romPath, const std::string &mount)
                         static_cast<OSThreadAttributes>(1u << codegenCore)))
         return false;
     started_ = true;
-    OSSetThreadName(&thread_, "RetroU N64 CPU");
+    OSSetThreadName(&thread_, "RetroU64 CPU");
     resumeCount_ = OSResumeThread(&thread_);
     return true;
 }

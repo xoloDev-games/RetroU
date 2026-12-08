@@ -23,4 +23,4 @@ tools/cafeglsl/*.zip
 tools/cafeglsl/*.gsh
 
 /native/build-n64/
-!/native/cores/retrocore64/third_party/cafeglsl/lib/libcafeglsl.a
+!/native/cores/retrou64/third_party/cafeglsl/lib/libcafeglsl.a

@@ -1,3 +1,9 @@
+# Rama de integración: RetroU64
+
+Esta rama no sustituye main ni publica una versión. Usar `bash native/build-retrou.sh`
+para compilar las siete apps; RetroU64 se construye desde `native/cores/retrou64`.
+Los releases enumerados abajo son históricos. [Validación del set](retrou64-cleanup-validation.md).
+
 # RetroU v0.5.2 — Pocket sin comprimir
 
 Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.2,
@@ -69,7 +75,7 @@ ni BIOS originales. Se mantienen C-BIOS MSX y Altirra 5200 OS libres.
 
 ```sh
 bash native/cores/build-static-cores.sh
-bash native/cores/build-n64-engine.sh
+# r64 histórico: el motor actual se compila con native/build-retrou.sh
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --target stage_apps -j4
 python tools/package_release.py --version v0.5.0 --stable
@@ -92,7 +98,7 @@ Reconstrucción desde fuentes comiteadas:
 
 ```sh
 bash native/cores/build-static-cores.sh
-bash native/cores/build-n64-engine.sh
+# r64 histórico: el motor actual se compila con native/build-retrou.sh
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --target stage_apps -j4
 python tools/package_release.py --version v0.4.0 --stable
@@ -116,7 +122,7 @@ Reconstruir desde fuentes comiteadas:
 
 ```sh
 bash native/cores/build-static-cores.sh
-bash native/cores/build-n64-engine.sh
+# r64 histórico: el motor actual se compila con native/build-retrou.sh
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --target stage_apps -j4
 python tools/package_release.py --version v0.3.0 --stable
@@ -184,7 +190,7 @@ Instalar devkitPro/devkitPPC, WUT y los portlibs indicados en `build-manifest.js
 ```sh
 bash native/cores/build-static-cores.sh
 bash native/cores/build-static-cores.sh msx fbneo
-bash native/cores/build-n64-engine.sh
+# r64 histórico: el motor actual se compila con native/build-retrou.sh
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --target stage_apps -j4
 python tools/package_release.py --version v0.2.2 --stable
@@ -192,6 +198,6 @@ python tools/package_release.py --version v0.2.2 --stable
 
 El empaquetador exige fuentes comiteadas y registra la revisión exacta; `--local-build` permite snapshots de desarrollo y `--prerelease` genera paquetes de prueba. Ningún modo publica por sí mismo. Se comprueba que los doce ejecutables coincidan con staging, las revisiones y fuentes de motores, los ZIP y SHA-256. Los binarios compilados no se comitean.
 
-El ZIP de fuentes conserva los motores en `.cores/` sin juegos/BIOS originales ni archivos compilados; C-BIOS usa una lista permitida de nueve ROMs libres. Incluye las fuentes auxiliares de FreeType/Mbed TLS y el SDK CafeGLSL exacto con cabeceras/avisos para la dependencia de shaders. Revisiones y hashes se registran en el manifiesto. El frontend N64 compila RetroCore64 desde `native/cores/retrocore64`; el paquete toma esa copia y su SDK CafeGLSL de los archivos versionados de RetroU.
+El ZIP de fuentes conserva los motores en `.cores/` sin juegos/BIOS originales ni archivos compilados; C-BIOS usa una lista permitida de nueve ROMs libres. Incluye las fuentes auxiliares de FreeType/Mbed TLS y el SDK CafeGLSL exacto con cabeceras/avisos para la dependencia de shaders. Revisiones y hashes se registran en el manifiesto. El frontend N64 compila RetroU64 desde `native/cores/retrou64`; el paquete toma esa copia y su SDK CafeGLSL de los archivos versionados de RetroU.
 
 Las aportaciones propias son MIT. Los motores y componentes ajenos mantienen sus licencias y restricciones, incluidas las de Snes9x y FBNeo; el conjunto no concede permiso comercial irrestricto. Consultar LICENSES.md y las licencias completas antes de redistribuir.

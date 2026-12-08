@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <array>
 
-// Wii Remotes and their extensions all come through KPAD (same as Our64):
+// Wii Remotes and their extensions all come through KPAD (same as RetroU64):
 // KPADReadEx fills one KPADStatus per channel and puts the extension data in
 // .classic / .pro depending on extensionType. The Classic bit masks are
 // identical to the Pro ones (WPAD_CLASSIC_BUTTON_* == WPAD_PRO_BUTTON_*), so
@@ -40,7 +40,7 @@ void wpad_input_init()
     KPADInit();
     // Without these the system drops the controllers as soon as we take the
     // foreground: URCC is the Wii U Pro Controller support and WiiRemote the
-    // Wii Remote + Classic one (both off by default; Our64 enables them too).
+    // Wii Remote + Classic one (both off by default; RetroU64 enables them too).
     WPADEnableURCC(TRUE);
     WPADEnableWiiRemote(TRUE);
     g_initialized = true;

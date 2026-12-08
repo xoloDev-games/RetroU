@@ -1,10 +1,23 @@
 # PENDIENTES.md — RetroU
 
-## Integración RetroCore64
+## Limpieza y set RetroU64 — autorizado 2026-12-07
+
+Solo codex/retrocore64-integration. El motor integrado pasa a llamarse
+RetroU64; el anterior se denomina r64 únicamente como referencia histórica.
+Retirar las copias y los identificadores del motor anterior r64, conservando licencias,
+autoría y procedencia. No cambiar main ni publicar hasta terminar el plan.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| RTU64-CLEAN | Limpiar referencias funcionales heredadas y renombrar el motor a RetroU64 | 🔧 Limpieza/renombrado y licencias verificados localmente; pendiente humo Wii U |
+| RTU64-SET | Compilar/empaquetar siete apps con el nuevo motor, sin r64 | 🔧 Siete pares WUHB/RPX y suite host compilados/verificados; pendiente regresión Wii U |
+
+
+## Integración RetroU64
 
 | ID | Prueba | Estado |
 |---|---|---|
-| RC64-F05 | RetroN64U con motor RetroCore64, biblioteca y rutas N64 existentes | ✅ Wii U WUHB/Aroma, 2026-12-07. Confirmada también la corrección de carga de estados en GoldenEye y la prueba de control en Banjo-Kazooie. |
+| RC64-F05 | RetroN64U con motor RetroU64, biblioteca y rutas N64 existentes | ✅ Wii U WUHB/Aroma, 2026-12-07. Confirmada también la corrección de carga de estados en GoldenEye y la prueba de control en Banjo-Kazooie. |
 | RC64-MIG | Migración N64 y persistencia de partidas y estados | ✅ Wii U WUHB/Aroma, 2026-12-07. Bloqueo de mandos confirmado en Cemu. [Evidencia](docs/n64-data-migration-plan.md). |
 
 ## Pocket sin comprimir — autorizado 2026-12-06
@@ -278,7 +291,7 @@ se probó y el ruido persistió; AUD-2 reemplaza ese intento.
 | VER-2 | Asignación de mandos a los 2 puertos del core (Mando 1/Mando 2) — GamePad en ambos puertos confirmado (CTRL-6) | ✅ 2026-11-11 |
 | VER-3 | Botones del Pro Controller llegando al core con el mapa invertido | ✅ 2026-11-11 |
 | VER-4 | HOME no reasigna el mando al GamePad tras abrir/cerrar (sticky states) | ✅ 2026-11-11 |
-| VER-5 | Signo del stick L como D-Pad (`+y = arriba`, convención Our64) | ✅ 2026-11-11 |
+| VER-5 | Signo del stick L como D-Pad (`+y = arriba`, convención r64) | ✅ 2026-11-11 |
 
 ## 3. Controles
 
@@ -286,7 +299,7 @@ se probó y el ruido persistió; AUD-2 reemplaza ese intento.
 |---|---|---|
 | CTRL-1 | Remapeo desde «Controles» en el menú de partida (Minus+Plus), con configuración propia por ROM en `rom-maps/<hash>.conf` y restauración del mapa global al salir | ✅ 2026-11-12 |
 | CTRL-2 | Tres perfiles guardables/cargables para GamePad y Pro/Classic por consola en `profiles/`; `Plus` desde el editor abre la lista, `A` carga y `Y` guarda | ✅ 2026-11-12 |
-| CTRL-3 | Visual de asignación y mapeo estilo Our64 con UI RetroU, imágenes aportadas, formato `v2`, acciones `none`, un puerto en GBA y fuentes `Stick L`/`Stick R`. «Cambiar orden de mandos» asigna al pulsar A en cada dispositivo. Una máscara inválida usa el mapa predeterminado y se registra en el log. Basado en referencias de Our64. | ✅ 2026-11-12 |
+| CTRL-3 | Visual de asignación y mapeo estilo r64 con UI RetroU, imágenes aportadas, formato `v2`, acciones `none`, un puerto en GBA y fuentes `Stick L`/`Stick R`. «Cambiar orden de mandos» asigna al pulsar A en cada dispositivo. Una máscara inválida usa el mapa predeterminado y se registra en el log. Basado en referencias de r64. | ✅ 2026-11-12 |
 | CTRL-4 | Que los mandos externos (Pro, Classic, Wii Remote...) también naveguen la UI (biblioteca/ajustes/menú del core), no solo el GamePad. Implementación: `wpadNavBits()` traduce sus botones a las constantes VPAD (Pro/Classic: A,B,X,Y,L,R,ZL→L,ZR→R,+,-,D-pad; Wii Remote: A,B,+,-,D-pad) y el stick se comporta como D-Pad edge-triggered | ✅ 2026-11-11 |
 | CTRL-5 | Diagnóstico temporal de input reducido a un resumen compacto por ROM tras confirmar VER-1..5; se conservan logs de carga y guardado de mapas/perfiles | ✅ 2026-11-12 |
 | CTRL-6 | GamePad asignable a **cualquier mando del core** (Mando 1 y Mando 2). `setVpadPort()` + opciones de Mando 2 con GamePad. Extendido: se listan **todos** los mandos conectados (4 canales KPAD + GamePad, sin límite de 2) y se nombran por tipo (Wii U Pro Controller, Classic Controller, Wii Remote, Wii Remote + Nunchuk) con sufijo numérico solo si hay varios del mismo tipo | ✅ 2026-11-11 |
@@ -304,7 +317,7 @@ se probó y el ruido persistió; AUD-2 reemplaza ese intento.
 |---|---|---|
 | UI-1 | Redondeo de cards: **bordes superiores rectos, base redondeada** (primera versión estaba invertida; corregida según la referencia visual aportada) | ✅ 2026-11-11 |
 | UI-2 | Ajustes en dos paneles: secciones a la izquierda y opciones a la derecha según el diseño aportado; conservar navegación con mando y touch | ✅ 2026-11-13 |
-| UI-3 | Tres vistas de juegos: cards, lista y carrusel, elegibles en Personalizar; lista/carrusel con filtro alfabético y navegación propia, basadas en referencias de Our64. | ✅ 2026-11-12 |
+| UI-3 | Tres vistas de juegos: cards, lista y carrusel, elegibles en Personalizar; lista/carrusel con filtro alfabético y navegación propia, basadas en referencias de r64. | ✅ 2026-11-12 |
 | UI-4 | Casilla de «Fondo dinámico» en Ajustes → Personalizar; valor guardado por consola en `view.conf` | ✅ 2026-11-12 |
 | UI-5 | Carrusel y lista usan el backdrop de la ROM enfocada cuando el fondo dinámico está activo | ✅ 2026-11-12 |
 | UI-6 | Tiempo de aparición del backdrop configurable en Personalizar: 0, 1, 3, 5 o 10 segundos sin cambio de selección; 3 s por defecto y lectura compatible con `view.conf` anterior | ✅ 2026-11-12 |
@@ -315,7 +328,7 @@ se probó y el ruido persistió; AUD-2 reemplaza ese intento.
 | UI-11 | En Vídeo, elegir salida TV, GamePad o ambas para NES/SNES/GBA; guardar por consola. El usuario confirmó los modos corregidos en Wii U. | ✅ 2026-11-21 |
 | UI-13 | N64: portadas horizontales completas en la vista Lista, sin recorte vertical. | ✅ 2026-11-23 |
 | UI-12 | Transiciones al abrir y cerrar ROM sin corrupción visual. Confirmado por el usuario en Wii U. | ✅ 2026-11-23 |
-| ART-1 | Nuevos iconos y splash (icon/tv-splash/drc-splash) por consola (NES/SNES/GBA/N64) desde `assets/RetroU_consolas_12_PNG/` → `assets/console/<consola>/`; N64 además en `C:/proyectos/Our64/assets/console/n64/` y regenerar `RetroN64U.wuhb` | ✅ 2026-11-12 |
+| ART-1 | Nuevos iconos y splash (icon/tv-splash/drc-splash) por consola (NES/SNES/GBA/N64) desde `assets/RetroU_consolas_12_PNG/` → `assets/console/<consola>/`; N64 además en `C:/proyectos/r64/assets/console/n64/` y regenerar `RetroN64U.wuhb` | ✅ 2026-11-12 |
 
 ## 5. Navegación / Input UI
 
@@ -375,13 +388,13 @@ Guía de la ronda en Wii U: `docs/hardware-validation.md`.
 
 | ID | Pendiente | Estado |
 |---|---|---|
-| N64-1 | Probar `RetroN64U.wuhb` en hardware (generada desde Our64, rebrandeada); el usuario confirmó que es funcional | ✅ 2026-11-12 |
+| N64-1 | Probar `RetroN64U.wuhb` en hardware (generada desde r64, rebrandeada); el usuario confirmó que es funcional | ✅ 2026-11-12 |
 | N64-2 | Integración del motor N64 en el frontend RetroU confirmada por el usuario. La reapertura de ROM se sigue por separado en N64-14. | ✅ 2026-11-23 |
 | N64-3 | Comparar en Wii U física la pantalla de configuración de N64 Dev con la de RetroU NES/SNES/GBA: secciones, opciones y navegación. El usuario confirmó el resultado en hardware. | ✅ 2026-11-20 |
 | N64-4 | En el buscador N64, B borra un carácter y solo sale si la consulta está vacía; X acepta y cierra. El usuario confirmó el resultado en hardware. | ✅ 2026-11-20 |
 | N64-5 | Usar `retrou_assets` en el frontend N64 de RetroU, con descarga automática y progreso como las otras consolas. El usuario confirmó la descarga de assets en Wii U; `retrou_rpx.log.3` registra portadas y fondos descargados de N64. | ✅ 2026-11-20 |
 | N64-6 | Integrar en Controles RetroU el flujo de «Pulsa A para conectar» por puerto. N64 Dev asigna directamente el mando nuevo al siguiente puerto libre con A; el usuario confirmó este flujo y el orden de mandos en Wii U. NES/SNES/GBA conservan su flujo anterior. | ✅ 2026-11-20 |
-| N64-7 | Frontend RetroU con Not64 + GLideN64, sin interfaz Our64. Confirmado por el usuario; nueva regresión de segunda ROM en N64-14. | ✅ 2026-11-23 |
+| N64-7 | Frontend RetroU con Not64 + GLideN64, sin interfaz r64. Confirmado por el usuario; nueva regresión de segunda ROM en N64-14. | ✅ 2026-11-23 |
 | N64-8 | Igualar las portadas laterales del carrusel N64 al carrusel SNES: área horizontal de 270×260 y ajuste completo de la imagen. El usuario confirmó el resultado en Wii U con carátulas descargadas. | ✅ 2026-11-20 |
 | N64-9 | Controles N64: cuatro tarjetas, A asigna en la pantalla principal, izquierda/derecha mueve el foco y el jugador seleccionado permanece con borde blanco. El usuario confirmó en Wii U las tarjetas, los marcadores y «Cambiar orden» tras corregir las pulsaciones repetidas y el cierre al asignar todos los mandos conectados. | ✅ 2026-11-20 |
 | N64-10 | Abrir y navegar el menú rápido de RetroU desde una ROM N64. El usuario confirmó la navegación en Wii U; la combinación usada entonces fue sustituida por HOME en NAV-8. | ✅ 2026-11-21; apertura con HOME pendiente en NAV-8 |

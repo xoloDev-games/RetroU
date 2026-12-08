@@ -50,7 +50,7 @@ MSX/FBNeo y las mejoras compartidas, incluidos los estados, están confirmados p
 # Python 3 y Pillow en el host; en MSYS usar rutas POSIX
 export PYTHON=/c/Users/Lenovo/AppData/Local/Programs/Python/Python311/python.exe
 bash native/cores/build-static-cores.sh msx fbneo
-# Los motores NES/SNES/GBA y Our64 deben estar construidos como en la guía histórica
+# Construir primero los cores Libretro; RetroU64 se compila desde sus fuentes versionadas
 /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PYTHON"
 cmake --build native/build --target stage_apps -j4
 python tools/package_release.py --version v0.2.2 --stable  # requiere commit limpio
@@ -94,10 +94,10 @@ La interfaz del proyecto es nativa; su navegación se describe en
 | `RetroMSXU.wuhb` | blueMSX | MSX/MSX2/MSX2+/turboR |
 | `RetroFBNeoU.wuhb` | FBNeo | Neo Geo/CD/Pocket/CPS |
 
-N64 usa RetroCore64 desde `cores/retrocore64`. El comando
+N64 usa RetroU64 desde `cores/retrou64`. El comando
 `bash native/build-retrou-n64.sh` configura solo N64 y prepara WUHB y RPX.
 La compilación multicore conserva el target `stage_apps`.
-Consulta [la integración](../docs/retrocore64-integration.md).
+Consulta [la integración](../docs/retrou64-integration.md).
 
 Los nombres visibles de las WUHB son `RetroU NES`, `RetroU SNES`,
 `RetroU GBA` y `RetroU N64`, con autor xoloDev. El release incluye además los
@@ -207,24 +207,11 @@ con ambas pantallas; la selección de salida aún requiere prueba en Wii U.
 
 No hay selector de cores: cada app es un sistema.
 
-En el port histórico de N64, `cores/build-n64-engine.sh` generaba una
-biblioteca estática de Not64/GLideN64 a partir de la revisión de Our64 fijada
-en el propio script. Si CafeGLSL ya está instalado localmente, se puede indicar
-`CAFEGLSL_SOURCE`; de otro modo el script usa el descargador verificado de
-Our64. El motor de `.cores/n64/` se enlaza al target interno
-`retrou_n64_gx2`; su WUHB de desarrollo se copia a una carpeta propia en
-`dist` para pruebas y no sustituye `RetroN64U.wuhb`. El usuario confirmó que
-una ROM inició y se pudo jugar en Wii U el 2026-11-18. El juego terminó con
-resultado 0 al pulsar HOME, pero la interfaz se congeló después de restaurar
-GX2. La espera de una nueva adquisición del primer plano no resolvió el
-bloqueo en la prueba de Wii U del 2026-11-20. `cores/check-n64-bridge.sh`
-verifica el enlace del motor con los adaptadores de video, cuatro mandos y
-cuatro estados de RetroU, sin ejecutar una ROM. Véase
-`docs/n64-port-contract.md`.
+RetroU64 se compila desde `cores/retrou64` con el set completo.
 
 ## Controles y verificación
 
-- Mapeo de controles estilo Our64, con varias asignaciones por acción,
+- Mapeo de controles estilo r64, con varias asignaciones por acción,
   `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás y persistencia de
   acciones desasignadas en `control-map.conf`. NES y SNES muestran su imagen
   completa en el editor, GBA usa un solo puerto y las fuentes distinguen
@@ -307,22 +294,6 @@ el nombre `RetroU N64`. Los estados y su miniatura se probaron en Wii U;
 faltan corregir el input del juego desde el arranque y verificar el nuevo flujo de HOME.
 Al probarla, conservar
 `sd:/retrou/logs/n64/retrou_rpx.log` y `sd:/retrou/logs/n64/retrou_n64.log`.
-
-### WUHB provisional de N64 (registro histórico)
-
-La versión con UI de Our64 ya no se compila. El build anterior dejó la salida en
-`player/release/our64.wuhb`, el log con commit y sumas SHA-256 en
-`player/build-release/logs/build-<fecha>.log`, y la copia verificada
-a `C:/proyectos/RetroU/dist/wiiu/apps/RetroN64U/RetroN64U.wuhb`.
-Antes de sustituirla, se copió la WUHB existente a `RetroN64U.previous.wuhb`.
-El binario de esta ronda tiene SHA-256
-`9d5a7dabeb0b079f3e14192bf84437cfef5450ca4889e37bba43c37ea9b3190b`;
-el anterior, `5f822245644f1634f05ff982561383b8d0bc15068328219d45118ee072b42177`.
-El log final de build es
-`C:/proyectos/Our64/player/build-release/logs/build-20261113-212647.log`.
-
-Estos hashes y rutas documentan la versión anterior; el flujo actual solo
-compila y distribuye `RetroN64U.wuhb` desde RetroU.
 
 ## SD
 

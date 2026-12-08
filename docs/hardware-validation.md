@@ -114,7 +114,7 @@ Después de estas seis pruebas, continuar con los IDs de configuración, motores
 2. Preparar juegos propios de prueba y firmware compatible según [rutas y uso](expansion-usage.md). MSX necesita Machines y Databases; FBNeo necesita los romsets de su revisión. No usar los archivos ficticios de las pruebas locales como juegos.
 3. Probar primero arranque y una ROM sencilla por app; después configuración/mandos, medios y guardados; al final audio prolongado y regresiones. Probar CPS-3 por separado: compilar el core no garantiza velocidad adecuada en Wii U.
 4. Repetir las pruebas de arranque, HOME, guardados y salida en **Aroma y Tiramisu**, registrando el entorno en cada resultado. Un OK en WUHB no valida RPX.
-5. Tras un fallo, copiar logs antes de volver a abrir la app: `retrou_scan.log` y `retrou_rpx.log` en `retrou/logs/<app>/` con sus rotaciones `.1` y `.2`. Para N64 añadir `retrou_n64.log` y `retrocore64_gx2.log` de la misma carpeta. Incluir qué juego/driver y versión de romset se usaron. No hace falta compartir ROMs ni BIOS.
+5. Tras un fallo, copiar logs antes de volver a abrir la app: `retrou_scan.log` y `retrou_rpx.log` en `retrou/logs/<app>/` con sus rotaciones `.1` y `.2`. Para N64 añadir `retrou_n64.log` y `retrou64_gx2.log` de la misma carpeta. Incluir qué juego/driver y versión de romset se usaron. No hace falta compartir ROMs ni BIOS.
 
 Formato de respuesta recomendado: `ID: OK / parcial / error; app; Aroma/Tiramisu; mando(s); juego/driver; pasos; observado`. Si se bloquea, anotar última pantalla y tiempo esperado. Una capacidad que no ofrece un juego no se marca OK sin probarla en otro compatible.
 
@@ -309,7 +309,7 @@ partida breve de NES o SNES para detectar una regresión en la ruta directa.
 
 ## N64: ronda del port RetroU (N64-2)
 
-La WUHB base de Our64 funcionó en Wii U (N64-1). La WUHB nueva del port
+La WUHB base de r64 funcionó en Wii U (N64-1). La WUHB nueva del port
 todavía **no** tiene una ronda completa de pruebas en hardware. Cemu confirmó
 el arranque y las vistas de biblioteca con 82 ROMs; generó
 `sd:/retrou/n64/retrou_n64.log` con líneas `GAME:` e `INPUT:`.
@@ -318,10 +318,10 @@ visual separado.
 
 | Evidencia antes de sustituir la WUHB | Valor |
 |---|---|
-| Our64, código de la compilación | `d3c56db` (buscador y trazas de Assets; el commit se creó después de compilar el mismo árbol) |
+| r64, código de la compilación | `d3c56db` (buscador y trazas de Assets; el commit se creó después de compilar el mismo árbol) |
 | SHA-256 de la WUHB nueva | `a9321c308f594a0f9e2f3762bdffd58f691fbbec8755a9978f4b691317536cea` |
 | SHA-256 de la WUHB previa | `9d5a7dabeb0b079f3e14192bf84437cfef5450ca4889e37bba43c37ea9b3190b` |
-| Build | `C:/proyectos/Our64/player/build-release/logs/build-20261114-024624.log` |
+| Build | `C:/proyectos/r64/player/build-release/logs/build-20261114-024624.log` |
 | Staging nuevo / reversión | `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb` / `RetroN64U.previous.wuhb` |
 | Log en SD | `sd:/retrou/n64/retrou_n64.log` |
 
@@ -341,7 +341,7 @@ log en cada fallo. Estas casillas siguen abiertas hasta probarse en Wii U:
 | Cargar una ROM `.z64`, otra `.n64` y otra `.v64` | Las tres arrancan; anotar título y rendimiento por separado | ⬜ |
 | Recorrer Cards, Lista y Carrusel, incluidos los extremos del catálogo | Selección, desplazamiento, filtro A–Z y proporciones de portadas correctos | Cemu: «ok»; falta Wii U |
 | Buscar, marcar favorito, filtrar por estrella y volver a All | El filtro y las estrellas reflejan el cambio sin reiniciar | Cemu: filtrado/favoritos «ok»; B/X del buscador fallan (N64-4); falta Wii U |
-| Descargar portada y backdrop con la app abierta | Progreso y arte se actualizan sin reiniciar; el log registra `ASSETS:` | Cemu: la WUHB provisional de Our64 se cierra. El log `sd:/retrou/n64/retrou_n64.log` llega a `ASSETS: existing network result=00d00000 connected=1` y no registra el siguiente hito. El usuario pidió sustituir por el descargador de RetroU y las URL de Libretro; N64-5 sigue abierto. |
+| Descargar portada y backdrop con la app abierta | Progreso y arte se actualizan sin reiniciar; el log registra `ASSETS:` | Cemu: la WUHB provisional de r64 se cierra. El log `sd:/retrou/n64/retrou_n64.log` llega a `ASSETS: existing network result=00d00000 connected=1` y no registra el siguiente hito. El usuario pidió sustituir por el descargador de RetroU y las URL de Libretro; N64-5 sigue abierto. |
 | Navegar y jugar con GamePad, Wii U Pro, Classic, Wii Remote y Nunchuk | Cada mando disponible responde según su perfil y asignación; anotar los no disponibles | ⬜ |
 | Asignar y jugar con 1, 2, 3 y 4 jugadores | Cada puerto recibe solo su mando y conserva su orden | ⬜ |
 | Desconectar y reconectar Pro/Classic durante biblioteca y partida | El mando recupera su puerto y el juego responde; revisar `INPUT:` | ⬜ |
@@ -354,8 +354,8 @@ log en cada fallo. Estas casillas siguen abiertas hasta probarse en Wii U:
 | N64: Controles del menú rápido | Ver las 18 acciones y alternar entre cuatro mandos sin cerrar la ROM | ⬜ CTRL-11 |
 | Entrar y salir de ROM en las cuatro apps | «Cargando juego» y «Volviendo a la biblioteca» cubren la transición, sin píxeles corruptos | ⬜ UI-12 |
 | Salir mientras se descargan Assets | Termina o cancela el trabajador sin congelar la Wii U; revisar `ASSETS:` | ⬜ |
-| Usar datos anteriores de Our64 sin moverlos | Si `sd:/retrou/roms/n64` está vacía, detecta las ROMs antiguas de solo lectura; lee controles/guardados previos cuando faltan los nuevos | ⬜ |
-| Revisar Ajustes frente a NES/SNES/GBA | Igualar secciones, contenido y flujo con RetroU, manteniendo la ejecución N64 de Our64 | Cemu: discrepancias visuales y funcionales confirmadas (N64-3/N64-7) |
+| Usar datos anteriores de r64 sin moverlos | Si `sd:/retrou/roms/n64` está vacía, detecta las ROMs antiguas de solo lectura; lee controles/guardados previos cuando faltan los nuevos | ⬜ |
+| Revisar Ajustes frente a NES/SNES/GBA | Igualar secciones, contenido y flujo con RetroU, manteniendo la ejecución N64 de r64 | Cemu: discrepancias visuales y funcionales confirmadas (N64-3/N64-7) |
 
 Los estados son **tres slots manuales más Undo**, no cuatro slots manuales.
 Para revertir, cierra la app, restaura `RetroN64U.previous.wuhb` en

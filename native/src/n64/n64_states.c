@@ -1,6 +1,6 @@
 /* N64 save states at Not64's instruction boundary, in RetroU's own data
  * directory. The register/memory layout follows the pinned engine's v4
- * states_wiiu.c; no Our64 menu, pause loop or automatic-save scheduler enters
+ * states_wiiu.c; no RetroU64 menu, pause loop or automatic-save scheduler enters
  * this adapter. In-game EEPROM/Flash/SRAM stay outside the state. */
 #include "n64_states.h"
 
@@ -277,7 +277,7 @@ int n64_states_apply_load(void)
 }
 
 /* No LOADSTATE jobs are posted while go() runs. Loading a card must stop the
- * recompiler and reset the graphics pipeline before restore, as in Our64. */
+ * recompiler and reset the graphics pipeline before restore, as in RetroU64. */
 void savestates_load(void)
 {
     report_line("N64: LOADSTATE inesperado durante go()");

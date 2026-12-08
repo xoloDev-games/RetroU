@@ -1,5 +1,9 @@
 # RetroU
 
+Rama de integración: **RetroU64** sustituye al anterior r64 en el set de siete
+apps. `bash native/build-retrou.sh` compila el conjunto; main sigue intacto.
+[Validación pendiente](docs/retrou64-cleanup-validation.md).
+
 v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
 empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
 cargó correctamente en Cemu y Wii U WUHB/Aroma. [Resultado y pruebas restantes](docs/pocket-raw-validation.md).
@@ -20,7 +24,7 @@ La ronda FBNeo y los ajustes de vídeo N64 están confirmados en Wii U WUHB/Arom
 
 Frontend propio para Nintendo Wii U, dirigido y publicado por **xoloDev**.
 Cada consola o familia tiene una aplicación independiente; Atari multicore conserva un solo motor activo. NES, SNES y GBA enlazan
-FCEUmm, Snes9x y mGBA mediante Libretro; N64 integra RetroCore64, que conserva Not64, GLideN64/GX2 y audio AX para Wii U.
+FCEUmm, Snes9x y mGBA mediante Libretro; N64 integra RetroU64, que conserva Not64, GLideN64/GX2 y audio AX para Wii U.
 
 **Hecho con asistencia de IA (OpenAI Codex)** para código, depuración,
 documentación y recursos gráficos. El mantenedor dirige el proyecto y realiza
@@ -43,7 +47,7 @@ Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 | RetroU NES | `sd:/retrou/roms/nes/` | `.nes` |
 | RetroU SNES | `sd:/retrou/roms/snes/` | `.sfc`, `.smc` |
 | RetroU GBA | `sd:/retrou/roms/gba/` | `.gba` |
-| RetroU N64 | `sd:/retrou/roms/n64/` | `.z64`, `.n64`, `.v64` |
+| RetroU64 | `sd:/retrou/roms/n64/` | `.z64`, `.n64`, `.v64` |
 
 Los cores NES/SNES/GBA se obtienen de sus repositorios de código y se compilan
 como bibliotecas estáticas; sus URL y revisiones están en
@@ -101,11 +105,11 @@ La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, 
 - **Branding**: `assets/icon.png`, `assets/tv-splash.png`, `assets/drc-splash.png`.
   Por consola: `assets/console/<consola>/` (generados con
   `tools/generate_console_assets.py`).
-- **N64**: el frontend de RetroU enlaza la copia versionada de RetroCore64.
+- **N64**: el frontend de RetroU enlaza la copia versionada de RetroU64.
   `bash native/build-retrou-n64.sh` prepara WUHB y RPX en
   `dist/wiiu/apps/RetroN64U/`. El log del motor es
-  `sd:/retrou/logs/n64/retrou_n64.log`. [Integración y pruebas](docs/retrocore64-integration.md).
-- **Mapeo de controles GX2**: editor estilo Our64 por acción del core, con varias
+  `sd:/retrou/logs/n64/retrou_n64.log`. [Integración y pruebas](docs/retrou64-integration.md).
+- **Mapeo de controles GX2**: editor estilo r64 por acción del core, con varias
   asignaciones por acción, `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás
   y persistencia explícita de acciones `none` en `control-map.conf` formato `v2`.
   El menú de
@@ -197,7 +201,7 @@ sd:/retrou/trash/n64/           respaldo del directorio anterior de N64 tras mig
 
 ## Hoja de ruta
 
-La ampliación vigente contempla **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del alcance. El [inventario de cores](docs/libretro-wiiu-roadmap.md) queda como referencia histórica. Atari multicore es una propuesta futura; esta ronda utiliza un solo core. N64 mantiene su motor nativo procedente de Our64.
+La ampliación vigente contempla **Atari 2600, Genesis/Mega Drive, Saturn y Dreamcast**. PS1 se retira del alcance. El [inventario de cores](docs/libretro-wiiu-roadmap.md) queda como referencia histórica. Atari multicore es una propuesta futura; esta ronda utiliza un solo core. N64 mantiene su motor nativo procedente de r64.
 
 La lista canónica de tareas y su estado de verificación está en
 [PENDIENTES.md](PENDIENTES.md). Una compilación correcta no equivale a una

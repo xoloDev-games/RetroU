@@ -76,25 +76,21 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "User confirmed Sonic Pocket Adventure .ngc loads in both Cemu and Wii U WUHB/Aroma on 2026-12-06 (part of FB-NGP-01). Thirteen host suites and seven-app build passed. Prior validation retained. Remaining Pocket and ROM-3/4/5 hardware checks are separate; RPX testing discarded by user",
+                "tested_environment": "RetroU64 replaces r64 in the seven-app set. Prior integration and N64 migration were confirmed in Wii U WUHB/Aroma. Naming/build cleanup requires a new hardware smoke test; local checks are recorded in docs/retrou64-cleanup-validation.md",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/hardware-release-v0.5.2.md",
-                "known_issues": ["FB-NGP-01 remaining monochrome/location checks, FB-NGP-02 saved data/BIOS/cache lifecycle and FB-NGP-03 execution regressions require hardware validation", "ROM-3/4/5: general automatic normalization, saved-data migration and collision handling require hardware validation; use ASCII ROM filenames"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/retrou64-cleanup-validation.md",
+                "known_issues": ["RTU64-CLEAN/SET require hardware smoke validation after cleanup", "240p Test Suite remains under separate investigation", "Other pending cases remain in PENDIENTES.md"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
-    if args.prerelease or args.local_build:
-        manifest["tested_environment"] = "N64 migration and persistence confirmed in Wii U WUHB/Aroma. Migration and input blocking confirmed in Cemu. Seven application pairs verified locally."
-        manifest["validation_suite"] = "docs/n64-data-migration-plan.md"
-        manifest["known_issues"] = ["240p Test Suite remains under separate investigation", "Other outstanding hardware cases are tracked in PENDIENTES.md"]
-    rc64_dir = ROOT / "native/cores/retrocore64"
-    rc64_revision = (rc64_dir / "REVISION").read_text(encoding="ascii").strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", rc64_revision):
-        raise SystemExit("Invalid vendored RetroCore64 revision")
-    manifest["cores"]["retrocore64"] = {
-        "source_project": "RetroCore64",
-        "revision": rc64_revision,
-        "source_path": rc64_dir.relative_to(ROOT).as_posix(),
+    engine_dir = ROOT / "native/cores/retrou64"
+    engine_revision = (engine_dir / "REVISION").read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", engine_revision):
+        raise SystemExit("Invalid vendored RetroU64 revision")
+    manifest["cores"]["retrou64"] = {
+        "source_project": "RetroU64",
+        "revision": engine_revision,
+        "source_path": engine_dir.relative_to(ROOT).as_posix(),
     }
-    cafeglsl = rc64_dir / "third_party/cafeglsl"
+    cafeglsl = engine_dir / "third_party/cafeglsl"
     manifest["cafeglsl_sdk"] = {"upstream": "https://github.com/Exzap/CafeGLSL",
         "archive_sha256": digest((cafeglsl / "lib/libcafeglsl.a").read_bytes()),
         "note": "Exact prebuilt MIT/Mesa SDK supplied with the source package; upstream notices preserved"}
@@ -148,14 +144,13 @@ def main() -> None:
             icon_data = io.BytesIO()
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
-            meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>RetroU {"Atari" if system == "atari2600" else system.upper()}</name>'
+            meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</name>'
                     f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261205000000</release_date>'
-                    f'<short_description>RetroU {"Atari" if system == "atari2600" else system.upper()}</short_description>'
+                    f'<short_description>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
                     'Incluye C-BIOS libre para MSX. '
-                    + ('RetroCore64 integrado. Migracion automatica de N64 con respaldo en retrou/trash.' if args.prerelease or args.local_build else
-                       'Sonic .ngc confirmado en Cemu y Wii U WUHB/Aroma. Otras pruebas Pocket y ROM-3/4/5 pendientes; RPX sin prueba fisica.')
+                    + 'RetroU64 integrado. Limpieza y build conjunto pendientes de humo en Wii U. Migracion N64 con respaldo en retrou/trash; RPX sin prueba fisica.'
                     + '</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
@@ -168,7 +163,8 @@ def main() -> None:
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
         put(package, "docs/n64-data-migration-plan.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())
-        put(package, "docs/retrocore64-integration.md", (ROOT / "docs/retrocore64-integration.md").read_bytes())
+        put(package, "docs/retrou64-cleanup-validation.md", (ROOT / "docs/retrou64-cleanup-validation.md").read_bytes())
+        put(package, "docs/retrou64-integration.md", (ROOT / "docs/retrou64-integration.md").read_bytes())
         put(package, "docs/rom-name-normalization.md", (ROOT / "docs/rom-name-normalization.md").read_bytes())
         if args.prerelease or args.local_build:
             put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())

@@ -1,10 +1,24 @@
 # AGENTS.md — RetroU
 
-## Rama de integración RetroCore64
+## Trabajo autorizado: RetroU64 y set completo — 2026-12-07
+
+Solo codex/retrocore64-integration, sin merge/push a main ni release.
+El motor integrado se llama RetroU64; r64 designa al anterior únicamente
+como referencia histórica. Fuentes en native/cores/retrou64; no depender de
+copias del motor anterior r64. Mantener licencias, autoría y procedencia
+intactas. No modificar el repositorio independiente fuera de este worktree.
+Build del set: bash native/build-retrou.sh; target stage_apps con siete pares.
+No cambiar datos ni formatos de partidas. RTU64-CLEAN/SET requieren humo
+Wii U después de esta limpieza; no extender el OK físico previo al nuevo
+binario. Suite docs/retrou64-cleanup-validation.md. No operar Cemu/SD ni
+hibernar ni publicar por esta tarea.
+
+
+## Rama de integración RetroU64
 
 En `codex/retrocore64-integration`, RetroN64U compila el motor versionado de
-`native/cores/retrocore64`. El build N64 usa `native/build-retrou-n64.sh`.
-Las notas posteriores sobre la extracción desde Our64 describen la referencia
+`native/cores/retrou64`. El build N64 usa `native/build-retrou-n64.sh`.
+Las notas posteriores sobre la extracción desde r64 describen la referencia
 histórica. La rama se valida antes de integrar cambios en `main`.
 
 ## Liberación v0.5.2 autorizada — 2026-12-06
@@ -30,7 +44,7 @@ no cambia FBNeo ni su requisito. Ruta original para datos; mismo ciclo de
 limpieza de alias/BIOS al cerrar/fallar. Nuevos IDs FB-NGP-01/02/03 pendientes
 de Wii U; suite docs/pocket-raw-validation.md. Pruebas sintéticas y comparación
 del Sonic de Descargas (2 MiB, CRC 356f0849), sin modificarlo. No operar Cemu,
-escribir en SD, publicar ni hibernar por esta tarea. RetroCore64_PLAN.md fue
+escribir en SD, publicar ni hibernar por esta tarea. RetroU64_PLAN.md fue
 leído como propuesta, sin autorización para comenzar ese motor.
 
 Este archivo es la fuente de contexto para cualquier agente que trabaje en
@@ -92,7 +106,7 @@ RetroU frontend + un core Libretro enlazado estáticamente
 ```
 
 N64 se compila desde este proyecto con el motor Not64 + GLideN64 extraído
-de Our64 y audio AX, sin Libretro. La versión anterior con UI de Our64 se
+de r64 y audio AX, sin Libretro. La versión anterior con UI de r64 se
 conserva como referencia, pero ya no se compila.
 
 Apps:
@@ -122,7 +136,7 @@ dist/wiiu/apps/RetroGBAU/RetroGBAU.wuhb
 dist/wiiu/apps/RetroN64U/RetroN64U.wuhb
 ```
 
-La salida anterior con UI de Our64 ya no se compila ni se distribuye.
+La salida anterior con UI de r64 ya no se compila ni se distribuye.
 
 Desde la publicación inicial se incluyen también RPX por consola para
 Homebrew Launcher/Tiramisu dentro del ZIP del release. No son cores para
@@ -182,7 +196,7 @@ porque el dispositivo SDL no se cierra durante la sesión (AUD-3).
 `video.conf` admite un cuarto valor para la salida: 0 = TV + GamePad,
 1 = solo TV, 2 = solo GamePad. Los archivos anteriores de tres valores usan 0.
 
-`control-map.conf` usa el formato `v2` estilo Our64 (acción del core → una o
+`control-map.conf` usa el formato `v2` estilo r64 (acción del core → una o
 varias máscaras de botones físicos): secciones `[gamepad]` y `[pro]`, líneas
 `p1`/`p2` y una línea por acción. Las acciones sin asignación se escriben como
 `none`, para que `X Unmap` sobreviva al reinicio. Los conf en formato `v1` o
@@ -364,10 +378,10 @@ solo mantiene el estado general.
 
 - NES/SNES/GBA: WUHB estática generada y compilada.
 - N64: `retrou_n64_gx2` enlaza el motor Not64 + GLideN64 extraído de
-  `C:/proyectos/Our64` dentro del frontend RetroU. El build separado
+  `C:/proyectos/r64` dentro del frontend RetroU. El build separado
   `native/build-retrou-n64.sh` deja la WUHB oficial en
   `dist/wiiu/apps/RetroN64U/RetroN64U.wuhb`; la versión anterior con UI de
-  Our64 queda solo como referencia. El usuario confirmó en Wii U una ROM
+  r64 queda solo como referencia. El usuario confirmó en Wii U una ROM
   jugable, cuatro tarjetas de mando, configuración, buscador, descarga de
   assets y carrusel con portadas. El 2026-11-21 confirmó que el menú rápido
   abre durante una ROM y guarda/carga estados con miniatura (N64-12). El usuario
@@ -386,7 +400,7 @@ solo mantiene el estado general.
   caliente. HOME durante una ROM abre el menú rápido de RetroU (pendiente de
   verificar en las cuatro apps tras el cambio de 2026-11-21).
 - **Controles implementados y probados**: asignación de mandos a dos puertos
-  del core en NES/SNES y uno en GBA, y remapeo estilo Our64 con múltiples
+  del core en NES/SNES y uno en GBA, y remapeo estilo r64 con múltiples
   botones por acción, `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás y
   migración de `v1`/conf viejo; también orden de mandos, perfiles, mapas por ROM
   y apertura del menú rápido con HOME. La reconexión de Pro/Classic funciona
@@ -419,7 +433,7 @@ solo mantiene el estado general.
   el usuario confirmó que el audio funciona en Wii U el 2026-11-20.
 - Sonido permite configurar frecuencia y búfer de salida por app NES/SNES/GBA
   en `audio.conf`; AUD-3 está confirmado en Wii U. La WUHB de N64 usa
-  audio AX en Our64 y no lee este archivo.
+  audio AX en r64 y no lee este archivo.
 - Los nombres visibles de las WUHB de NES, SNES y GBA ya son `RetroU NES`,
   `RetroU SNES` y `RetroU GBA` (APP-1, confirmado en Wii U).
 - No afirmar que algo está probado en hardware si no lo está.
@@ -486,7 +500,7 @@ N64-14, diagnóstico del 2026-11-23: la segunda ROM alcanza la ejecución, pero
 queda negra unos dos minutos según el usuario. Se detectó que el adaptador
 reiniciaba los IDs de tareas de vídeo sin reiniciar los del puente RSP.
 Se conservan ambos contadores monotónicos y se drenan las tareas con
-`gfx_reset()` antes de cerrar el vídeo, siguiendo el teardown de Our64.
+`gfx_reset()` antes de cerrar el vídeo, siguiendo el teardown de r64.
 El arranque comprueba y registra la igualdad de contadores antes de ejecutar.
 Pendiente validar en Wii U. APP-3 registra un fallo aislado anterior al splash:
 la copia SD coincide por SHA-256 y ese intento no dejó un nuevo `main_enter`.

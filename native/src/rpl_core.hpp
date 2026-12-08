@@ -22,7 +22,7 @@
 
 namespace retrou {
 
-// CTRL-3 (modelo Our64): cada acción del core (ids retro 0..11) apunta a UNA
+// CTRL-3 (modelo RetroU64): cada acción del core (ids retro 0..11) apunta a UNA
 // O VARIAS fuentes físicas (máscara del dispositivo). Una fuente puede estar
 // en varias acciones (Y Add comparte); el editor reasigna al reemplazar.
 // Las direcciones de los sticks L/R son fuentes pseudo (kStickSrc*), así que
@@ -92,7 +92,7 @@ public:
     void setVpadEnabled(bool enabled) { vpad_enabled_ = enabled; }
     // Which core port (0/1) the GamePad feeds; -1 = GamePad not assigned.
     void setVpadPort(int port) { vpad_port_ = port; }
-    // Action maps (CTRL-3, modelo Our64): acción -> máscaras físicas.
+    // Action maps (CTRL-3, modelo RetroU64): acción -> máscaras físicas.
     void setVpadActionMap(const CoreActionMap &map) { vpad_map_ = map; }
     void setWpadActionMap(const CoreActionMap &map) { wpad_map_ = map; }
     void setInputEnabled(bool on) { input_enabled_ = on; }

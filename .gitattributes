@@ -1,1 +1,2 @@
-*.sh text eol=lf
+native/build-retrou.sh text eol=lf
+native/build-retrou-n64.sh text eol=lf

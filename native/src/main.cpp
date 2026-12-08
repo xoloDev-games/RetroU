@@ -53,7 +53,7 @@ struct ConsoleDef {
 const ConsoleDef kConsoles[] = {
     {"nes", "NES", "NES", 0xE05A4E, "fceumm|nestopia|mesen|quicknes"},
     {"snes", "SNES", "SNES", 0x8B7CF6, "snes9x|bsnes"},
-    {"n64", "N64", "N64", 0x3FB950, "mupen64|our64|parallel"},
+    {"n64", "N64", "N64", 0x3FB950, "mupen64|retrou64|parallel"},
     {"genesis", "Genesis", "Genesis", 0x2F81F7, "genesis_plus_gx|picodrive"},
     {"gba", "GBA", "GBA", 0xA371F7, "mgba|vbam|gpsp"},
     {"ps1", "PS1", "PS1", 0xD29922, "pcsx|mednafen_psx|swanstation"},
