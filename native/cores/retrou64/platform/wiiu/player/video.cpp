@@ -324,6 +324,28 @@ volatile unsigned g_pace_n;
 uint32_t g_marks_noted; // VIs recorded as M
 volatile bool g_pace_restart; // the CPU core asks for a fresh record (video_pace_start)
 
+#ifdef RETROU_PROFILE_GX2
+// CPU waits have their own writer. Merge them into the file only after play.
+static PaceEntry g_pace_cpu_waits[2048];
+static unsigned g_pace_cpu_n;
+static unsigned g_pace_cpu_dropped;
+static bool g_pace_cpu_active;
+
+static void pace_cpu_wait(OSTime start, uint32_t reason, uint32_t task)
+{
+	if (!g_pace_cpu_active)
+		return;
+	const OSTime end = OSGetSystemTime();
+	if (end - start < OSMillisecondsToTicks(2))
+		return;
+	if (g_pace_cpu_n == sizeof(g_pace_cpu_waits) / sizeof(g_pace_cpu_waits[0])) {
+		++g_pace_cpu_dropped;
+		return;
+	}
+	g_pace_cpu_waits[g_pace_cpu_n++] = {uint64_t(end), uint64_t(start), 'C', player_vis(), reason, task};
+}
+#endif
+
 void pace_note(char kind, OSTime t, OSTime x, uint32_t a, uint32_t b, uint32_t c)
 {
 	if (g_pace_log == nullptr || g_pace_n >= kPaceN)
@@ -571,12 +593,20 @@ void wait_for_room(uint32_t ahead)
 {
 	uint32_t swaps = 0, flips = 0;
 	OSTime last_flip, last_vsync;
+#ifdef RETROU_PROFILE_GX2
+	const OSTime start = OSGetSystemTime();
+#endif
 	const OSTime until = OSGetSystemTime() + OSMillisecondsToTicks(100);
 	GX2GetSwapStatus(&swaps, &flips, &last_flip, &last_vsync);
 	while (swaps - flips >= ahead && OSGetSystemTime() < until) {
 		OSSleepTicks(OSMicrosecondsToTicks(500));
 		GX2GetSwapStatus(&swaps, &flips, &last_flip, &last_vsync);
 	}
+#ifdef RETROU_PROFILE_GX2
+	const OSTime end = OSGetSystemTime();
+	if (end - start >= OSMillisecondsToTicks(2))
+		pace_note('W', end, start, g_screen_vi, 1, swaps - flips);
+#endif
 }
 
 // TV clock: kept presents swapped in order while fewer than kTvAhead swaps
@@ -1104,7 +1134,8 @@ void call(void (*fn)(void *), void * arg)
 void start_on_graphics_core(void * result)
 {
 	static char log_path[512];
-	if (const char * logs = report_log_directory()) {
+    const char *logs = report_log_directory();
+    if (logs) {
 		const int length = snprintf(log_path, sizeof(log_path), "%s/retrou64_gx2.log", logs);
 		if (length >= 0 && (size_t)length < sizeof(log_path)) {
 			if (!g_plugin_up) report_rotate_log(log_path);
@@ -1120,7 +1151,7 @@ void start_on_graphics_core(void * result)
 		// all at once in live play and changed every game (2026-10-26).
 		static char debug[128];
 		snprintf(prev, sizeof(prev), "%s/player-gx2-debug.txt", root);
-		if (FILE * f = fopen(prev, "r")) {
+        if (FILE * f = logs ? fopen(prev, "r") : nullptr) {
 			char line[128];
 			debug[0] = 0;
 			while (fgets(line, sizeof(line), f))
@@ -1144,7 +1175,7 @@ void start_on_graphics_core(void * result)
 		char bench[256];
 		struct stat st;
 		snprintf(bench, sizeof(bench), "%s/shader-bench", root);
-		if (stat(bench, &st) == 0 && S_ISDIR(st.st_mode))
+        if (logs && stat(bench, &st) == 0 && S_ISDIR(st.st_mode))
 			retrou64_gx2_shader_bench(bench);
 	}
 	retrou64_gx2_present = present;
@@ -1172,7 +1203,7 @@ void start_on_graphics_core(void * result)
 		snprintf(path, sizeof(path), "%s/gx2-drain", root);
 		g_gx2_drain = stat(path, &st) == 0;
 		snprintf(path, sizeof(path), "%s/frame-dump", root);
-		g_frame_dump = stat(path, &st) == 0;
+        g_frame_dump = logs && stat(path, &st) == 0;
 		if (g_gx2_drain || g_frame_dump)
 			report_line("TEST:%s%s", g_gx2_drain ? " the graphics core waits for the GPU after every task (gx2-drain)" : "",
 			            g_frame_dump ? " GamePad minus saves screens (frame-dump)" : "");
@@ -1183,7 +1214,7 @@ void start_on_graphics_core(void * result)
 		// sd:/retrou/config/n64/pace: this game's presents, swaps and flips recorded
 		// from its start (pace.bin, tools/pace-report.py).
 		snprintf(path, sizeof(path), "%s/pace", root);
-		if (stat(path, &st) == 0) {
+        if (logs && stat(path, &st) == 0) {
 			if (g_pace_log == nullptr)
 				g_pace_log = static_cast<PaceEntry *>(calloc(kPaceN, sizeof(PaceEntry)));
 			g_pace_n = 0;
@@ -1431,6 +1462,9 @@ extern "C" int video_wait_task(unsigned task, double timeout_us)
 {
 	if (int32_t(g_tasks_done - task) > 0)
 		return 1;
+#ifdef RETROU_PROFILE_GX2
+	const OSTime start = OSGetSystemTime();
+#endif
 	const double t = now_us();
 	if (timeout_us < 0) {
 		while (int32_t(g_tasks_done - task) <= 0)
@@ -1442,6 +1476,9 @@ extern "C" int video_wait_task(unsigned task, double timeout_us)
 	}
 	g_cpu_wait_us += now_us() - t;
 	g_cpu_wait_part_us[timeout_us < 0 ? 3 : 2] += now_us() - t;
+#ifdef RETROU_PROFILE_GX2
+	pace_cpu_wait(start, timeout_us < 0 ? 3 : 2, task);
+#endif
 	return int32_t(g_tasks_done - task) > 0;
 }
 
@@ -1712,6 +1749,11 @@ extern "C" void video_pace_start(void)
 	if (g_pace_log == nullptr)
 		g_pace_log = static_cast<PaceEntry *>(calloc(kPaceN, sizeof(PaceEntry)));
 	g_pace_restart = true;
+#ifdef RETROU_PROFILE_GX2
+	g_pace_cpu_n = 0;
+	g_pace_cpu_dropped = 0;
+	g_pace_cpu_active = g_pace_log != nullptr;
+#endif
 }
 
 // The record so far to a file of its own; 1 when written.
@@ -1723,9 +1765,23 @@ extern "C" int video_pace_write_to(const char * path)
 	if (f == nullptr)
 		return 0;
 	const unsigned n = g_pace_n;
-	const bool ok = fwrite(g_pace_log, sizeof(PaceEntry), n, f) == n;
+	bool ok = fwrite(g_pace_log, sizeof(PaceEntry), n, f) == n;
+#ifdef RETROU_PROFILE_GX2
+	g_pace_cpu_active = false;
+	ok = (fwrite(g_pace_cpu_waits, sizeof(PaceEntry), g_pace_cpu_n, f) == g_pace_cpu_n) && ok;
+	report_line("RETRO-RDP wait_profile=1 cpu_events=%u cpu_dropped=%u video_full=%d",
+	            g_pace_cpu_n, g_pace_cpu_dropped, n == kPaceN);
+#endif
 	return fclose(f) == 0 && ok && n > 0;
 }
+
+#ifdef RETROU_PROFILE_GX2
+extern "C" void retrou64_profile_frame_fence(OSTime start, OSTime end)
+{
+	if (end - start >= OSMillisecondsToTicks(2))
+		pace_note('W', end, start, g_screen_vi, 2, 0);
+}
+#endif
 
 // The record so far to sd:/retrou/config/n64/pace.bin (at HOME; see pace_note).
 extern "C" void video_pace_write(const char * id)

@@ -27,8 +27,21 @@ visible es RetroU64. Sin cambios a ROMs, formatos o rutas de partidas.
 - Mantener el seguimiento separado de 240p Test Suite y los demás casos de
   PENDIENTES.md. RPX se compila; REL-4 permanece descartado.
 
-La aceptación física anterior a la limpieza es la referencia, no una prueba
-del nuevo binario. No publicar ni integrar a main hasta terminar el plan.
+No publicar ni integrar a main hasta terminar el plan.
+
+## Candidata de estabilización — 2026-12-08
+
+La WUHB de RetroU64 de este set es la misma que pasó la partida prolongada
+con GoldenEye y Mario Kart 64. La evidencia de HOME, estados y cierre se
+registra en [RC64-F11](vr4300-precision.md#rc64-f11--wuhb-normal).
+La regresión RTU64-SET se concentra en las seis apps restantes, con
+WUHB en Aroma. En cada una, abrir una ROM, comprobar imagen, audio y
+mando, abrir HOME, volver a la biblioteca y cerrar la aplicación.
+Usar un cartucho conocido en MSX con la configuración instalada y un
+romset ya validado en FBNeo. Los RPX forman parte del set local.
+El ZIP `native/build/RetroU-estabilizacion-Aroma.zip` se verificó por
+SHA-256 contra los 14 binarios compilados y conserva exactamente la WUHB
+probada de N64. La suite local `native/tests/run-host-tests.cmd` pasó.
 
 ## Verificación local — 2026-12-07
 

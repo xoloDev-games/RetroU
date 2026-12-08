@@ -71,6 +71,9 @@ void (*retrou64_gx2_present)(GX2ColorBuffer * _screen) = nullptr;
 void (*retrou64_gx2_shader_progress)(unsigned _done, unsigned _total) = nullptr;
 // Time spent waiting for the GPU at frame ends (microseconds), for the player's log.
 extern "C" volatile double retrou64_gx2_frame_wait_us = 0;
+#ifdef RETROU_PROFILE_GX2
+extern "C" void retrou64_profile_frame_fence(OSTime start, OSTime end);
+#endif
 // In wut's import library but not its headers: the GPU writes its clock to
 // the address once all earlier work is done.
 extern "C" void GX2SampleBottomGPUCycle(uint64_t * _sample);
@@ -1297,7 +1300,11 @@ public:
 		m_half ^= 1;
 		const OSTime waitStart = OSGetSystemTime();
 		GX2WaitTimeStamp(m_frameStamp[m_half]);
-		retrou64_gx2_frame_wait_us += OSTicksToMicroseconds(OSGetSystemTime() - waitStart);
+		const OSTime waitEnd = OSGetSystemTime();
+		retrou64_gx2_frame_wait_us += OSTicksToMicroseconds(waitEnd - waitStart);
+#ifdef RETROU_PROFILE_GX2
+		retrou64_profile_frame_fence(waitStart, waitEnd);
+#endif
 		ring().reset();
 		g_vcFrame = vcFrameVariant();
 		if (g_vcFrame)

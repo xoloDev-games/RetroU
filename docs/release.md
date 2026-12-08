@@ -1,10 +1,15 @@
-# Rama de integración: RetroU64
+# RetroU v0.6.0 — RetroU64
 
-Esta rama no sustituye main ni publica una versión. Usar `bash native/build-retrou.sh`
-para compilar las siete apps; RetroU64 se construye desde `native/cores/retrou64`.
-Los releases enumerados abajo son históricos. [Validación del set](retrou64-cleanup-validation.md).
+Descomprime `RetroU-v0.6.0.zip` en la raíz de la SD y combina las carpetas
+`wiiu/` y `retrou/` con tus datos. Incluye siete WUHB, siete RPX,
+C-BIOS libre para MSX, créditos y licencias.
 
-# RetroU v0.5.2 — Pocket sin comprimir
+RetroU64 usa `sd:/retrou/roms/n64/`. Si encuentra datos de la instalación N64
+anterior, conserva un respaldo en `sd:/retrou/trash/`. Usa
+`bash native/build-retrou.sh` para compilar las siete apps desde el repositorio.
+[Novedades](release-notes-v0.6.0.md) · [Migración N64](n64-data-migration-plan.md).
+
+# RetroU v0.5.2 — Pocket sin comprimir (histórico)
 
 Release oficial: https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.2,
 bajo xoloDev-games. Descomprimir `RetroU-v0.5.2.zip` directamente en la raíz

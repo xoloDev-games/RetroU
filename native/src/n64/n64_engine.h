@@ -20,6 +20,11 @@ typedef struct {
     const char *mount, *config, *saves, *states, *shaders, *logs;
 } N64EnginePaths;
 
+#ifdef RETROU_PROFILE_AUTORUN
+/* Observe physical A for the diagnostic without sending it to the ROM. */
+void n64_profile_mark_button(int held);
+#endif
+
 /* Run on a worker pinned to OSGetCodegenCore(), after RetroU releases GX2.
  * The directories and strings must remain valid until this call returns. */
 int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64EngineHost *host);

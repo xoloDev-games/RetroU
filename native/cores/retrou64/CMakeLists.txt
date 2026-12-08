@@ -79,6 +79,21 @@ add_library(retrou64_engine STATIC ${NOT64_SOURCES} ${platform_sources}
 set_target_properties(retrou64_engine PROPERTIES OUTPUT_NAME retrou64)
 target_include_directories(retrou64_engine PRIVATE ${not64_includes} ${portlib_includes})
 target_compile_definitions(retrou64_engine PRIVATE ${not64_defines} RETROU64_RELEASE)
+if(RETROU_RSP_SYNC_DIAGNOSTIC)
+    set_property(SOURCE "${PLAYER}/plugins.c" APPEND PROPERTY COMPILE_DEFINITIONS RETROU_RSP_SYNC_DIAGNOSTIC=1)
+    set_property(SOURCE "third_party/not64/r4300/ppc/Wrappers.c" APPEND PROPERTY COMPILE_DEFINITIONS RETROU64_COUNT_MEM=1)
+endif()
+if(RETROU_PROFILE_GX2)
+    set_property(SOURCE "${ADAPTED}/video.cpp"
+        "third_party/gliden64/src/Graphics/GX2Context/gx2_ContextImpl.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS RETROU_PROFILE_GX2=1)
+endif()
+if(RETROU_PROFILE_AUDIO_CORE0)
+    set_property(SOURCE "${PLAYER}/plugins.c" APPEND PROPERTY COMPILE_DEFINITIONS RETROU_PROFILE_AUDIO_CORE0=1)
+endif()
+if(RETROU_PROFILE_GFX_WAIT_CAP)
+    set_property(SOURCE "${PLAYER}/plugins.c" APPEND PROPERTY COMPILE_DEFINITIONS RETROU_PROFILE_GFX_WAIT_CAP=1)
+endif()
 target_compile_options(retrou64_engine PRIVATE -fno-strict-aliasing $<$<CONFIG:Release>:-O2>)
 set_source_files_properties(${NOT64_SOURCES} PROPERTIES COMPILE_OPTIONS
     "-std=gnu11;-fgnu89-inline;-Wno-int-conversion;-Wno-incompatible-pointer-types;-Wno-error=implicit-function-declaration")

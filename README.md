@@ -1,8 +1,8 @@
 # RetroU
 
-Rama de integración: **RetroU64** sustituye al anterior r64 en el set de siete
-apps. `bash native/build-retrou.sh` compila el conjunto; main sigue intacto.
-[Validación pendiente](docs/retrou64-cleanup-validation.md).
+**RetroU v0.6.0** incorpora RetroU64 al set de siete apps.
+`bash native/build-retrou.sh` compila el conjunto.
+[Novedades y pruebas](docs/release-notes-v0.6.0.md).
 
 v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
 empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
@@ -36,9 +36,9 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.5.2](https://github.com/xoloDev-games/RetroU/releases/tag/v0.5.2) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.6.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
-**Las siete apps, Atari multicore y las mejoras FBNeo/vídeo N64 están confirmados por el usuario en Wii U física con WUHB/Aroma.** El usuario descartó la validación RPX/Tiramisu (REL-4) el 2026-12-03; no se declara aprobada. Guía: [instalación y reconstrucción](docs/release.md); [novedades](docs/release-notes-v0.5.2.md); [validación de esta corrección](docs/hardware-release-v0.5.2.md).
+**RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 
 Copia tus ROMs a estas rutas (los datos se conservan bajo `retrou`):
 
@@ -107,8 +107,9 @@ La corrección AS-10 de descargas FBNeo usa índices GitHub por tipo y familia, 
   `tools/generate_console_assets.py`).
 - **N64**: el frontend de RetroU enlaza la copia versionada de RetroU64.
   `bash native/build-retrou-n64.sh` prepara WUHB y RPX en
-  `dist/wiiu/apps/RetroN64U/`. El log del motor es
-  `sd:/retrou/logs/n64/retrou_n64.log`. [Integración y pruebas](docs/retrou64-integration.md).
+  `dist/wiiu/apps/RetroN64U/`. El log de la interfaz queda en
+  `sd:/retrou/logs/n64/retrou_rpx.log`. Las compilaciones de diagnóstico
+  generan sus propios archivos. [Integración y pruebas](docs/retrou64-integration.md).
 - **Mapeo de controles GX2**: editor estilo r64 por acción del core, con varias
   asignaciones por acción, `Y Add`, `X Unmap`, `- Reset`, captura con cuenta atrás
   y persistencia explícita de acciones `none` en `control-map.conf` formato `v2`.

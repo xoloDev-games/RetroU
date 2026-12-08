@@ -96,6 +96,27 @@ static unsigned gfx_poll_delay(void)
 	return d ? d : 1000;
 }
 
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+static uint32_t trace_gfx_base, trace_gfx_sp, trace_gfx_dp;
+static uint32_t trace_audio_posted, trace_audio_done, trace_audio_sp, trace_audio_early;
+
+void rsp_sync_trace_begin(void)
+{
+	trace_gfx_base = g_gfx_tasks;
+	trace_gfx_sp = trace_gfx_dp = 0;
+	trace_audio_posted = trace_audio_done = trace_audio_sp = trace_audio_early = 0;
+}
+
+void rsp_sync_trace_end(const char *phase)
+{
+	report_line("RSP-SYNC phase=%s vi=%u gfx_posted=%u gfx_decoded=%u gfx_retired=%u gfx_sp=%u gfx_dp=%u "
+	            "audio_posted=%u audio_done=%u audio_sp=%u audio_early=%u audio_pending=%d",
+	            phase, player_vis(), g_gfx_tasks - trace_gfx_base, video_tasks_done() - trace_gfx_base,
+	            g_gfx_finished - trace_gfx_base, trace_gfx_sp, trace_gfx_dp, trace_audio_posted,
+	            trace_audio_done, trace_audio_sp, trace_audio_early, g_au_busy);
+}
+#endif
+
 /* Delivers the interrupts of every decoded task, in order; non-zero when an MI interrupt was raised. */
 static int gfx_finish_done(void)
 {
@@ -126,11 +147,17 @@ static int gfx_finish_done(void)
 			if (video_signal_ucode()) {
 				if (dp) {
 					MI_register.mi_intr_reg |= 0x20;
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+					++trace_gfx_dp;
+#endif
 					dpc_register.dpc_status &= ~(0x20 | 0x40 | 0x08);
 					raised = 1;
 				}
 				if (sp_register.sp_status_reg & 0x40) {
 					MI_register.mi_intr_reg |= 0x01;
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+					++trace_gfx_sp;
+#endif
 					raised = 1;
 				}
 			}
@@ -140,10 +167,16 @@ static int gfx_finish_done(void)
 		sp_register.sp_status_reg = (sp_register.sp_status_reg & ~clear) | set | 0x203;
 		if (sp_register.sp_status_reg & 0x40) {
 			MI_register.mi_intr_reg |= 0x01;
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+			++trace_gfx_sp;
+#endif
 			raised = 1;
 		}
 		if (dp) { /* gDPFullSync: DP interrupt, pipe, command and clock no longer busy */
 			MI_register.mi_intr_reg |= 0x20;
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+			++trace_gfx_dp;
+#endif
 			dpc_register.dpc_status &= ~(0x20 | 0x40 | 0x08);
 			raised = 1;
 		}
@@ -203,6 +236,11 @@ int gfx_int_event(void)
 	 * the last one's. */
 	if (g_gfx_finished != g_gfx_tasks && g_gfx_yield != GFX_YIELDED && !(video_signal_ucode() && g_gfx_event)) {
 		double ahead = player_ahead_us();
+#ifdef RETROU_PROFILE_GFX_WAIT_CAP
+		/* Let the next event poll unfinished work instead of waiting up to a VI. */
+		if (ahead > 1000.0 && !video_signal_ucode())
+			ahead = 1000.0;
+#endif
 		if (ahead > 20) {
 			double t = report_now_us();
 			video_wait_task(g_gfx_finished, ahead);
@@ -1176,14 +1214,21 @@ static int audio_ready(void)
 	retrou64_hle_audio_bind((unsigned int *)&g_au_mi, sp, (unsigned int *)&g_au_pc, dpc);
 	OSInitEvent(&g_au_go, FALSE, OS_EVENT_MODE_AUTO);
 	OSInitEvent(&g_au_done, FALSE, OS_EVENT_MODE_AUTO);
+#ifdef RETROU_PROFILE_AUDIO_CORE0
+	const unsigned audio_core = 0;
+	const unsigned audio_affinity = OS_THREAD_ATTRIB_AFFINITY_CPU0;
+#else
+	const unsigned audio_core = 2;
+	const unsigned audio_affinity = OS_THREAD_ATTRIB_AFFINITY_CPU2;
+#endif
 	g_au_on = OSCreateThread(&g_au_thread, audio_worker, 0, NULL, g_au_stack + sizeof(g_au_stack), sizeof(g_au_stack),
-	                         18, OS_THREAD_ATTRIB_AFFINITY_CPU2) != 0;
+	                         18, audio_affinity) != 0;
 	if (g_au_on) {
 		OSSetThreadName(&g_au_thread, "RetroU64 audio RSP");
 		OSResumeThread(&g_au_thread);
-		report_line("AUDIO: audio tasks run on core 2, each held at least %u us of N64 time", us);
+		report_line("AUDIO: audio tasks run on core %u, each held at least %u us of N64 time", audio_core, us);
 	} else {
-		report_line("AUDIO: no thread on core 2; audio tasks run on the CPU core");
+		report_line("AUDIO: no thread on core %u; audio tasks run on the CPU core", audio_core);
 	}
 	return g_au_on;
 }
@@ -1204,6 +1249,9 @@ static int audio_task(void)
 	g_au_mi = MI_register.mi_intr_reg;
 	g_au_pc = rsp_register.rsp_pc;
 	g_au_due = reg_cop0[9] + g_au_counts; /* Count */
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+	++trace_audio_posted;
+#endif
 	g_au_finished = 0;
 	g_au_busy = 1;
 	OSMemoryBarrier();
@@ -1221,6 +1269,11 @@ double rsp_audio_wait_us(void) { return g_rsp_audio_wait_us; }
 /* Takes the task back from core 2, waiting for it if need be, and applies its end. */
 static void audio_collect(void)
 {
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+	++trace_audio_done;
+	if ((int32_t)(reg_cop0[9] - g_au_due) < 0)
+		++trace_audio_early;
+#endif
 	double blocked = 0;
 	if (!g_au_finished) {
 		const double t = report_now_us();
@@ -1238,8 +1291,12 @@ static void audio_collect(void)
 	 * gained, so a bit the game cleared meanwhile is still set. */
 	if ((g_au_sp[4] & 0x3) == 0x3) {
 		sp_register.sp_status_reg |= g_au_sp[4] & 0x203;
-		if (sp_register.sp_status_reg & 0x40)
+		if (sp_register.sp_status_reg & 0x40) {
 			MI_register.mi_intr_reg |= 0x01;
+#ifdef RETROU_RSP_SYNC_DIAGNOSTIC
+			++trace_audio_sp;
+#endif
+		}
 	}
 	note('E', g_au_sp[4], g_au_mi, (unsigned long)g_au_us, sp_register.sp_status_reg & 0xFFFF);
 	const unsigned vi = player_vis();
@@ -1250,7 +1307,7 @@ static void audio_collect(void)
 	g_au_window_blocked_us += blocked;
 	if (vi - g_au_window_vi >= 600) {
 		if (g_au_reports++ < 60)
-			report_line("AUDIO: %u lists on core 2 in %u VIs, %.2f ms each there; the CPU waited for %u, %.2f ms each",
+			report_line("AUDIO: %u worker lists in %u VIs, %.2f ms each there; the CPU waited for %u, %.2f ms each",
 			            g_au_window_tasks, vi - g_au_window_vi, g_au_window_worker_us / g_au_window_tasks / 1000.0,
 			            g_au_window_waits, g_au_window_waits ? g_au_window_blocked_us / g_au_window_waits / 1000.0 : 0.0);
 		g_au_window_tasks = g_au_window_waits = 0;
@@ -1293,6 +1350,8 @@ static void jpeg_record(FILE *f, uint32_t addr, const void *p, uint32_t len)
 
 static void jpeg_dump(const unsigned long *task)
 {
+    if (!report_log_directory())
+        return;
 	char path[256];
 	const char *root = report_sd_root();
 	if (g_jpeg_dump_left < 0) {

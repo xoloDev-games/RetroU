@@ -17,7 +17,26 @@ autoría y procedencia. No cambiar main ni publicar hasta terminar el plan.
 
 | ID | Prueba | Estado |
 |---|---|---|
-| RC64-F06 | Validar CPU con pruebas del código del motor y contrastar intérprete y dynarec | 🔧 Primera corrección verificada en host y compilada para Wii U. Pendientes: ejecución en consola y comparación intérprete/dynarec. [Alcance](docs/vr4300-precision.md). |
+| RC64-F06 | Validar CPU con pruebas del código del motor y contrastar intérprete y dynarec | ✅ Validado en Wii U con WUHB/Aroma el 2026-12-07. Intérprete y dynarec coincidieron con los 28 valores de boot-v4, incluidos dos accesos dirigidos a la TLB. También se confirmó la reapertura de GoldenEye con la WUHB normal corregida. [Resultados](docs/vr4300-precision.md). |
+| RC64-F07 | Evolucionar el dynarec PPC y medir el coste por compilación y la equivalencia con el intérprete | ✅ Validado en Wii U/Aroma. El reinicio en bloque redujo la mediana de boot-v5 de 60,922 a 37,504 ms (−38,44 %). Ambos modos acertaron los 31 puntos. Confirmados guardado, carga, reanudación y reapertura con la WUHB normal candidata. [Resultados](docs/vr4300-precision.md). |
+| RC64-F08 | Validar y mejorar DMA, interrupciones y temporización RCP/RSP | ✅ Boot-v6 y boot-v7 validados en Wii U/Aroma. Ambos modos acertaron los 43 valores. En GoldenEye se completaron 7930 tareas gráficas y 8549 de audio, sin recogidas tempranas ni tareas pendientes al salir. [Resultados](docs/vr4300-precision.md). |
+| RC64-F09 | Medir y evaluar la distribución de trabajo entre núcleos | ✅ Comparación de afinidad completada en Wii U/Aroma. En los VI 426–902 de GoldenEye, el núcleo 0 redujo los intervalos de TV mayores de 25 ms de 55 a 16 y los underruns de 6 a 0. Se conserva el núcleo 2 como valor general mientras no se valide el cambio en más juegos. [Resultados](docs/vr4300-precision.md). |
+| RC64-F10 | RetroRDP experimental y perfil de referencia GX2 | ✅ El usuario confirmó la pasada en frío en Wii U/Aroma el 2026-12-08. En la pasada medida con log en RAM, la pausa máxima de TV bajó de 500,50 a 33,38 ms en el tramo común de GoldenEye y los cortes de audio bajaron de seis a cero. [Resultados](docs/vr4300-precision.md#rc64-f10--perfil-de-referencia-gx2). |
+| RC64-F11 | Estabilizar la WUHB normal sin logs del core | 🔧 Wii U/Aroma: el usuario confirmó partidas fluidas en GoldenEye y Mario Kart 64. El log de la interfaz confirma HOME, tres operaciones de estado correctas, cambio de ROM y cierre limpio. Pendiente la regresión del set completo RTU64-SET. |
+
+### Mejoras futuras de RetroU64
+
+- **Tirones y audio entrecortado.** Reproducir por juego y escena. Correlacionar
+  el tiempo por fotograma y los underruns de audio con compilación de bloques,
+  shaders y esperas de vídeo o del trabajador RSP. Comparar antes y después
+  en Wii U con la misma carga.
+- **Fallos gráficos leves.** Registrar juego, escena, captura y frecuencia.
+  Revisar GLideN64, el framebuffer y el microcódigo según el fallo.
+- **Calidad de imagen.** Evaluar filtrado de salida nítido o bilineal,
+  filtrado de texturas 3D y resolución interna superior como ajustes
+  independientes. Probar el coste en TV y GamePad, especialmente en juegos
+  con tirones, antes de fijar valores predeterminados. Mantener estos
+  experimentos para después de completar el motor. [Opciones y pruebas](docs/vr4300-precision.md#calidad-de-imagen-después-del-motor).
 
 ## Integración RetroU64
 

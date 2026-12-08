@@ -7,5 +7,8 @@
 
 int inline invalid_code_get(int block_num);
 void inline invalid_code_set(int block_num, int value);
+#if defined(__WIIU__) && defined(HW_RVL)
+void invalid_code_reset(void);
+#endif
 
 #endif

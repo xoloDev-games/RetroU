@@ -76,10 +76,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "RetroU64 replaces r64 in the seven-app set. Prior integration and N64 migration were confirmed in Wii U WUHB/Aroma. Naming/build cleanup requires a new hardware smoke test; local checks are recorded in docs/retrou64-cleanup-validation.md",
+                "tested_environment": "RetroU64 was tested with GoldenEye and Mario Kart 64 on Wii U WUHB/Aroma. The host suite and the seven-pair build passed.",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
                 "validation_suite": "docs/retrou64-cleanup-validation.md",
-                "known_issues": ["RTU64-CLEAN/SET require hardware smoke validation after cleanup", "240p Test Suite remains under separate investigation", "Other pending cases remain in PENDIENTES.md"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "known_issues": ["RTU64-SET awaits hardware regression for the six other apps", "Inherited graphics issues in Banjo-Kazooie and Mario Kart 64 remain open", "240p Test Suite remains under separate investigation"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     engine_dir = ROOT / "native/cores/retrou64"
     engine_revision = (engine_dir / "REVISION").read_text(encoding="ascii").strip()
@@ -145,12 +145,12 @@ def main() -> None:
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
             meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</name>'
-                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261205000000</release_date>'
+                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261208000000</release_date>'
                     f'<short_description>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
                     'Incluye C-BIOS libre para MSX. '
-                    + 'RetroU64 integrado. Limpieza y build conjunto pendientes de humo en Wii U. Migracion N64 con respaldo en retrou/trash; RPX sin prueba fisica.'
+                    + 'RetroU64 integrado. Migración N64 con respaldo en retrou/trash.'
                     + '</long_description></app>\n')
             put(package, f"wiiu/apps/{app}/meta.xml", meta.encode())
         for name, data in cbios_files.items():
@@ -162,6 +162,9 @@ def main() -> None:
         for name in ("LICENSE", "LICENSES.md", "CREDITS.md"):
             put(package, name, (ROOT / name).read_bytes())
         put(package, "LEEME.md", (ROOT / "docs/release.md").read_bytes())
+        notes = ROOT / "docs" / f"release-notes-{args.version}.md"
+        if notes.is_file():
+            put(package, f"docs/{notes.name}", notes.read_bytes())
         put(package, "docs/n64-data-migration-plan.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())
         put(package, "docs/retrou64-cleanup-validation.md", (ROOT / "docs/retrou64-cleanup-validation.md").read_bytes())
         put(package, "docs/retrou64-integration.md", (ROOT / "docs/retrou64-integration.md").read_bytes())

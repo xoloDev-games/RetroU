@@ -203,6 +203,10 @@ int N64Session::onVi(void *user, unsigned vi, uint32_t ports[4])
     session->applyRumbleSettings();
     session->input_.poll(ports, session->suppressConfirm_);
     const uint32_t raw = session->input_.gamepadButtons();
+#ifdef RETROU_PROFILE_AUTORUN
+    if (!session->menuPaused_.load())
+        n64_profile_mark_button((raw & VPAD_BUTTON_A) != 0);
+#endif
     if (vi == 1 || (session->traceCount_ < 32 &&
         (raw != session->traceLastRaw_ || ports[0] != session->traceLastPort_))) {
         report_line("N64 input VI=%u raw=%08X port1=%08X paused=%d suppress=%d",

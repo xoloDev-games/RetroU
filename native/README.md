@@ -128,7 +128,7 @@ sd:/retrou/thumbnails/n64/
 sd:/retrou/backdrops/n64/
 sd:/retrou/saves/n64/save/
 sd:/retrou/snap/n64/
-sd:/retrou/logs/n64/retrou_n64.log
+sd:/retrou/logs/n64/retrou_rpx.log
 
 sd:/retrou/config/theme.conf
 sd:/retrou/config/nes/nes.conf
@@ -292,8 +292,8 @@ El script reconstruye el motor fijado, compila el frontend RetroU y copia
 `native/build/logs/` y registra el SHA-256 del binario copiado. La app lleva
 el nombre `RetroU N64`. Los estados y su miniatura se probaron en Wii U;
 faltan corregir el input del juego desde el arranque y verificar el nuevo flujo de HOME.
-Al probarla, conservar
-`sd:/retrou/logs/n64/retrou_rpx.log` y `sd:/retrou/logs/n64/retrou_n64.log`.
+Al probar la compilación normal, conservar
+`sd:/retrou/logs/n64/retrou_rpx.log`.
 
 ## SD
 
@@ -310,7 +310,8 @@ sd:/retrou/snap/<consola>/
 
 - `sd:/retrou/logs/<app>/retrou_rpx.log`: arranque, carga y ejecución del core estático;
   las tres ejecuciones anteriores quedan en `.1`, `.2` y `.3`.
-- `sd:/retrou/logs/n64/retrou_n64.log`: ejecución N64, separada de NES/SNES/GBA.
+- N64 normal conserva el log de la interfaz. Las WUHB de diagnóstico
+  habilitan los registros del motor y GX2 según el perfil compilado.
 - El log registra carga/restauración/guardado de mapas y perfiles, y un
   resumen de entrada por ROM. Los logs de compilación quedan en `native/build/logs/`.
 - El log registra `menu_shortcut_loaded`, `menu_shortcut_saved`, fallos de

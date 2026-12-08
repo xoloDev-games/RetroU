@@ -1,6 +1,6 @@
 # RC64-F05 — Integración de RetroU64
 
-RetroN64U conserva el frontend y las rutas de datos de RetroU. El motor se compila desde `native/cores/retrou64` y se enlaza estáticamente. La copia está fijada a `22479474ad05d4d52031a2156fc1a677b6a8ed0b`. Los archivos `REVISION` y `UPSTREAM.md` registran su procedencia. La app usa `sd:/retrou/roms/n64/` y `sd:/retrou/n64/`; el log del motor permanece en `sd:/retrou/n64/retrou_n64.log`.
+RetroN64U conserva el frontend y las rutas de datos de RetroU. El motor se compila desde `native/cores/retrou64` y se enlaza estáticamente. La copia está fijada a `22479474ad05d4d52031a2156fc1a677b6a8ed0b`. Los archivos `REVISION` y `UPSTREAM.md` registran su procedencia. La app usa `sd:/retrou/roms/n64/` y `sd:/retrou/n64/`. La compilación normal registra las transiciones de la interfaz en `sd:/retrou/logs/n64/retrou_rpx.log`. Los registros del motor y GX2 pertenecen a las compilaciones de diagnóstico.
 
 El build anterior clonaba r64 y aplicaba `r64-retrou.patch`. La rama sustituye ese camino, su Makefile y su antigua prueba de enlace. RetroU64 incorpora fuentes adaptadas de Not64, GLideN64/GX2 y los servicios Wii U, con los avisos correspondientes. Sus tres scripts locales siguen generando las variantes de AX, vídeo y GLideN64 a partir de esas fuentes. El empaquetador recoge el SDK CafeGLSL y el motor desde los archivos versionados de RetroU.
 

@@ -27,6 +27,16 @@ void inline invalid_code_set(int block_num, int value){
 
 static unsigned char *const invalid_code = (unsigned char*)(INVCODE_LO);
 
+#ifdef __WIIU__
+#include <string.h>
+
+void invalid_code_reset(void){
+	/* No generated code runs while the dispatcher rebuilds the tables. */
+	JR_CACHE_CLEAR();
+	memset(invalid_code, 1, INVCODE_SIZE);
+}
+#endif
+
 int inline invalid_code_get(int block_num){
 	return invalid_code[block_num];
 }

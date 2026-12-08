@@ -78,18 +78,13 @@ void TLB_refill_exception(unsigned long address, int w)
   if (!dynacore && w != 2) {
     update_count();
   }
-  Cause = (w == 1) ? (3 << 2):(2 << 2);
+  Cause = (Cause & 0x80000000) | ((w == 1) ? (3 << 2):(2 << 2));
   BadVAddr = address;
   Context = (Context & 0xFF80000F) | ((address >> 9) & 0x007FFFF0);
   EntryHi = address & 0xFFFFE000;
   if (Status & 0x2) { // Test de EXL
+    /* A nested TLB exception uses the general vector and preserves EPC/BD. */
     interp_addr = 0x80000180;
-    if(delay_slot==1 || delay_slot==3) {
-      Cause |= 0x80000000;
-    }
-    else {
-      Cause &= 0x7FFFFFFF;
-    }
   }
   else {
     if (dynacore && w == 2) {
@@ -100,6 +95,11 @@ void TLB_refill_exception(unsigned long address, int w)
     }
        
     Cause &= ~0x80000000;
+    if (delay_slot == 1 || delay_slot == 3) {
+      Cause |= 0x80000000;
+      EPC -= 4;
+    }
+    if (w != 2) EPC -= 4;
     Status |= 0x2; //EXL=1
 
     if (address >= 0x80000000 && address < 0xc0000000) {
@@ -120,15 +120,6 @@ void TLB_refill_exception(unsigned long address, int w)
       interp_addr = 0x80000000;
     }
   }
-  
-  if(delay_slot==1 || delay_slot==3) {
-    Cause |= 0x80000000;
-    EPC-=4;
-  }
-  else {
-    Cause &= 0x7FFFFFFF;
-  }
-  if (w != 2) EPC -= 4;
   
   last_addr = interp_addr;
   

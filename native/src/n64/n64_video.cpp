@@ -416,23 +416,47 @@ void ui_gfx_loading_progress(unsigned done, unsigned total)
         report_line("N64: preparando graficos %u/%u", done + 1, total);
 }
 
+#ifdef RETROU_PROFILE_GX2
+extern "C" void retrou64_gx2_prof_mark(const char *what);
+#endif
+
 void ui_gfx_scan(GX2ColorBuffer *frame)
 {
     if (!frame) return;
     const uint32_t options = s_video_options.load(std::memory_order_relaxed);
     const auto *tv = WHBGfxGetTVColourBuffer();
-    const auto *drc = WHBGfxGetDRCColourBuffer();
     auto *tvFrame = shape(frame, 0, tv ? tv->surface.width : 1280, tv ? tv->surface.height : 720, options);
+#ifdef RETROU_PROFILE_GX2
+    if (tvFrame != frame) retrou64_gx2_prof_mark("shape TV");
+#endif
+#ifndef RETROU_PROFILE_GX2_TV_ONLY
+    const auto *drc = WHBGfxGetDRCColourBuffer();
     auto *drcFrame = shape(frame, 1, drc ? drc->surface.width : 854, drc ? drc->surface.height : 480, options);
+#ifdef RETROU_PROFILE_GX2
+    if (drcFrame != frame) retrou64_gx2_prof_mark("shape GamePad");
+#endif
+#endif
     GX2CopyColorBufferToScanBuffer(tvFrame, GX2_SCAN_TARGET_TV);
+#ifdef RETROU_PROFILE_GX2
+    retrou64_gx2_prof_mark("copy scan TV");
+#endif
+#ifndef RETROU_PROFILE_GX2_TV_ONLY
     GX2CopyColorBufferToScanBuffer(drcFrame, GX2_SCAN_TARGET_DRC);
+#ifdef RETROU_PROFILE_GX2
+    retrou64_gx2_prof_mark("copy scan GamePad");
+#endif
+#endif
     GX2SwapScanBuffers();
     if (s_loading) {
         GX2DrawDone();
         GX2WaitForVsync();
         s_loading = false;
         __real_GX2SetTVEnable(TRUE);
+#ifdef RETROU_PROFILE_GX2_TV_ONLY
+        __real_GX2SetDRCEnable(FALSE);
+#else
         __real_GX2SetDRCEnable(TRUE);
+#endif
     }
 }
 

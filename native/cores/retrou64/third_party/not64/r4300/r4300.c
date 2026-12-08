@@ -41,6 +41,7 @@
 #include "Recomp-Cache.h"
 #include "ARAM-blocks.h"
 #include <malloc.h>
+#include <string.h>
 
 #ifdef DBG
 extern int debugger_mode;
@@ -1549,12 +1550,20 @@ void update_count()
 
 void init_blocks()
 {
+#if defined(__WIIU__) && defined(HW_RVL) && defined(PPC_DYNAREC)
+   /* Wii U keeps one contiguous byte table and one pointer per guest page. */
+   _Static_assert(BLOCKS_SIZE == 0x100000 * sizeof(*blocks), "Unexpected block table layout");
+   _Static_assert(INVCODE_SIZE == 0x100000, "Unexpected invalid-code table layout");
+   invalid_code_reset();
+   memset(blocks, 0, BLOCKS_SIZE);
+#else
    int i;
    for (i=0; i<0x100000; i++)
      {
 	invalid_code_set(i, 1);
 	blocks_set(i, NULL);
      }
+#endif
 #ifndef PPC_DYNAREC
    blocks[0xa4000000>>12] = malloc(sizeof(precomp_block));
    blocks[0xa4000000>>12]->code = NULL;

@@ -2567,8 +2567,8 @@ core.setPortDevices(n64Devices, slotChannels);
             const unsigned stage = core.startupStage();
             if (stage != n64LastStartupStage) {
                 static const char *stages[] = {"hilo pendiente", "hilo iniciado", "motor iniciado",
-                    "validando archivo ROM", "validando core JIT", "abriendo log motor",
-                    "log motor abierto", "hilo grafico listo", "JIT listo", "ROM leida", "ejecutando"};
+                    "validando archivo ROM", "validando core JIT", "preparando rutas del motor",
+                    "rutas del motor listas", "hilo grafico listo", "JIT listo", "ROM leida", "ejecutando"};
                 bootLog((std::string("n64_startup stage=") + std::to_string(stage) +
                          " resume=" + std::to_string(core.resumeCount()) + " " +
                          (stage < 11 ? stages[stage] : "desconocido")).c_str());
