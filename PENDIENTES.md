@@ -9,9 +9,15 @@ autoría y procedencia. No cambiar main ni publicar hasta terminar el plan.
 
 | ID | Actividad | Estado |
 |---|---|---|
-| RTU64-CLEAN | Limpiar referencias funcionales heredadas y renombrar el motor a RetroU64 | 🔧 Limpieza/renombrado y licencias verificados localmente; pendiente humo Wii U |
+| RTU64-CLEAN | Limpiar referencias funcionales heredadas y renombrar el motor a RetroU64 | ✅ El usuario confirmó la comprobación breve del binario actualizado en Wii U. |
 | RTU64-SET | Compilar/empaquetar siete apps con el nuevo motor, sin r64 | 🔧 Siete pares WUHB/RPX y suite host compilados/verificados; pendiente regresión Wii U |
 
+
+## Precisión del VR4300
+
+| ID | Prueba | Estado |
+|---|---|---|
+| RC64-F06 | Validar CPU con pruebas del código del motor y contrastar intérprete y dynarec | 🔧 Primera corrección verificada en host y compilada para Wii U. Pendientes: ejecución en consola y comparación intérprete/dynarec. [Alcance](docs/vr4300-precision.md). |
 
 ## Integración RetroU64
 

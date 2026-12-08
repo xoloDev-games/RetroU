@@ -162,17 +162,17 @@ void coprocessor_unusable_exception()
 void exception_general()
 {
   update_count();
+  /* A nested exception must preserve the original restart context. */
+  if (!(Status & 2)) {
+    EPC = interp_addr;
+    if (delay_slot == 1 || delay_slot == 3) {
+      Cause |= 0x80000000;
+      EPC -= 4;
+    } else {
+      Cause &= 0x7FFFFFFF;
+    }
+  }
   Status |= 2;
-   
-  EPC = interp_addr;
-
-  if(delay_slot==1 || delay_slot==3) {
-    Cause |= 0x80000000;
-    EPC-=4;
-  }
-  else {
-    Cause &= 0x7FFFFFFF;
-  }
   
   interp_addr = 0x80000180;
   last_addr = interp_addr;
