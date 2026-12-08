@@ -5,7 +5,8 @@
 Solo codex/retrocore64-integration. El motor integrado pasa a llamarse
 RetroU64; el anterior se denomina r64 únicamente como referencia histórica.
 Retirar las copias y los identificadores del motor anterior r64, conservando licencias,
-autoría y procedencia. No cambiar main ni publicar hasta terminar el plan.
+autoría y procedencia. El usuario autorizó integrar y publicar v0.6.0 tras
+confirmar la WUHB normal de N64.
 
 | ID | Actividad | Estado |
 |---|---|---|

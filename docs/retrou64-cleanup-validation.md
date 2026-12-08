@@ -1,6 +1,6 @@
 # RetroU64: limpieza y build del set
 
-Rama codex/retrocore64-integration, sin cambios en main. El motor antes
+La integración se desarrolló en `codex/retrocore64-integration`. El motor antes
 denominado RetroCore64 pasa a llamarse RetroU64. El anterior motor r64 se
 retira del árbol de build; las licencias, créditos y procedencia se conservan.
 Los nombres de logs históricos se mantienen solo como entradas del migrador.
@@ -27,7 +27,8 @@ visible es RetroU64. Sin cambios a ROMs, formatos o rutas de partidas.
 - Mantener el seguimiento separado de 240p Test Suite y los demás casos de
   PENDIENTES.md. RPX se compila; REL-4 permanece descartado.
 
-No publicar ni integrar a main hasta terminar el plan.
+El usuario autorizó la liberación v0.6.0 tras probar la WUHB normal de
+N64. La regresión RTU64-SET sigue registrada como pendiente.
 
 ## Candidata de estabilización — 2026-12-08
 
