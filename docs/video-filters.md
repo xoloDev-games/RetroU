@@ -4,7 +4,7 @@
 
 Ajustes generales → Vídeo. Salida interna fija a 720p. «Por defecto» restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. No modifica aspecto, escala ni salida de pantalla. Las configuraciones guardadas previamente se respetan hasta restaurarlas. La calidad N64 está en `sd:/retrou/config/n64/picture.conf` y CRT en `screen.conf` de esa misma carpeta.
 
-## NES, SNES, GBA y FBNeo — rama de desarrollo
+## NES, SNES, GBA y FBNeo — disponible en v0.8.0
 
 En Ajustes generales → Vídeo:
 
@@ -26,10 +26,10 @@ Los efectos no modifican la resolución emulada, las partidas ni el estado del c
 4. Cerrar la app y reabrirla para comprobar persistencia independiente por sistema. Revisar mapas, favoritos, SRAM y estados existentes.
 5. En MSX y Atari, comprobar CRT y que no aparecieron los otros filtros. En N64, comprobar que su ruta de presentación y los trucos permanecen operativos.
 
-Compilación de siete pares WUHB/RPX y shader verificados localmente. Suite host previa de v0.7.0 completada sin errores. Sin confirmación hardware de esta nueva tanda.
+Compilación de siete pares WUHB/RPX y shader verificados localmente. Suite host previa de v0.7.0 completada sin errores. El usuario confirmó el funcionamiento de los filtros el 2026-12-08.
 
 ## Próxima fase
 
 Actualizaciones automáticas desde releases estables de GitHub; excluir pre-releases y borradores. No implementado en esta ronda.
 
-El paquete local `dist/RetroU-video-filters-test.zip` contiene las cuatro WUHB de esta tanda y esta guía. Extraer sobre la raíz de una SD que ya tenga RetroU instalado. La publicación v0.7.0 permanece intacta y no contiene esta ampliación posterior.
+El paquete local `dist/RetroU-video-filters-test.zip` contiene las cuatro WUHB de esta tanda y esta guía. Extraer sobre la raíz de una SD que ya tenga RetroU instalado. La publicación v0.8.0 incluye esta ampliación.

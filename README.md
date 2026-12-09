@@ -1,8 +1,8 @@
 # RetroU
 
-**RetroU v0.7.0** añade trucos, perfiles gráficos y opciones de vídeo N64, además de CRT en las siete apps.
+**RetroU v0.8.0** añade trucos, perfiles gráficos y opciones de vídeo N64, además de CRT en las siete apps.
 `bash native/build-retrou.sh` compila el conjunto.
-[Novedades y pruebas](docs/release-notes-v0.7.0.md).
+[Novedades y pruebas](docs/release-notes-v0.8.0.md).
 
 La rama de desarrollo de N64 incluye un panel de trucos por ROM en la
 biblioteca y HOME. [Formatos, uso y pruebas](docs/n64-graphics-video-cheats.md).
@@ -46,7 +46,7 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.7.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.8.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
 **RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 
