@@ -25,6 +25,21 @@ std::map<std::string, std::string> g_overrides; // by parameter name, any sectio
 std::string g_sharedDir = getenv("RETROU64_SHARED_DIR") ? getenv("RETROU64_SHARED_DIR") : "";
 // A parsed INI file: section -> key -> value.
 typedef std::map<std::string, std::map<std::string, std::string>> Ini;
+// Defaults from the versioned GLideN64.custom.ini. SD values override these.
+Ini factoryGameSettings()
+{
+    return {
+        {"BANJO-KAZOOIE", {{"frameBufferEmulation\\copyToRDRAM", "1"}}},
+        {"MARIOKART64", {
+            {"graphics2D\\enableNativeResTexrects", "1"},
+            {"graphics2D\\enableTexCoordBounds", "1"},
+            {"frameBufferEmulation\\copyToRDRAM", "2"},
+            {"generalEmulation\\enableInaccurateTextureCoordinates", "1"},
+            {"texture\\bilinearMode", "0"},
+        }},
+    };
+}
+constexpr const char *kFactorySettings = "retrou64:factory-game-settings";
 }
 
 // GLideN64 keeps global function pointers with these same names, so a build
@@ -92,7 +107,7 @@ EXPORT const char *CALL CORE_FN(ConfigGetSharedDataFilepath)(const char *name)
 	if (g_sharedDir.empty() || name == nullptr) return nullptr;
 	path = g_sharedDir + "/" + name;
 	FILE *f = fopen(path.c_str(), "r");
-	if (!f) return nullptr;
+    if (!f) return strcmp(name, "GLideN64.custom.ini") == 0 ? kFactorySettings : nullptr;
 	fclose(f);
 	return path.c_str();
 }
@@ -102,12 +117,16 @@ EXPORT const char *CALL CORE_FN(ConfigGetUserCachePath)(void) { return g_dataDir
 // "[SECTION]" lines, then "key=value" lines; ';' and '#' start comments.
 EXPORT m64p_error CALL CORE_FN(ConfigExternalOpen)(const char *path, m64p_handle *h)
 {
-	FILE *f = path ? fopen(path, "r") : nullptr;
-	if (!f) return M64ERR_FILES;
-	Ini *ini = new Ini;
-	std::string section;
-	char line[512];
-	while (fgets(line, sizeof(line), f)) {
+    const bool factory = path && strcmp(path, kFactorySettings) == 0;
+    const bool gameSettings = factory || (path && std::string(path).find("GLideN64.custom.ini") != std::string::npos);
+    FILE *f = !factory && path ? fopen(path, "r") : nullptr;
+    if (!f && !factory) return M64ERR_FILES;
+    Ini *ini = new Ini(gameSettings ? factoryGameSettings() : Ini{});
+    auto parse = [&](FILE *input) {
+    if (!input) return;
+    std::string section;
+    char line[512];
+    while (fgets(line, sizeof(line), input)) {
 		std::string l = line;
 		while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ' || l.back() == '\t')) l.pop_back();
 		size_t start = l.find_first_not_of(" \t");
@@ -120,9 +139,21 @@ EXPORT m64p_error CALL CORE_FN(ConfigExternalOpen)(const char *path, m64p_handle
 		const size_t eq = l.find('=');
 		if (eq != std::string::npos && eq > 0)
 			(*ini)[section][l.substr(0, eq)] = l.substr(eq + 1);
-	}
-	fclose(f);
-	*h = ini;
+    }
+    };
+    if (gameSettings) {
+        const auto downloaded = g_sharedDir + "/GLideN64.downloaded.ini";
+        if (FILE *catalog = fopen(downloaded.c_str(), "r")) {
+            parse(catalog);
+            fclose(catalog);
+        }
+        // Wii U factory exceptions have priority over the general upstream catalog.
+        for (const auto &section : factoryGameSettings())
+            for (const auto &value : section.second) (*ini)[section.first][value.first] = value.second;
+    }
+    parse(f);
+    if (f) fclose(f);
+    *h = ini;
 	return M64ERR_SUCCESS;
 }
 EXPORT m64p_error CALL CORE_FN(ConfigExternalClose)(m64p_handle h)

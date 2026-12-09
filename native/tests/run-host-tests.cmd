@@ -63,3 +63,7 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c11 /FI"%~dp0support\vr4300_host_attributes.h" /I native\cores\retrou64\third_party\not64 /I native\cores\retrou64\platform\wiiu\shim native\tests\vr4300_exception_test.c native\cores\retrou64\third_party\not64\r4300\exception.c /Fo:native\build\ /Fe:native\build\vr4300-exception-test.exe > native\build\vr4300-exception-test-build.log 2>&1
 if errorlevel 1 exit /b 1
 native\build\vr4300-exception-test.exe
+if errorlevel 1 exit /b 1
+cl /nologo /utf-8 /std:c++17 /EHsc /W4 /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\tests /I native\src /I native\build\bios-test-deps /I native\build\bios-test-deps\include native\tests\n64_cheats_test.cpp native\src\rom_settings.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c /Fo:native\build\ /Fe:native\build\n64-cheats-test.exe > native\build\n64-cheats-host-build.log 2>&1
+if errorlevel 1 exit /b 1
+native\build\n64-cheats-test.exe native/build/n64-cheats-fixtures-%RANDOM%-%RANDOM%

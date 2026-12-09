@@ -76,10 +76,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "RetroU64 was tested with GoldenEye and Mario Kart 64 on Wii U WUHB/Aroma. The host suite and the seven-pair build passed.",
+                "tested_environment": "Cheats and graphics profiles confirmed by user on Wii U WUHB/Aroma. New defaults, FXAA levels, anisotropy and CRT require visual hardware validation; see release notes.",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
                 "validation_suite": "docs/retrou64-cleanup-validation.md",
-                "known_issues": ["RTU64-SET awaits hardware regression for the six other apps", "Inherited graphics issues in Banjo-Kazooie and Mario Kart 64 remain open", "240p Test Suite remains under separate investigation"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "known_issues": ["RTU64-SET awaits hardware regression for the six other apps", "New CRT/defaults/anisotropy need visual hardware validation", "240p Test Suite remains under separate investigation"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     engine_dir = ROOT / "native/cores/retrou64"
     engine_revision = (engine_dir / "REVISION").read_text(encoding="ascii").strip()

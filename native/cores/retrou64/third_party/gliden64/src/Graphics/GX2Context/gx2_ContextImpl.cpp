@@ -91,6 +91,7 @@ extern "C" uint64_t GX2GPUTimeToCPUTime(uint64_t _gpuTime); // gx2.rpl: GPU coun
 // hex>" the fragment shader of each program drawing rectangles in that mode;
 // "blitlog" logs each blit's buffers and "oldblit" blits between the bound
 // buffers instead of the named ones (see blitFramebuffers).
+extern "C" unsigned n64_video_quality(void);
 const char * retrou64_gx2_debug = nullptr;
 const char * retrou64_gx2_log_path = nullptr;
 
@@ -566,6 +567,12 @@ public:
 			m_screenDepth = g_kept.screenDepth;
 			m_dummy = g_kept.dummy;
 			m_present = g_kept.present;
+            if (m_present.allocated) {
+                GX2DrawDone();
+                MEMFreeToDefaultHeap(m_present.tex.surface.image);
+                m_present = Texture();
+                g_kept.present = m_present;
+            }
 		}
 		if (m_ctx == nullptr) {
 			m_ctx = static_cast<GX2ContextState*>(MEMAllocFromDefaultHeapEx(sizeof(GX2ContextState), GX2_CONTEXT_STATE_ALIGNMENT));
@@ -581,6 +588,18 @@ public:
 			g_kept.screenDepth = m_screenDepth;
 			g_kept.dummy = m_dummy;
 		}
+        if (m_screen.tex.surface.width != dwnd().getScreenWidth() ||
+            m_screen.tex.surface.height != dwnd().getScreenHeight()) {
+            GX2DrawDone();
+            MEMFreeToDefaultHeap(m_screen.tex.surface.image);
+            MEMFreeToDefaultHeap(m_screenDepth.surface.image);
+            if (m_present.allocated) MEMFreeToDefaultHeap(m_present.tex.surface.image);
+            m_present = Texture();
+            createScreen(dwnd().getScreenWidth(), dwnd().getScreenHeight());
+            g_kept.screen = m_screen;
+            g_kept.screenDepth = m_screenDepth;
+            g_kept.present = m_present;
+        }
 		GX2SetContextState(m_ctx);
 		blendFuncHook = [](u32 _s, u32 _d) {
 			if (g_context != nullptr) g_context->setBlending(BlendParam(_s), BlendParam(_d));
@@ -765,7 +784,13 @@ public:
 		if (_p.minFilter.isValid()) min = filterMode(u32(_p.minFilter));
 		if (_p.wrapS.isValid()) wrapS = clampMode(u32(_p.wrapS));
 		if (_p.wrapT.isValid()) wrapT = clampMode(u32(_p.wrapT));
-		GX2InitSamplerXYFilter(&t->sampler, mag, min, GX2_TEX_ANISO_RATIO_NONE);
+		GX2TexAnisoRatio anisotropy = GX2_TEX_ANISO_RATIO_NONE;
+        if (_p.maxAnisotropy.isValid()) {
+            const f32 requested = f32(_p.maxAnisotropy);
+            if (requested >= 4.0f) anisotropy = GX2_TEX_ANISO_RATIO_4_TO_1;
+            else if (requested >= 2.0f) anisotropy = GX2_TEX_ANISO_RATIO_2_TO_1;
+        }
+        GX2InitSamplerXYFilter(&t->sampler, mag, min, anisotropy);
 		GX2InitSamplerClamping(&t->sampler, wrapS, wrapT, GX2_TEX_CLAMP_MODE_CLAMP);
 		if (_p.minFilter.isValid()) {
 			const u32 gl = u32(_p.minFilter);
@@ -783,7 +808,7 @@ public:
 	void setTextureUnpackAlignment(s32 _param) override { m_unpack = _param > 0 ? _param : 1; }
 	s32 getTextureUnpackAlignment() const override { return m_unpack; }
 	s32 getMaxTextureSize() const override { return 8192; }
-	f32 getMaxAnisotropy() const override { return 0.0f; }
+	f32 getMaxAnisotropy() const override { return 4.0f; }
 	void bindImageTexture(const Context::BindImageTextureParameters &) override {}
 	u32 convertInternalTextureFormat(u32 _format) const override { return _format; }
 	// GX2 can sample the render target it draws into once the color buffer
@@ -1266,7 +1291,10 @@ public:
 		GX2SetPixelShader(present->ps);
 		for (const SamplerBinding & s : present->samplers) {
 			GX2SetPixelTexture(&m_screen.tex, s.location);
-			GX2SetPixelSampler(&m_dummy.sampler, s.location);
+			GX2Sampler sampler;
+            GX2InitSampler(&sampler, GX2_TEX_CLAMP_MODE_CLAMP,
+                           (n64_video_quality() & 12) ? GX2_TEX_XY_FILTER_MODE_LINEAR : GX2_TEX_XY_FILTER_MODE_POINT);
+            GX2SetPixelSampler(&sampler, s.location);
 		}
 		static const RectVertex quad[4] = {
 			{-1.0f, -1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
@@ -1659,8 +1687,55 @@ private:
 		// negates it first, so the quad is drawn as given: y = 1 at the top.
 		const char * vs = "#version 330\nin vec4 aRectPosition;\nin vec2 aTexCoord0;\nout vec2 vUV;\n"
 			"void main() { gl_Position = vec4(aRectPosition.x, -aRectPosition.y, 0.0, 1.0); vUV = aTexCoord0; }\n";
-		const char * ps = "#version 330\nuniform sampler2D uTex0;\nin vec2 vUV;\nout vec4 fragColor;\n"
-			"void main() { fragColor = texture(uTex0, vUV); }\n";
+        std::string fragment = "#version 330\nuniform sampler2D uTex0;\nin vec2 vUV;\nout vec4 fragColor;\n";
+        const unsigned quality = n64_video_quality();
+        const unsigned sharpness = (quality >> 4) & 3;
+        fragment += "void main(){ vec2 d=1.0/vec2(textureSize(uTex0,0));"
+                    "vec4 center=texture(uTex0,vUV); vec3 color=center.rgb;";
+        if (quality & 8) {
+            const unsigned intensity = (quality >> 6) & 3;
+            const char *threshold = intensity >= 3 ? "0.0625" : intensity == 2 ? "0.10" : "0.125";
+            const char *minimum = intensity >= 3 ? "0.0156" : intensity == 2 ? "0.0234" : "0.0312";
+            fragment += "const float edgeThreshold=" + std::string(threshold) +
+                        ";const float minimumContrast=" + minimum + ";";
+            fragment +=
+                "vec3 nw=texture(uTex0,vUV+vec2(-1,-1)*d).rgb;"
+                "vec3 ne=texture(uTex0,vUV+vec2(1,-1)*d).rgb;"
+                "vec3 sw=texture(uTex0,vUV+vec2(-1,1)*d).rgb;"
+                "vec3 se=texture(uTex0,vUV+vec2(1,1)*d).rgb;"
+                "vec3 luma=vec3(0.299,0.587,0.114);"
+                "float lm=dot(color,luma);float lnw=dot(nw,luma);float lne=dot(ne,luma);"
+                "float lsw=dot(sw,luma);float lse=dot(se,luma);"
+                "float low=min(lm,min(min(lnw,lne),min(lsw,lse)));"
+                "float high=max(lm,max(max(lnw,lne),max(lsw,lse)));"
+                "if(high-low>max(minimumContrast,high*edgeThreshold)){"
+                "vec2 dir=vec2(-((lnw+lne)-(lsw+lse)),(lnw+lsw)-(lne+lse));"
+                "float reduce=max((lnw+lne+lsw+lse)*0.03125,0.0078125);"
+                "float rcp=1.0/(min(abs(dir.x),abs(dir.y))+reduce);"
+                "dir=clamp(dir*rcp,vec2(-8),vec2(8))*d;"
+                "vec3 a=0.5*(texture(uTex0,vUV+dir*(-1.0/6.0)).rgb+"
+                "texture(uTex0,vUV+dir*(1.0/6.0)).rgb);"
+                "vec3 b=a*0.5+0.25*(texture(uTex0,vUV+dir*(-0.5)).rgb+"
+                "texture(uTex0,vUV+dir*0.5).rgb);"
+                "float lb=dot(b,luma);color=(lb<low||lb>high)?a:b;}";
+        }
+        if (sharpness) {
+            fragment +=
+                "vec3 n=texture(uTex0,vUV+vec2(0,d.y)).rgb;"
+                "vec3 s=texture(uTex0,vUV-vec2(0,d.y)).rgb;"
+                "vec3 e=texture(uTex0,vUV+vec2(d.x,0)).rgb;"
+                "vec3 w=texture(uTex0,vUV-vec2(d.x,0)).rgb;"
+                "vec3 lo=min(center.rgb,min(min(n,s),min(e,w)));"
+                "vec3 hi=max(center.rgb,max(max(n,s),max(e,w)));"
+                "color=clamp(color+(center.rgb-(n+s+e+w)*0.25)*";
+            fragment += std::to_string(sharpness * 0.2f);
+            fragment += ",lo,hi);";
+        }
+        if (quality & 1024) fragment +=
+            "float scan=0.90+0.10*cos(vUV.y*360.0*6.2831853);"
+            "vec2 screen=vUV*2.0-1.0;color*=scan*(1.0-0.12*dot(screen,screen));";
+        fragment += "fragColor=vec4(color,center.a);}";
+        const char *ps = fragment.c_str();
 		const GLuint v = glCreateShader(GL_VERTEX_SHADER);
 		glShaderSource(v, 1, &vs, nullptr);
 		const GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
@@ -1677,7 +1752,8 @@ private:
 			return false;
 		m_presentProgram = program;
 		if (!m_present.allocated) {
-			allocateTexture(m_present, m_screen.tex.surface.width, m_screen.tex.surface.height, GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8);
+            allocateTexture(m_present, m_screen.tex.surface.width, m_screen.tex.surface.height,
+                            GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8);
 			g_kept.present = m_present; // kept with the rest (init)
 		}
 		return m_present.allocated;

@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <sys/stat.h>
+extern "C" unsigned n64_video_quality(void);
 
 #define M64P_PLUGIN_PROTOTYPES 1
 #include "m64p_types.h"
@@ -1187,7 +1188,11 @@ void start_on_graphics_core(void * result)
 	// Texture coordinates use GLideN64's simpler shaders: the exact texel
 	// ones take CafeGLSL 3-7 s to compile instead of 0.2 s, and drop pixels
 	// on the Wii U GPU. sd:/retrou/config/n64/exact-texcoords switches them back.
-	int copy = 0, async = 1, inexact = 1;
+    const unsigned anisoLevel = (n64_video_quality() >> 8) & 3;
+    const unsigned aniso = anisoLevel == 2 ? 4 : anisoLevel == 1 ? 2 : 0;
+    const unsigned height = 720;
+    const unsigned width = 960;
+    int copy = 0, async = 1, inexact = 1;
 	if (const char * root = report_sd_root()) {
 		char path[256];
 		snprintf(path, sizeof(path), "%s/copy-color", root);
@@ -1223,10 +1228,10 @@ void start_on_graphics_core(void * result)
 			            g_pace_log ? "" : ": no memory for the record");
 		}
 	}
-	static char settings[160];
+	static char settings[256];
 	snprintf(settings, sizeof(settings),
-	         "EnableCopyColorToRDRAM=%d,AsyncShaderCompilation=%d,EnableInaccurateTextureCoordinates=%d,AspectRatio=%d",
-	         copy, async, inexact, g_aspect);
+	         "EnableCopyColorToRDRAM=%d,AsyncShaderCompilation=%d,EnableInaccurateTextureCoordinates=%d,AspectRatio=%d,ScreenWidth=%u,ScreenHeight=%u,UseNativeResolutionFactor=0,anisotropy=%u",
+	         copy, async, inexact, g_aspect, width, height, aniso);
 	retrou64_config_override(settings);
 	report_line("Color copy to RDRAM: %d (per-game ini entries win). Shaders compile %s.", copy,
 	            async ? "in the background" : "before drawing");

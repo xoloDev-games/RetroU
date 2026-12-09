@@ -33,6 +33,10 @@ void n64_engine_request_stop(void);
 /* Configure before startup or from the emulation thread at a VI boundary. */
 void n64_engine_set_rumble(int port, int allowed);
 
+typedef struct { uint32_t address; uint16_t value; } N64CheatCode;
+/* Publish between games or while the emulation thread is paused in HOME. */
+void n64_engine_set_cheats(const N64CheatCode *codes, unsigned count);
+
 #ifdef __cplusplus
 }
 #endif

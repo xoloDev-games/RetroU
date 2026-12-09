@@ -93,5 +93,7 @@ void clearScissor();
 
 // Selects point (nearest) or linear filtering for textured draws.
 void setNearestFilter(bool on);
+// Applies only to textures uploaded through uploadFrame().
+void setGameCrt(bool enabled);
 
 } // namespace retrou::gx2

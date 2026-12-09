@@ -367,6 +367,44 @@ static void begin_timing_window(int baseline)
 }
 #endif
 
+static N64CheatCode s_cheat_codes[1024];
+static unsigned s_cheat_count;
+static uint32_t s_cheat_gfx_start;
+
+void n64_engine_set_cheats(const N64CheatCode *codes, unsigned count)
+{
+    if (count > sizeof(s_cheat_codes) / sizeof(s_cheat_codes[0])) count = 0;
+    if (count) memcpy(s_cheat_codes, codes, count * sizeof(*codes));
+    __atomic_store_n(&s_cheat_count, count, __ATOMIC_RELEASE);
+}
+
+static void apply_cheats(void)
+{
+    /* The boot loader may still be decompressing executable code into RDRAM.
+     * Wait until the game has submitted graphics before patching its memory. */
+    if (gfx_tasks_posted() == s_cheat_gfx_start) return;
+    const unsigned count = __atomic_load_n(&s_cheat_count, __ATOMIC_ACQUIRE);
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned type = s_cheat_codes[i].address >> 24;
+        const unsigned address = s_cheat_codes[i].address & 0xffffff;
+        const bool wide = type == 0x81 || type == 0xa1 || type == 0xd2 || type == 0xd3;
+        if (address >= 0x800000 || (wide && (address & 1))) continue;
+        const uint16_t current = wide ? (rdramb[address] << 8) | rdramb[address + 1] : rdramb[address];
+        uint16_t value = s_cheat_codes[i].value;
+        if (!wide) value &= 0xff;
+        if (type >= 0xd0 && type <= 0xd3) {
+            if ((current == value) != (type == 0xd0 || type == 0xd2)) ++i;
+        } else if (current != value) {
+            if (wide) {
+                rdramb[address] = value >> 8;
+                rdramb[address + 1] = value;
+            } else rdramb[address] = value;
+            invalidate_func(0x80000000 | address);
+            invalidate_func(0xa0000000 | address);
+        }
+    }
+}
+
 void new_vi(void)
 {
     ++g_bench.vis;
@@ -391,6 +429,7 @@ void new_vi(void)
     if (g_ai_stream) ai_stream_tick();
     if (s_host.on_vi && s_host.on_vi(s_host.user, g_bench.vis, s_ports))
         s_stop_requested = 1;
+    if (!s_stop_requested && !stop) apply_cheats();
 #ifdef RETROU_PROFILE_AUTORUN
     const unsigned underruns = audio_underruns();
     if (underruns != s_pace_underruns && s_pace_audio_count < MULTICORE_AUTORUN_VIS) {
@@ -689,6 +728,7 @@ int n64_engine_play(const char *rom_path, const N64EnginePaths *paths, const N64
     s_running = 1;
     if (host->on_stage) host->on_stage(host->user, 10);
     report_line("N64: ejecutando region=%c", ROM_HEADER.Country_code);
+    s_cheat_gfx_start = gfx_tasks_posted();
 #ifdef RETROU_PROFILE_GX2
     n64_report_capture_begin();
 #endif

@@ -419,6 +419,15 @@ std::string libretroSystemFolder(const std::string &system)
 bool downloadToFile(const std::string &url, const std::string &path,
                     std::string *error, const std::atomic<bool> *cancel, size_t maxBytes)
 {
+    // Cover downloads and the N64 catalog can use curl concurrently.
+    static const struct CurlRuntime {
+        CURLcode status = curl_global_init(CURL_GLOBAL_DEFAULT);
+        ~CurlRuntime() { if (status == CURLE_OK) curl_global_cleanup(); }
+    } runtime;
+    if (runtime.status != CURLE_OK) {
+        if (error) *error = curl_easy_strerror(runtime.status);
+        return false;
+    }
     if (cancel && cancel->load()) {
         if (error) *error = "cancelado";
         return false;
@@ -651,7 +660,6 @@ static int downloadAllCached(const std::string &sdRoot, const std::string &syste
             changed += downloadAllCached(sdRoot, group.first, group.second, covers, backdrops, force, progress, failed, cancel, context); }
         return changed;
     }
-    curl_global_init(CURL_GLOBAL_DEFAULT);
     assetLog(sdRoot, "inicio " + system + " roms=" + std::to_string(titles.size()) +
                      " portadas=" + std::to_string(covers) +
                      " fondos=" + std::to_string(backdrops) +
@@ -695,7 +703,6 @@ static int downloadAllCached(const std::string &sdRoot, const std::string &syste
     if (!cancel || !cancel->load()) downloadMetadataCached(sdRoot, system, nullptr, cancel, context.metadata);
     assetLog(sdRoot, std::string(cancel && cancel->load() ? "cancelado " : "fin ") +
                      system + " fallos=" + std::to_string(failures));
-    curl_global_cleanup();
     return changed;
 }
 
@@ -706,6 +713,11 @@ int downloadAll(const std::string &sdRoot, const std::string &system,
 {
     DownloadContext context;
     return downloadAllCached(sdRoot, system, titles, covers, backdrops, force, progress, failed, cancel, context);
+}
+
+bool installDownloadedFile(const std::string &temporary, const std::string &destination)
+{
+    return replaceDownloadedFile(temporary, destination);
 }
 
 } // namespace retrou::assets

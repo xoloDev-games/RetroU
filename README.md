@@ -1,8 +1,18 @@
 # RetroU
 
-**RetroU v0.6.0** incorpora RetroU64 al set de siete apps.
+**RetroU v0.7.0** incorpora RetroU64 al set de siete apps.
 `bash native/build-retrou.sh` compila el conjunto.
-[Novedades y pruebas](docs/release-notes-v0.6.0.md).
+[Novedades y pruebas](docs/release-notes-v0.7.0.md).
+
+La rama de desarrollo de N64 incluye un panel de trucos por ROM en la
+biblioteca y HOME. [Formatos, uso y pruebas](docs/n64-graphics-video-cheats.md).
+También descarga perfiles gráficos oficiales cuando faltan en local y
+permite actualizarlos desde Assets. Las excepciones propias se guardan en
+`sd:/retrou/config/n64/GLideN64.custom.ini`.
+La candidata de vídeo N64 utiliza 720p fijo y ofrece FXAA, nitidez ajustable
+y bilineal desde Ajustes generales → Vídeo. La ampliación añade niveles
+de FXAA y anisotropía 2×/4×. Requiere validación
+en Wii U. [Uso y pruebas](docs/n64-graphics-video-cheats.md).
 
 v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
 empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
@@ -36,7 +46,7 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.6.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.7.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
 
 **RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 
@@ -260,3 +270,10 @@ v0.4.0 agrupa Atari 2600/5200/7800 en el mismo RetroU Atari con cambio de core y
 Integrado en main desde codex/atari-multicore, el mismo RetroU Atari agrupa 2600/5200/7800 con Stella 2014, a5200 y ProSystem. Conserva la carpeta de instalación y datos 2600; el catálogo Todos/sistemas cambia de motor automáticamente al abrir una ROM, con un motor activo y datos nuevos por sistema/motor. AT-MC-1..8 confirmados por el usuario en Wii U WUHB/Aroma el 2026-12-03: [guía](docs/atari-multicore-usage.md) y [pruebas AT-MC-1..8](docs/atari-multicore-validation.md). v0.4.0 es el release estable. Se conserva como incidencia conocida N64-20: aspecto/escalado N64 no se aplican al motor; su corrección se trabaja después de publicar, sin incluirla en esta versión.
 
 Corrección posterior N64-20 en `codex/n64-video-options`: conecta aspecto y escala a la presentación nativa, con marcos centrados independientes para TV y GamePad. Original conserva la proporción interna; Ajustar respeta el aspecto elegido, Entero conserva múltiplos de píxel y Estirar llena la pantalla. No cambia el campo de visión del juego. El release v0.4.0 permanece intacto; [pruebas nuevas de vídeo N64](docs/n64-video-validation.md) pendientes en Wii U.
+
+
+### Vídeo y CRT — 2026-12-08
+
+N64 ofrece «Por defecto» en Ajustes → Vídeo. Restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. Conserva aspecto, escala y salida de pantalla. Las instalaciones nuevas usan esa calidad; las configuraciones existentes se conservan hasta restaurarlas. CRT está disponible en las siete apps, solo sobre el juego, con líneas de barrido y viñeta ligera. Se guarda por app en `config/<sistema>/screen.conf`. No cambia partidas ni aparece en el menú rápido.
+
+Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT verificadas localmente; los nuevos valores, CRT y anisotropía requieren prueba visual en Wii U.

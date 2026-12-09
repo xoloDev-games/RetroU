@@ -1,13 +1,13 @@
-# RetroU v0.6.0 — RetroU64
+# RetroU v0.7.0 — RetroU64
 
-Descomprime `RetroU-v0.6.0.zip` en la raíz de la SD y combina las carpetas
+Descomprime `RetroU-v0.7.0.zip` en la raíz de la SD y combina las carpetas
 `wiiu/` y `retrou/` con tus datos. Incluye siete WUHB, siete RPX,
 C-BIOS libre para MSX, créditos y licencias.
 
 RetroU64 usa `sd:/retrou/roms/n64/`. Si encuentra datos de la instalación N64
 anterior, conserva un respaldo en `sd:/retrou/trash/`. Usa
 `bash native/build-retrou.sh` para compilar las siete apps desde el repositorio.
-[Novedades](release-notes-v0.6.0.md) · [Migración N64](n64-data-migration-plan.md).
+[Novedades](release-notes-v0.7.0.md) · [Migración N64](n64-data-migration-plan.md).
 
 # RetroU v0.5.2 — Pocket sin comprimir (histórico)
 

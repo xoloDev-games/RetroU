@@ -310,6 +310,18 @@ sd:/retrou/snap/<consola>/
 
 - `sd:/retrou/logs/<app>/retrou_rpx.log`: arranque, carga y ejecución del core estático;
   las tres ejecuciones anteriores quedan en `.1`, `.2` y `.3`.
+- N64 lee `picture.conf` para resolución interna y filtros de presentación.
+- N64 usa 720p fijo. `picture.conf` conserva filtro, intensidad FXAA,
+  nitidez y anisotropía. El backend GX2 admite 2×/4× y limita el máximo
+  publicado a GLideN64 a 4×. Pendiente comprobar rendimiento en Wii U.
+  Las opciones se publican antes de RomOpen y los buffers retenidos se
+  reconstruyen al cambiar de tamaño. Validación física pendiente.
+- Los perfiles gráficos N64 se descargan con revisión y SHA-256 fijados en
+  `src/n64/graphics_profiles.hpp`, por la cola de Assets. El cargador combina
+  catálogo descargado, excepciones de fábrica y ajustes manuales.
+- La rama de trucos de N64 compila su índice fijado desde
+  `src/n64/cheat_catalog.hpp` y verifica el SHA-256 de cada descarga.
+  [Uso y validación](../docs/n64-graphics-video-cheats.md).
 - N64 normal conserva el log de la interfaz. Las WUHB de diagnóstico
   habilitan los registros del motor y GX2 según el perfil compilado.
 - El log registra carga/restauración/guardado de mapas y perfiles, y un
@@ -398,3 +410,10 @@ Release v0.3.0: ATARI-1..8/REG-ATARI y N64-18/NAV-14 confirmados por el usuario 
 Atari multicore: target e instalación atari2600/RetroAtari2600U conservados, nombre RetroU Atari, RETROU_ATARI_MULTI. Tres archivos estáticos derivados con símbolos fuertes prefijados; libc y símbolos débiles de runtime permanecen externos. La API activa se cambia sin ROM cargada, con unload/deinit y limpieza de callbacks/opciones/frame/input antes del nuevo init. a5200 usa MD5/rtime de su libretro-common fijado. Nuevos estados llevan tag de sistema/motor; datos 2600 sin migración. Construir cores con build-static-cores.sh atari; CMake genera aislamiento y una WUHB Atari. Guía/suite en docs/atari-multicore-usage.md y docs/atari-multicore-validation.md. Pendiente hardware.
 
 N64-20, posterior a v0.4.0 (2026-12-04): `N64FrontendCore::setVideoOptions` publica aspecto/escala mediante un atómico de 32 bits. `ui_gfx_scan` calcula marcos separados TV/DRC con `n64/video_layout.hpp`, copia el frame completo sin recortes y deja al escalador de scanout presentar el resultado. GX2DrawDone precede la liberación de un marco cuyo tamaño cambia; todo trabajo GPU permanece en el hilo gráfico. Se conservan resolución/proyección GLideN64 y las rutas de menú/estados. `stage_pair_n64` genera la entrega separada; suite en [n64-video-validation.md](../docs/n64-video-validation.md). No modificar los archivos publicados de v0.4.0; pendiente Wii U WUHB/Aroma.
+
+
+### Vídeo y CRT — 2026-12-08
+
+N64 ofrece «Por defecto» en Ajustes → Vídeo. Restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. Conserva aspecto, escala y salida de pantalla. Las instalaciones nuevas usan esa calidad; las configuraciones existentes se conservan hasta restaurarlas. CRT está disponible en las siete apps, solo sobre el juego, con líneas de barrido y viñeta ligera. Se guarda por app en `config/<sistema>/screen.conf`. No cambia partidas ni aparece en el menú rápido.
+
+Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT verificadas localmente; los nuevos valores, CRT y anisotropía requieren prueba visual en Wii U.

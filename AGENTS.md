@@ -1,5 +1,16 @@
 # AGENTS.md — RetroU
 
+## Vídeo RetroU64 — 2026-12-08
+
+El usuario confirmó en Wii U/Aroma la descarga de perfiles y los efectos
+de Banjo-Kazooie y Mario Kart 64. Autoriza continuar en
+`codex/n64-graphics-video-cheats` con vídeo a 720p fijo, FXAA y nitidez ajustable,
+filtro Nítido/Suave y suavizado de bordes, únicamente en el menú general.
+La candidata se guarda en `native/build/n64-quality/`. El shader de
+bordes y la suite host pasan. Resoluciones, consumo de memoria, fluidez,
+HOME y cambio entre tamaños necesitan Wii U. Mantener esta ronda en la
+rama de desarrollo. El log de la versión normal es el de la interfaz.
+
 ## Trabajo autorizado: RetroU64 y set completo — 2026-12-07
 
 Solo codex/retrocore64-integration, sin merge/push a main ni release.
@@ -774,3 +785,10 @@ integrar y publicar v0.5.1 estable bajo xoloDev-games. Conservar código/binario
 ya compilados, fuentes y licencias. Al terminar ejecutar shutdown /h; esta
 autorización sustituye la restricción histórica de hibernación. Sin operar
 Cemu ni renombrar ROMs desde herramientas. Ver docs/hardware-release-v0.5.1.md.
+
+
+### Vídeo y CRT — 2026-12-08
+
+N64 ofrece «Por defecto» en Ajustes → Vídeo. Restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. Conserva aspecto, escala y salida de pantalla. Las instalaciones nuevas usan esa calidad; las configuraciones existentes se conservan hasta restaurarlas. CRT está disponible en las siete apps, solo sobre el juego, con líneas de barrido y viñeta ligera. Se guarda por app en `config/<sistema>/screen.conf`. No cambia partidas ni aparece en el menú rápido.
+
+Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT verificadas localmente; los nuevos valores, CRT y anisotropía requieren prueba visual en Wii U.

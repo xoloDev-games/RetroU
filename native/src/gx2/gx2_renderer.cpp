@@ -58,12 +58,14 @@ struct TextureRecord {
     GX2Texture texture{};
     int width = 0;
     int height = 0;
+    bool gameFrame = false;
 };
 std::vector<TextureRecord *> g_textures;
 
 GX2Sampler g_sampler{};
 GX2Sampler g_samplerNearest{};
 bool g_nearest = false;
+bool g_gameCrt = false;
 bool g_ready = false;
 bool g_ownsWhb = false;
 bool g_inFrame = false;
@@ -262,6 +264,13 @@ void flushFrame()
                 g_textureGroup.pixelShader->samplerVars[0].location;
             GX2SetPixelTexture(&record->texture, unit);
             GX2SetPixelSampler(g_nearest ? &g_samplerNearest : &g_sampler, unit);
+            const float effects[4] = {record->gameFrame && g_gameCrt ? 1.0f : 0.0f,
+                                      static_cast<float>(record->height), 0.0f, 0.0f};
+            for (uint32_t i = 0; i < g_textureGroup.pixelShader->uniformVarCount; ++i) {
+                const auto &uniform = g_textureGroup.pixelShader->uniformVars[i];
+                if (std::strcmp(uniform.name, "uEffects") == 0)
+                    GX2SetPixelUniformReg(uniform.offset, 4, effects);
+            }
             GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, run.count, 0, 1);
         }
     }
@@ -551,7 +560,9 @@ Texture uploadFrame(Texture existing, const void *data, int width, int height,
         void update(Texture id, const void *pixels) { updateTexture(id, pixels); }
         Texture create(int w, int h, const void *pixels) { return createTexture(w, h, pixels); }
     } backend;
-    return uploadFrameTexture(backend, existing, width, height, rgba.data());
+    const auto result = uploadFrameTexture(backend, existing, width, height, rgba.data());
+    if (auto *record = getTexture(result)) record->gameFrame = true;
+    return result;
 }
 
 void drawTexturedRect(Texture texture, float x, float y, float w, float h,
@@ -634,6 +645,8 @@ void drawTextureContain(Texture texture, float x, float y, float w, float h)
 
 void setScissor(int, int, int, int) {}
 void clearScissor() {}
+void setGameCrt(bool enabled) { g_gameCrt = enabled; }
+
 void setNearestFilter(bool on) { g_nearest = on; }
 
 } // namespace retrou::gx2

@@ -20,6 +20,7 @@ std::string libretroSystemFolder(const std::string &system);
 bool downloadToFile(const std::string &url, const std::string &path,
                     std::string *error = nullptr,
                     const std::atomic<bool> *cancel = nullptr, size_t maxBytes = 0);
+bool installDownloadedFile(const std::string &temporary, const std::string &destination);
 
 // Downloads a thumbnail (Named_Boxarts) or backdrop (Named_Snaps) for the title
 // if it is not already present. `kind` is "thumbnails" or "backdrops".

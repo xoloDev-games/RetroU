@@ -27,6 +27,14 @@ confirmar la WUHB normal de N64.
 
 ### Mejoras futuras de RetroU64
 
+- **N64-TRUCOS-1.** ✅ Ventana de opciones por ROM confirmada por el usuario en Wii U el 2026-12-08.
+- **N64-TRUCOS-2.** 🔧 Panel en biblioteca y HOME, descarga por identidad del cartucho y avisos. Pendiente Wii U/Aroma.
+- **N64-TRUCOS-3.** ✅ El usuario confirmó la corrección boot2 en Wii U/Aroma. Se usa el contador real de tareas gráficas con referencia por ROM.
+- **N64-GFX-1.** ✅ El usuario confirmó los efectos de Banjo-Kazooie y Mario Kart 64 en Wii U/Aroma.
+- **N64-GFX-2.** ✅ El usuario confirmó las pruebas de perfiles y descarga en Wii U/Aroma.
+- **N64-VIDEO-1.** 🔧 720p fijo por petición del usuario tras comprobar fluidez en Banjo. Selector de resolución retirado. FXAA, nitidez y bilineal en Ajustes generales. Ocho variantes de shader compiladas para GX2. Pendiente Wii U/Aroma.
+- **N64-VIDEO-2.** 🔧 FXAA Suave/Medio/Alto y anisotropía 2×/4×. Dieciséis variantes FXAA/nitidez compiladas para GX2. Pendiente Wii U/Aroma.
+
 - **Tirones y audio entrecortado.** Reproducir por juego y escena. Correlacionar
   el tiempo por fotograma y los underruns de audio con compilación de bloques,
   shaders y esperas de vídeo o del trabajador RSP. Comparar antes y después
@@ -456,3 +464,17 @@ Guía de la ronda en Wii U: `docs/hardware-validation.md`.
    diagnóstico temporal asociado si aplica.
 4. Un pendiente **nunca** se marca ✅ solo porque compila.
 5. Nuevos pendientes se agregan con el siguiente ID libre de su sección.
+
+
+### Vídeo y CRT — 2026-12-08
+
+N64 ofrece «Por defecto» en Ajustes → Vídeo. Restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. Conserva aspecto, escala y salida de pantalla. Las instalaciones nuevas usan esa calidad; las configuraciones existentes se conservan hasta restaurarlas. CRT está disponible en las siete apps, solo sobre el juego, con líneas de barrido y viñeta ligera. Se guarda por app en `config/<sistema>/screen.conf`. No cambia partidas ni aparece en el menú rápido.
+
+Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT verificadas localmente; los nuevos valores, CRT y anisotropía requieren prueba visual en Wii U.
+
+| ID | Trabajo | Estado |
+|---|---|---|
+| VIDEO-DEFAULTS | Restaurar calidad N64 sin cambiar aspecto/escala/salida | 🔧 pendiente de hardware |
+| VIDEO-CRT | CRT opcional en las siete apps | 🔧 pendiente de hardware |
+| VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | 🔧 autorizado |
+| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | ⬜ fase siguiente |

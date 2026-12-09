@@ -11,11 +11,13 @@ void n64_video_release();
 
 typedef struct {
     int selected;
-    int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options */
+    int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options, 9: cheats */
     int slot;
     int state_error;
     int thumbnail_generation;
     char toast[128];
+    int cheat_count, cheat_selected, cheat_error;
+    char cheat_lines[6][160];
     int control_port;
     int control_row;
     int capture;
@@ -40,6 +42,8 @@ typedef struct {
 int n64_video_menu_show(const N64MenuView *view);
 /* UI-thread safe; presentation reads one coherent aspect/scale pair per frame. */
 void n64_video_set_options(int aspect, int scale);
+void n64_video_set_quality(int filter, int edges, int sharpness, int anisotropy, int crt);
+unsigned n64_video_quality(void);
 void n64_video_menu_hide(void);
 /* Serialize UI submissions with engine graphics reset/state restore. */
 void n64_video_state_restore_begin(void);

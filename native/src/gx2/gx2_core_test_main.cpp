@@ -21,6 +21,8 @@
 #include "n64/n64_frontend_core.hpp"
 #include "n64/n64_migration.hpp"
 #include "n64/n64_video.h"
+#include "n64/cheat_panel.hpp"
+#include "n64/graphics_profiles.hpp"
 using FrontendCore = N64FrontendCore;
 #else
 using FrontendCore = retrou::RplCore;
@@ -1207,6 +1209,7 @@ struct AssetJob {
     bool backdrops;
     bool force;
     bool bios = false;
+    bool profiles = false;
     std::vector<retrou::bios::Content> biosContents;
 };
 static std::mutex g_downloadMutex;
@@ -1221,6 +1224,8 @@ static std::string biosStatus() { std::lock_guard<std::mutex> lock(g_biosStatusM
 static constexpr int assetItemCount() {
 #if defined(RETROU_FBNEO) || defined(RETROU_MSX)
     return 7;
+#elif defined(RETROU_N64_ENGINE)
+    return 6;
 #else
     return 5;
 #endif
@@ -1244,9 +1249,10 @@ static void saveAutoDownload(const std::string &sdRoot, bool on)
 static void startAssetDownload(const std::string &sdRoot, const std::string &system,
                                std::vector<std::string> titles, bool covers,
                                bool backdrops, bool force,
-                               std::vector<retrou::bios::Content> biosContents = {}, bool bios = false)
+                               std::vector<retrou::bios::Content> biosContents = {}, bool bios = false, bool profiles = false)
 {
     AssetJob job{sdRoot, system, std::move(titles), covers, backdrops, force};
+    job.profiles = profiles;
     job.bios = bios; job.biosContents = std::move(biosContents);
     bool queued = false;
     {
@@ -1282,6 +1288,15 @@ static void startAssetDownload(const std::string &sdRoot, const std::string &sys
             g_downloadTotal = retrou::assets::pendingAssetCount(
                 job.sdRoot, job.system, job.titles, job.covers, job.backdrops, job.force);
             g_biosDownloading = job.bios;
+#ifdef RETROU_N64_ENGINE
+            if (job.profiles) {
+                g_downloadTotal = 1;
+                const bool ok = n64DownloadProfiles(job.sdRoot, &g_downloadCancel);
+                g_downloadProgress = 1;
+                g_downloadFailures = ok ? 0 : 1;
+                bootLog(ok ? "n64_profiles_download_ok" : "n64_profiles_download_failed");
+            } else
+#endif
 #if defined(RETROU_FBNEO) || defined(RETROU_MSX)
             if (job.bios) {
                 setBiosStatus("Comprobando BIOS...");
@@ -1754,6 +1769,14 @@ int main()
     };
     if (autoBios) requestBios();
 #endif
+#ifdef RETROU_N64_ENGINE
+    {
+        std::ifstream profiles(library.sd_root + "/retrou/config/n64/GLideN64.downloaded.ini");
+        std::ifstream custom(library.sd_root + "/retrou/config/n64/GLideN64.custom.ini");
+        if (!profiles && !custom)
+            startAssetDownload(library.sd_root, RETROU_CORE_SYSTEM, {}, false, false, false, {}, false, true);
+    }
+#endif
     bool downloadAllMode = false;
     std::vector<std::string> autoTitles;
     if (autoDownload)
@@ -1794,6 +1817,38 @@ int main()
     int sortMode = 0;      // 0 name, 1 region
     int regionFilter = 0;  // 0 all, 1 USA, 2 Europe, 3 Japan
     int alphaFilter = 0;   // 0 = All, 1 = favoritos, 2 = #, 3..28 = A..Z
+    RomSettings screenEffects;
+    const std::string screenEffectsPath = library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/screen.conf";
+    screenEffects.load(screenEffectsPath);
+    int crtFilter = screenEffects.getInt("crt", 0, 0, 1);
+    const int crtRow =
+#ifdef RETROU_N64_ENGINE
+        7;
+#else
+        3;
+#endif
+    const int defaultsRow = crtRow + 1;
+    auto saveCrt = [&] {
+        screenEffects.set("crt", std::to_string(crtFilter));
+        return screenEffects.save(screenEffectsPath);
+    };
+#ifdef RETROU_N64_ENGINE
+    int romMenuIndex = -1;
+    int romMenuRow = 0;
+    bool libraryCheatsOpen = false;
+    N64CheatPanel cheatPanel;
+    RomSettings pictureQuality;
+    const std::string qualityPath = library.sd_root + "/retrou/config/n64/picture.conf";
+    pictureQuality.load(qualityPath);
+    int sharpness = pictureQuality.getInt("sharpness", 2, 0, 3);
+    int outputFilter = pictureQuality.getInt("filter", 0, 0, 1);
+    int edgeFilter = pictureQuality.getInt("edges", 2, 0, 3);
+    int anisotropy = pictureQuality.getInt("anisotropy", 1, 0, 2);
+    auto applyPictureQuality = [&] {
+        n64_video_set_quality(outputFilter, edgeFilter, sharpness, anisotropy, crtFilter);
+    };
+    applyPictureQuality();
+#endif
 
     auto rebuildVisible = [&]() {
         visible.clear();
@@ -2615,6 +2670,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         slotMode = 0;
                         menuChanged = true;
                     }
+                    if (cheatPanel.poll(SDL_GetTicks()) && slotMode == 9) menuChanged = true;
                     if (n64StateFeedback.tick(SDL_GetTicks())) { n64MenuStateError = 0; menuChanged = true; }
                     // Consume pending slot-screen input without activating an
                     // item in the root menu on the completion frame.
@@ -2629,6 +2685,13 @@ core.setPortDevices(n64Devices, slotChannels);
                     if (n64StateFeedback.busy()) {
                         // Finish the current operation before processing menu actions.
                     } else if (buttons & 64) { if (slotMode == 7) { n64Devices = n64OrderBackup; core.setPortDevices(n64Devices, slotChannels); applyControlMaps(); } n64MapCapture = false; if (slotMode) slotMode = 0; else closeMenu = true; menuChanged = true; }
+                    else if (slotMode == 9) {
+                        if (buttons & 2) slotMode = 0;
+                        else if (buttons & 4) cheatPanel.move(-1);
+                        else if (buttons & 8) cheatPanel.move(1);
+                        else if (buttons & 1) cheatPanel.select(true, SDL_GetTicks());
+                        menuChanged |= buttons != 0;
+                    }
                     else if (n64MapCapture) {
                         uint32_t physical = 0;
                         if (mapDevice == 0) physical = core.deviceSources(0);
@@ -2733,13 +2796,13 @@ core.setPortDevices(n64Devices, slotChannels);
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 3) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 17) % 18;
                         else if (slotMode == 5) n64ControlRow = (n64ControlRow + 5) % 6;
-                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 5) % 6;
+                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 6) % 7;
                         menuChanged = true;
                     } else if (buttons & 8) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 1) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 1) % 18;
                         else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 6;
-                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 6;
+                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 7;
                         menuChanged = true;
                     } else if (slotMode == 3 && (buttons & (16 | 32))) {
                         n64ControlPort = (n64ControlPort + (buttons & 32 ? 1 : 3)) % 4;
@@ -2772,6 +2835,10 @@ core.setPortDevices(n64Devices, slotChannels);
                                 n64MapCapture = true; n64MapArmed = false; n64CaptureMode = 1; n64MapUntil = SDL_GetTicks() + 5000;
                             }
                             menuChanged = true;
+                        } else if (coreMenuIndex == 4) {
+                            cheatPanel.open(library.sd_root, library.roms[activeRom].path, true);
+                            slotMode = 9;
+                            menuChanged = true;
                         } else if (coreMenuIndex == 0) {
                             closeMenu = true;
                         } else if (coreMenuIndex == 1 || coreMenuIndex == 2 ||
@@ -2783,7 +2850,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         } else {
                             closeMenu = true;
                             stopGame = true;
-                            n64ExitToSystem = coreMenuIndex == 5;
+                            n64ExitToSystem = coreMenuIndex == 6;
                         }
                     }
                     if (closeMenu) {
@@ -2815,10 +2882,18 @@ core.setPortDevices(n64Devices, slotChannels);
                         N64MenuView view{};
                         view.selected = coreMenuIndex;
                         view.page = slotMode;
+                        if (slotMode == 9) {
+                            view.cheat_count = std::min(6, cheatPanel.count() - cheatPanel.first());
+                            view.cheat_selected = cheatPanel.cursor - cheatPanel.first();
+                            view.cheat_error = cheatPanel.error;
+                            for (int i = 0; i < view.cheat_count; ++i)
+                                std::snprintf(view.cheat_lines[i], sizeof(view.cheat_lines[i]), "%s",
+                                              cheatPanel.label(cheatPanel.first() + i).c_str());
+                        }
                         view.slot = slotIndex;
                         view.state_error = n64MenuStateError;
                         view.thumbnail_generation = n64ThumbnailGeneration;
-                        std::snprintf(view.toast, sizeof(view.toast), "%s", n64StateFeedback.message().c_str());
+                        std::snprintf(view.toast, sizeof(view.toast), "%s", (slotMode == 9 ? cheatPanel.notice : n64StateFeedback.message()).c_str());
                         view.control_port = n64ControlPort;
                         view.capture = n64MapCapture ? n64CaptureMode : 0;
                         view.map_device = mapDevice;
@@ -2947,6 +3022,7 @@ core.setPortDevices(n64Devices, slotChannels);
         }
 
         setNearestFilter(videoFilter == 0);
+        setGameCrt(crtFilter != 0);
 
         const int focusedRom = !visible.empty() && focused >= 0 &&
             focused < static_cast<int>(visible.size()) ? visible[focused] : -1;
@@ -3017,6 +3093,17 @@ core.setPortDevices(n64Devices, slotChannels);
                 libraryTouch = !inGame && !settingsOpen && !sidebarOpen && !searchActive &&
                                !mapMode && !orderMode;
                 const float tx = touch.x, ty = touch.y;
+#ifdef RETROU_N64_ENGINE
+                if (romMenuIndex >= 0) {
+                    libraryTouch = false;
+                    if (!libraryCheatsOpen && tx >= 366 && tx < 914 && ty >= 322 && ty < 434) {
+                        romMenuRow = ty >= 378;
+                        navTrigger |= VPAD_BUTTON_A;
+                    }
+                    else if (!libraryCheatsOpen && (tx < 340 || tx >= 940 || ty < 238 || ty >= 506))
+                        navTrigger |= VPAD_BUTTON_B;
+                } else
+#endif
                 if (!libraryTouch) {
                 if (romOptionsOpen) {
                     if (tx < 155 && ty < 85) navTrigger |= VPAD_BUTTON_B;
@@ -3078,10 +3165,15 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 } else if (settingsOpen && settingsSection >= 0 &&
                            tx >= 350 && tx < 1240 && ty >= 210 && ty < 625) {
-                        const int counts[] = {5, assetItemCount(), controlItemCount(), 5, 3, 1};
+                        int videoItems = 5;
+#ifdef RETROU_N64_ENGINE
+                        videoItems = 9;
+#endif
+                        const int counts[] = {5, assetItemCount(), controlItemCount(), 5, videoItems, 1};
                         settingsItem = std::min(counts[settingsSection] - 1,
                                                 static_cast<int>((ty - 210) /
-                                                    (settingsSection == 2 ? 60 : settingsSection == 1 ? assetRowStep() : 70)));
+                                                    (settingsSection == 2 ? 60 : settingsSection == 1 ? assetRowStep() :
+                                                     settingsSection == 4 ? 43 : 70)));
                         navTrigger |= settingsSection == 1 && settingsItem >= 3 && settingsItem <= 5 ? VPAD_BUTTON_A : VPAD_BUTTON_RIGHT;
                         if (settingsSection == 2 && settingsItem >= (hasSecondCorePort() ? 2 : 1))
                             navTrigger |= VPAD_BUTTON_A;
@@ -3555,7 +3647,13 @@ core.setPortDevices(n64Devices, slotChannels);
                     else if (settingsSection == 1) itemCount = assetItemCount();
                     else if (settingsSection == 2) itemCount = controlItemCount();
                     else if (settingsSection == 3) itemCount = 5;
-                    else if (settingsSection == 4) itemCount = 3;
+                    else if (settingsSection == 4) {
+#ifdef RETROU_N64_ENGINE
+                        itemCount = 9;
+#else
+                        itemCount = 5;
+#endif
+                    }
 
                     if (navTrigger & VPAD_BUTTON_B) {
                         settingsSection = -1; // NAV-5: sección -> raíz de Ajustes
@@ -3568,7 +3666,33 @@ core.setPortDevices(n64Devices, slotChannels);
                         cancelAssetDownloads();
 #endif
                     } else if (navTrigger & VPAD_BUTTON_A) {
-                        if (settingsSection == 0 && settingsItem == 3) {
+                        if (settingsSection == 4 && settingsItem == crtRow) {
+                            const int old = crtFilter;
+                            crtFilter ^= 1;
+                            if (!saveCrt()) { crtFilter = old; error = "No se pudo guardar el filtro CRT"; }
+#ifdef RETROU_N64_ENGINE
+                            applyPictureQuality();
+#endif
+                        } else if (settingsSection == 4 && settingsItem == defaultsRow) {
+#ifdef RETROU_N64_ENGINE
+                            const auto oldQuality = pictureQuality;
+                            const int oldSharp = sharpness, oldEdge = edgeFilter, oldFilter = outputFilter, oldAniso = anisotropy;
+                            pictureQuality.set("sharpness", "2"); pictureQuality.set("edges", "2");
+                            pictureQuality.set("filter", "0"); pictureQuality.set("anisotropy", "1");
+                            if (pictureQuality.save(qualityPath)) {
+                                sharpness = 2; edgeFilter = 2; outputFilter = 0; anisotropy = 1;
+                            } else {
+                                pictureQuality = oldQuality;
+                                sharpness = oldSharp; edgeFilter = oldEdge; outputFilter = oldFilter; anisotropy = oldAniso;
+                                error = "No se pudo guardar la configuración de imagen";
+                            }
+#endif
+                            const int oldCrt = crtFilter; crtFilter = 0;
+                            if (!saveCrt()) { crtFilter = oldCrt; error = "No se pudo guardar el filtro CRT"; }
+#ifdef RETROU_N64_ENGINE
+                            applyPictureQuality();
+#endif
+                        } else if (settingsSection == 0 && settingsItem == 3) {
                             dynamicBg = !dynamicBg;
                             saveViewOptions();
                         } else if (settingsSection == 1 && (settingsItem == 3 || settingsItem == 4)) {
@@ -3581,6 +3705,9 @@ core.setPortDevices(n64Devices, slotChannels);
                         }
 #if defined(RETROU_FBNEO) || defined(RETROU_MSX)
                         else if (settingsSection == 1 && settingsItem == 5) requestBios();
+#elif defined(RETROU_N64_ENGINE)
+                        else if (settingsSection == 1 && settingsItem == 5)
+                            startAssetDownload(library.sd_root, RETROU_CORE_SYSTEM, {}, false, false, false, {}, false, true);
 #endif
                     } else if ((navTrigger & VPAD_BUTTON_LEFT) || (navTrigger & VPAD_BUTTON_RIGHT)) {
                         const int dir = (navTrigger & VPAD_BUTTON_RIGHT) ? 1 : -1;
@@ -3644,6 +3771,30 @@ core.setPortDevices(n64Devices, slotChannels);
                             bootLog((std::string(saved ? "audio_config_saved" : "audio_config_save_failed") +
                                      " rate_mode=" + std::to_string(audioOutput.rateMode) +
                                      " buffer_mode=" + std::to_string(audioOutput.bufferMode)).c_str());
+                        } else if (settingsSection == 4 && settingsItem == crtRow) {
+                            const int old = crtFilter; crtFilter ^= 1;
+                            if (!saveCrt()) { crtFilter = old; error = "No se pudo guardar el filtro CRT"; }
+#ifdef RETROU_N64_ENGINE
+                            applyPictureQuality();
+#endif
+#ifdef RETROU_N64_ENGINE
+                        } else if (settingsSection == 4 && settingsItem >= 3 && settingsItem < crtRow) {
+                            const int oldSharpness = sharpness, oldFilter = outputFilter, oldEdges = edgeFilter, oldAnisotropy = anisotropy;
+                            if (settingsItem == 3) edgeFilter = (edgeFilter + dir + 4) % 4;
+                            if (settingsItem == 4) sharpness = (sharpness + dir + 4) % 4;
+                            if (settingsItem == 5) outputFilter ^= 1;
+                            if (settingsItem == 6) anisotropy = (anisotropy + dir + 3) % 3;
+                            pictureQuality.erase("resolution");
+                            pictureQuality.set("sharpness", std::to_string(sharpness));
+                            pictureQuality.set("filter", std::to_string(outputFilter));
+                            pictureQuality.set("edges", std::to_string(edgeFilter));
+                            pictureQuality.set("anisotropy", std::to_string(anisotropy));
+                            if (!pictureQuality.save(qualityPath)) {
+                                sharpness = oldSharpness; outputFilter = oldFilter; edgeFilter = oldEdges; anisotropy = oldAnisotropy;
+                                error = "No se pudo guardar la configuración de imagen";
+                            }
+                            applyPictureQuality();
+#endif
                         } else if (settingsSection == 4 && settingsItem == 0) {
                             videoAspect = (videoAspect + dir + 3) % 3;
                             saveVideoOptions(library.sd_root, videoAspect, videoScale, videoFilter, videoOutput);
@@ -3680,6 +3831,30 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                     }
                 }
+#ifdef RETROU_N64_ENGINE
+            } else if (romMenuIndex >= 0) {
+                cheatPanel.poll(SDL_GetTicks());
+                if (libraryCheatsOpen) {
+                    if (navTrigger & (VPAD_BUTTON_B | VPAD_BUTTON_X)) libraryCheatsOpen = false;
+                    else if (navTrigger & VPAD_BUTTON_UP) cheatPanel.move(-1);
+                    else if (navTrigger & VPAD_BUTTON_DOWN) cheatPanel.move(1);
+                    else if (navTrigger & VPAD_BUTTON_A) cheatPanel.select(false, SDL_GetTicks());
+                } else if (navTrigger & (VPAD_BUTTON_B | VPAD_BUTTON_X)) {
+                    romMenuIndex = -1;
+                } else if (navTrigger & (VPAD_BUTTON_UP | VPAD_BUTTON_DOWN)) {
+                    romMenuRow ^= 1;
+                } else if ((navTrigger & VPAD_BUTTON_A) && romMenuRow == 1) {
+                    cheatPanel.open(library.sd_root, library.roms[romMenuIndex].path, false);
+                    libraryCheatsOpen = true;
+                } else if (navTrigger & VPAD_BUTTON_A) {
+                    auto &rom = library.roms[romMenuIndex];
+                    rom.favorite = !rom.favorite;
+                    romMenuIndex = -1;
+                    saveFavorites(library, RETROU_CORE_SYSTEM);
+                    if (favoritesOnly || sortMode == 4 || (viewMode != 0 && alphaFilter == 1))
+                        rebuildVisible();
+                }
+#endif
             } else if (searchActive) {
                 if (navTrigger & VPAD_BUTTON_B) {
                     if (!searchQuery.empty()) searchQuery.pop_back();
@@ -3804,10 +3979,15 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
                         } else { restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
                     } else if (navTrigger & VPAD_BUTTON_X) {
+#ifdef RETROU_N64_ENGINE
+                        romMenuIndex = visible[focused];
+                        romMenuRow = 0;
+#else
                         RomEntry &rom = library.roms[visible[focused]];
                         rom.favorite = !rom.favorite;
                         saveFavorites(library, RETROU_CORE_SYSTEM);
                         if (favoritesOnly || sortMode == 4) rebuildVisible();
+#endif
                     } else if (viewMode == 1 &&
                                (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT))) {
                         const int selectedRow = focused - scroll;
@@ -3850,6 +4030,7 @@ core.setPortDevices(n64Devices, slotChannels);
             bootLog("n64_home_menu_disabled_for_launch");
             releaseGx2ForN64();
             n64LastStartupStage = ~0u;
+            cheatPanel.prepareLaunch(library.sd_root, library.roms[activeRom].path);
             if (core.startGame(library.sd_root)) {
                 n64Running = true;
                 bootLog(("n64_session_started rom=" + library.roms[activeRom].path).c_str());
@@ -4348,7 +4529,10 @@ core.setPortDevices(n64Devices, slotChannels);
                         }
                     }
                 } else if (settingsSection == 1) {
-                    const char *labels[7] = {"Carátulas", "Auto-descarga", "Modo", "Descargar portadas (A)", "Descargar backdrops (A)", "Descargar BIOS faltantes (A)", "BIOS al iniciar"};
+                    const char *labels[9] = {"Carátulas", "Auto-descarga", "Modo", "Descargar portadas (A)", "Descargar backdrops (A)", "Descargar BIOS faltantes (A)", "BIOS al iniciar"};
+#ifdef RETROU_N64_ENGINE
+                    labels[5] = "Actualizar perfiles gráficos (A)";
+#endif
                     std::string vals[7] = {showCovers ? "Sí" : "No", autoDownload ? "Sí" : "No",
                                            downloadAllMode ? "Descargar todo" : "Solo faltantes", "", ""};
 #if defined(RETROU_FBNEO) || defined(RETROU_MSX)
@@ -4389,13 +4573,30 @@ core.setPortDevices(n64Devices, slotChannels);
                     if (g_downloading) text::drawText("X  CANCELAR DESCARGAS", 370, 643, 15, muted);
 #endif
                 } else if (settingsSection == 4) {
-                    const char *labels[3] = {"Aspecto", "Escala", "Salida de pantalla"};
+                    const char *labels[9] = {"Aspecto", "Escala", "Salida de pantalla",
+                                             "Antialiasing FXAA", "Nitidez", "Escalado bilineal", "Filtrado anisotrópico", "Filtro CRT", "Por defecto"};
                     const char *outputOpts[3] = {"TV + GamePad", "Solo TV", "Solo GamePad"};
-                    const char *vals[3] = {aspectOpts[videoAspect], scaleOpts[videoScale], outputOpts[videoOutput]};
-                    for (int i = 0; i < 3; ++i) {
-                        const float y = 220.0f + i * 70.0f;
+                    const char *vals[9] = {aspectOpts[videoAspect], scaleOpts[videoScale], outputOpts[videoOutput]};
+                    int videoRows = 5;
+#ifdef RETROU_N64_ENGINE
+                    const char *sharpnessNames[] = {"Desactivada", "Baja", "Media", "Alta"};
+                    const char *edgeNames[] = {"Desactivado", "Suave", "Medio", "Alto"};
+                    const char *anisoNames[] = {"Desactivado", "2×", "4×"};
+                    vals[3] = edgeNames[edgeFilter];
+                    vals[6] = anisoNames[anisotropy];
+                    vals[4] = sharpnessNames[sharpness];
+                    vals[5] = outputFilter ? "Activado" : "Desactivado";
+                    videoRows = 9;
+                    text::drawText("720p · Los filtros se aplican al abrir un juego", 370, 650, 16, muted);
+#else
+                    labels[3] = "Filtro CRT"; labels[4] = "Por defecto";
+#endif
+                    vals[crtRow] = crtFilter ? "Activado" : "Desactivado";
+                    vals[defaultsRow] = "A  Restaurar filtros";
+                    for (int i = 0; i < videoRows; ++i) {
+                        const float y = 220.0f + i * 43.0f;
                         if (settingsItem == i) {
-                            drawRoundRect(356.0f, y - 8.0f, 884.0f, 44.0f, 8.0f, Color{245, 217, 127, 40});
+                            drawRoundRect(356.0f, y - 8.0f, 884.0f, 38.0f, 8.0f, Color{245, 217, 127, 40});
                         }
                         text::drawText((std::string(labels[i]) + ": " + vals[i]).c_str(),
                                        370.0f, y, 22, settingsItem == i ? white : muted);
@@ -4597,10 +4798,44 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText("A  SELECCIONAR    B  CERRAR", 28.0f, 672.0f, 15, muted);
             } else {
                 text::drawText(viewMode == 0
+#ifdef RETROU_N64_ENGINE
+                                   ? "A  JUGAR    X  OPCIONES    Y  VISTA    -  FILTROS    +  AJUSTES"
+                                   : "A  JUGAR    X  OPCIONES    Y  VISTA    -  BUSCAR    +  AJUSTES",
+#else
                                    ? "A  JUGAR    X  FAVORITO    Y  VISTA    -  FILTROS    +  AJUSTES"
                                    : "A  JUGAR    X  FAVORITO    Y  VISTA    -  BUSCAR    +  AJUSTES",
+#endif
                                28.0f, 672.0f, 15, muted);
             }
+
+#ifdef RETROU_N64_ENGINE
+            if (romMenuIndex >= 0) {
+                const auto &rom = library.roms[romMenuIndex];
+                drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 150});
+                if (libraryCheatsOpen) {
+                    drawRoundRect(286, 120, 708, 480, 18, Color{24, 32, 46, 255});
+                    text::drawText("Trucos", 320, 150, 25, white);
+                    for (int i = cheatPanel.first(); i < std::min(cheatPanel.count(), cheatPanel.first() + 6); ++i) {
+                        auto label = text::fitText(cheatPanel.label(i).c_str(), 20, 620);
+                        text::drawText(label.c_str(), 320, 210 + (i - cheatPanel.first()) * 44, 20,
+                                       i == cheatPanel.cursor ? accent : muted);
+                    }
+                    text::drawText("A  SELECCIONAR    B  VOLVER", 320, 501, 16, muted);
+                    if (!cheatPanel.notice.empty()) {
+                        drawRoundRect(310, 536, 660, 42, 10,
+                                      cheatPanel.error ? Color{85, 25, 20, 245} : Color{20, 60, 35, 245});
+                        text::drawText(cheatPanel.notice.c_str(), 326, 546, 18, white);
+                    }
+                } else {
+                drawRoundRect(340.0f, 238.0f, 600.0f, 268.0f, 18.0f, Color{24, 32, 46, 255});
+                text::drawText("Opciones de la ROM", 370.0f, 263.0f, 25, white);
+                drawRoundRect(366.0f, 322.0f + romMenuRow * 56, 548.0f, 56.0f, 8.0f, Color{245, 217, 127, 40});
+                text::drawText(rom.favorite ? "Quitar de favoritos" : "Añadir a favoritos", 389.0f, 338.0f, 22, white);
+                text::drawText("Trucos", 389.0f, 394.0f, 22, white);
+                text::drawText("A  SELECCIONAR    B  VOLVER", 370.0f, 462.0f, 16, muted);
+                }
+            }
+#endif
 
             if (searchActive) {
                 drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 180});
@@ -4696,6 +4931,9 @@ core.setPortDevices(n64Devices, slotChannels);
 
     uiStage(UiStage::Shutdown);
     artLoader.stop();
+#ifdef RETROU_N64_ENGINE
+    cheatPanel.stopDownloads();
+#endif
     stopAssetDownload();
     if (g_uiDevice) {
         SDL_PauseAudioDevice(g_uiDevice, 1);

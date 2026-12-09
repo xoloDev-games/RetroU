@@ -65,6 +65,7 @@ namespace {
 GX2ContextState *s_copy_context;
 GX2ColorBuffer s_shaped[2]; // TV and GamePad may need different integer canvases.
 std::atomic<uint32_t> s_video_options{0};
+std::atomic<unsigned> s_video_quality{1};
 struct LayoutTrace { uint32_t sourceW = 0, sourceH = 0, screenW = 0, screenH = 0, options = ~0u; };
 LayoutTrace s_layout_trace[2];
 std::mutex s_state_restore_mutex;
@@ -190,14 +191,23 @@ void menuOnGraphicsCore(void *argument)
     drawGradient(0, 0, 1280, 720, menuColor(view.background_top),
                  menuColor(view.background));
     if (view.page == 0) {
-        drawRoundRect(390, 150, 500, 420, 18, panel);
+        drawRoundRect(390, 150, 500, 460, 18, panel);
         text::drawText("MENU", 430, 200, 26, white);
         const char *items[] = {"Continuar", "Guardar estado", "Cargar estado",
-                               "Ajustes", "Salir del juego", "Cerrar aplicación"};
-        for (int i = 0; i < 6; ++i)
+                               "Ajustes", "Trucos", "Salir del juego", "Cerrar aplicación"};
+        for (int i = 0; i < 7; ++i)
             text::drawText(items[i], 430, 270 + i * 44, 20,
                            i == view.selected ? accent : muted);
-        text::drawText("A  Aceptar    B  Volver", 430, 535, 15, muted);
+        text::drawText("A  Aceptar    B  Volver", 430, 581, 15, muted);
+    } else if (view.page == 9) {
+        drawRoundRect(286, 120, 708, 480, 18, panel);
+        text::drawText("Trucos", 320, 150, 25, white);
+        for (int i = 0; i < view.cheat_count; ++i) {
+            const auto line = text::fitText(view.cheat_lines[i], 20, 620);
+            text::drawText(line.c_str(), 320, 210 + i * 44, 20,
+                           i == view.cheat_selected ? accent : muted);
+        }
+        text::drawText("A  Seleccionar    B  Volver", 320, 501, 16, muted);
     } else if (view.page == 4) {
         text::drawText("Volviendo a la biblioteca...", 370, 330, 26, white);
     } else if (view.page == 6 || view.page == 7) {
@@ -291,7 +301,8 @@ void menuOnGraphicsCore(void *argument)
         if (view.capture) text::drawText("Suelta botones y pulsa el nuevo boton", 330, 540, 17, accent);
     }
     if (view.toast[0]) {
-        drawRoundRect(280, 618, 720, 48, 12, view.state_error ? Color{85,25,20,245} : Color{20,60,35,245});
+        drawRoundRect(280, 618, 720, 48, 12, (view.page == 9 ? view.cheat_error : view.state_error)
+                      ? Color{85,25,20,245} : Color{20,60,35,245});
         text::drawText(text::fitText(view.toast, 19, 670).c_str(), 305, 631, 19, white);
     }
     endFrame();
@@ -461,6 +472,14 @@ void ui_gfx_scan(GX2ColorBuffer *frame)
 }
 
 void ui_gfx_screens_changed() {}
+extern "C" void n64_video_set_quality(int filter, int edges, int sharpness, int anisotropy, int crt) {
+    s_video_quality.store(1u | (unsigned(filter != 0) << 2) |
+                         (unsigned(edges != 0) << 3) | (unsigned(std::clamp(sharpness, 0, 3)) << 4) |
+                         (unsigned(std::clamp(edges, 0, 3)) << 6) |
+                         (unsigned(std::clamp(anisotropy, 0, 2)) << 8) | (unsigned(crt != 0) << 10),
+                         std::memory_order_relaxed);
+}
+extern "C" unsigned n64_video_quality() { return s_video_quality.load(std::memory_order_relaxed); }
 extern "C" void n64_video_set_options(int aspect, int scale) {
     s_video_options.store(n64VideoOptions(aspect, scale), std::memory_order_relaxed);
 }

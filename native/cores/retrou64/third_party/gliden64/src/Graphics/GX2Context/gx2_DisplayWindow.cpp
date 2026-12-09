@@ -11,8 +11,9 @@ class DisplayWindowGX2 : public DisplayWindow
 private:
 	bool _start() override {
 		m_bFullscreen = false;
-		m_screenWidth = config.video.windowedWidth;
-		m_screenHeight = config.video.windowedHeight;
+        // Fixed 720-line render canvas. Scanout follows the Wii U display mode.
+        m_screenWidth = 960;
+        m_screenHeight = 720;
 		m_screenRefresh = 60;
 		_setBufferSize();
 		return true;
