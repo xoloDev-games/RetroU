@@ -1,3 +1,6 @@
+#if !defined(RETROU_N64_ENGINE) && !defined(RETROU_MSX) && !defined(RETROU_ATARI_MULTI)
+#define RETROU_VIDEO_FILTERS 1
+#endif
 #include "atari_family.hpp"
 #include "n64/state_feedback.hpp"
 #include "action_mapping.hpp"
@@ -1824,10 +1827,23 @@ int main()
     const int crtRow =
 #ifdef RETROU_N64_ENGINE
         7;
+#elif defined(RETROU_VIDEO_FILTERS)
+        6;
 #else
         3;
 #endif
     const int defaultsRow = crtRow + 1;
+#ifdef RETROU_VIDEO_FILTERS
+    int gameSampling = screenEffects.getInt("sampling", 0, 0, 1);
+    int gameSharpness = screenEffects.getInt("sharpness", 0, 0, 3);
+    int gameFxaa = screenEffects.getInt("fxaa", 0, 0, 1);
+    auto saveGameFilters = [&] {
+        screenEffects.set("sampling", std::to_string(gameSampling));
+        screenEffects.set("sharpness", std::to_string(gameSharpness));
+        screenEffects.set("fxaa", std::to_string(gameFxaa));
+        return screenEffects.save(screenEffectsPath);
+    };
+#endif
     auto saveCrt = [&] {
         screenEffects.set("crt", std::to_string(crtFilter));
         return screenEffects.save(screenEffectsPath);
@@ -3023,6 +3039,9 @@ core.setPortDevices(n64Devices, slotChannels);
 
         setNearestFilter(videoFilter == 0);
         setGameCrt(crtFilter != 0);
+#ifdef RETROU_VIDEO_FILTERS
+        setGameFilters(gameSampling, gameFxaa != 0, gameSharpness);
+#endif
 
         const int focusedRom = !visible.empty() && focused >= 0 &&
             focused < static_cast<int>(visible.size()) ? visible[focused] : -1;
@@ -3165,7 +3184,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 } else if (settingsOpen && settingsSection >= 0 &&
                            tx >= 350 && tx < 1240 && ty >= 210 && ty < 625) {
-                        int videoItems = 5;
+                        int videoItems = defaultsRow + 1;
 #ifdef RETROU_N64_ENGINE
                         videoItems = 9;
 #endif
@@ -3651,7 +3670,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_N64_ENGINE
                         itemCount = 9;
 #else
-                        itemCount = 5;
+                        itemCount = defaultsRow + 1;
 #endif
                     }
 
@@ -3674,6 +3693,16 @@ core.setPortDevices(n64Devices, slotChannels);
                             applyPictureQuality();
 #endif
                         } else if (settingsSection == 4 && settingsItem == defaultsRow) {
+#ifdef RETROU_VIDEO_FILTERS
+                            const auto oldEffects = screenEffects;
+                            const int oldSampling = gameSampling, oldSharpness = gameSharpness, oldFxaa = gameFxaa;
+                            gameSampling = gameSharpness = gameFxaa = 0;
+                            if (!saveGameFilters()) {
+                                screenEffects = oldEffects;
+                                gameSampling = oldSampling; gameSharpness = oldSharpness; gameFxaa = oldFxaa;
+                                error = "No se pudieron guardar los filtros";
+                            }
+#endif
 #ifdef RETROU_N64_ENGINE
                             const auto oldQuality = pictureQuality;
                             const int oldSharp = sharpness, oldEdge = edgeFilter, oldFilter = outputFilter, oldAniso = anisotropy;
@@ -3771,6 +3800,19 @@ core.setPortDevices(n64Devices, slotChannels);
                             bootLog((std::string(saved ? "audio_config_saved" : "audio_config_save_failed") +
                                      " rate_mode=" + std::to_string(audioOutput.rateMode) +
                                      " buffer_mode=" + std::to_string(audioOutput.bufferMode)).c_str());
+#ifdef RETROU_VIDEO_FILTERS
+                        } else if (settingsSection == 4 && settingsItem >= 3 && settingsItem < crtRow) {
+                            const auto oldEffects = screenEffects;
+                            const int oldSampling = gameSampling, oldSharpness = gameSharpness, oldFxaa = gameFxaa;
+                            if (settingsItem == 3) gameSampling ^= 1;
+                            if (settingsItem == 4) gameSharpness = (gameSharpness + dir + 4) % 4;
+                            if (settingsItem == 5) gameFxaa ^= 1;
+                            if (!saveGameFilters()) {
+                                screenEffects = oldEffects;
+                                gameSampling = oldSampling; gameSharpness = oldSharpness; gameFxaa = oldFxaa;
+                                error = "No se pudieron guardar los filtros";
+                            }
+#endif
                         } else if (settingsSection == 4 && settingsItem == crtRow) {
                             const int old = crtFilter; crtFilter ^= 1;
                             if (!saveCrt()) { crtFilter = old; error = "No se pudo guardar el filtro CRT"; }
@@ -4577,7 +4619,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                              "Antialiasing FXAA", "Nitidez", "Escalado bilineal", "Filtrado anisotrópico", "Filtro CRT", "Por defecto"};
                     const char *outputOpts[3] = {"TV + GamePad", "Solo TV", "Solo GamePad"};
                     const char *vals[9] = {aspectOpts[videoAspect], scaleOpts[videoScale], outputOpts[videoOutput]};
-                    int videoRows = 5;
+                    int videoRows = defaultsRow + 1;
 #ifdef RETROU_N64_ENGINE
                     const char *sharpnessNames[] = {"Desactivada", "Baja", "Media", "Alta"};
                     const char *edgeNames[] = {"Desactivado", "Suave", "Medio", "Alto"};
@@ -4588,6 +4630,13 @@ core.setPortDevices(n64Devices, slotChannels);
                     vals[5] = outputFilter ? "Activado" : "Desactivado";
                     videoRows = 9;
                     text::drawText("720p · Los filtros se aplican al abrir un juego", 370, 650, 16, muted);
+#elif defined(RETROU_VIDEO_FILTERS)
+                    const char *sharpnessNames[] = {"Desactivada", "Baja", "Media", "Alta"};
+                    labels[3] = "Escalado"; vals[3] = gameSampling ? "Bilineal" : "Nítido";
+                    labels[4] = "Nitidez"; vals[4] = sharpnessNames[gameSharpness];
+                    labels[5] = "Antialiasing FXAA"; vals[5] = gameFxaa ? "Activado" : "Desactivado";
+                    labels[6] = "Filtro CRT"; labels[7] = "Por defecto";
+                    text::drawText("Filtros solo para el juego · IZQ/DER para cambiar", 370, 650, 16, muted);
 #else
                     labels[3] = "Filtro CRT"; labels[4] = "Por defecto";
 #endif

@@ -66,6 +66,9 @@ GX2Sampler g_sampler{};
 GX2Sampler g_samplerNearest{};
 bool g_nearest = false;
 bool g_gameCrt = false;
+int g_gameSampling = -1;
+bool g_gameFxaa = false;
+int g_gameSharpness = 0;
 bool g_ready = false;
 bool g_ownsWhb = false;
 bool g_inFrame = false;
@@ -263,9 +266,13 @@ void flushFrame()
             const uint32_t unit =
                 g_textureGroup.pixelShader->samplerVars[0].location;
             GX2SetPixelTexture(&record->texture, unit);
-            GX2SetPixelSampler(g_nearest ? &g_samplerNearest : &g_sampler, unit);
+            const bool nearest = record->gameFrame && g_gameSampling >= 0
+                ? (g_gameSampling == 0 && !g_gameFxaa) : g_nearest;
+            GX2SetPixelSampler(nearest ? &g_samplerNearest : &g_sampler, unit);
             const float effects[4] = {record->gameFrame && g_gameCrt ? 1.0f : 0.0f,
-                                      static_cast<float>(record->height), 0.0f, 0.0f};
+                                      static_cast<float>(record->height),
+                                      record->gameFrame && g_gameFxaa ? 1.0f : 0.0f,
+                                      record->gameFrame ? float(g_gameSharpness) * 0.2f : 0.0f};
             for (uint32_t i = 0; i < g_textureGroup.pixelShader->uniformVarCount; ++i) {
                 const auto &uniform = g_textureGroup.pixelShader->uniformVars[i];
                 if (std::strcmp(uniform.name, "uEffects") == 0)
@@ -646,6 +653,11 @@ void drawTextureContain(Texture texture, float x, float y, float w, float h)
 void setScissor(int, int, int, int) {}
 void clearScissor() {}
 void setGameCrt(bool enabled) { g_gameCrt = enabled; }
+void setGameFilters(int sampling, bool fxaa, int sharpness) {
+    g_gameSampling = std::clamp(sampling, -1, 1);
+    g_gameFxaa = fxaa;
+    g_gameSharpness = std::clamp(sharpness, 0, 3);
+}
 
 void setNearestFilter(bool on) { g_nearest = on; }
 

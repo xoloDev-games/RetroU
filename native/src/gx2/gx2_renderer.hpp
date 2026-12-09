@@ -95,5 +95,7 @@ void clearScissor();
 void setNearestFilter(bool on);
 // Applies only to textures uploaded through uploadFrame().
 void setGameCrt(bool enabled);
+// Sampling: -1 inherits the UI sampler, 0 nearest, 1 bilinear.
+void setGameFilters(int sampling, bool fxaa, int sharpness);
 
 } // namespace retrou::gx2

@@ -476,5 +476,5 @@ Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT ve
 |---|---|---|
 | VIDEO-DEFAULTS | Restaurar calidad N64 sin cambiar aspecto/escala/salida | 🔧 pendiente de hardware |
 | VIDEO-CRT | CRT opcional en las siete apps | 🔧 pendiente de hardware |
-| VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | 🔧 autorizado |
+| VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | 🔧 implementado en codex/libretro-video-filters, pendiente Wii U |
 | UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | ⬜ fase siguiente |

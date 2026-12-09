@@ -1,6 +1,6 @@
 # RetroU
 
-**RetroU v0.7.0** incorpora RetroU64 al set de siete apps.
+**RetroU v0.7.0** añade trucos, perfiles gráficos y opciones de vídeo N64, además de CRT en las siete apps.
 `bash native/build-retrou.sh` compila el conjunto.
 [Novedades y pruebas](docs/release-notes-v0.7.0.md).
 
@@ -277,3 +277,6 @@ Corrección posterior N64-20 en `codex/n64-video-options`: conecta aspecto y esc
 N64 ofrece «Por defecto» en Ajustes → Vídeo. Restaura FXAA Medio, nitidez Media, bilineal desactivado, anisotropía 2× y CRT desactivado. Conserva aspecto, escala y salida de pantalla. Las instalaciones nuevas usan esa calidad; las configuraciones existentes se conservan hasta restaurarlas. CRT está disponible en las siete apps, solo sobre el juego, con líneas de barrido y viñeta ligera. Se guarda por app en `config/<sistema>/screen.conf`. No cambia partidas ni aparece en el menú rápido.
 
 Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT verificadas localmente; los nuevos valores, CRT y anisotropía requieren prueba visual en Wii U.
+
+
+Rama `codex/libretro-video-filters`: NES/SNES/GBA/FBNeo incorporan Nítido/Bilineal, nitidez ajustable, FXAA opcional y «Por defecto» (Nítido y efectos desactivados), con persistencia por app. CRT sigue disponible en las siete apps. Solo afecta al juego; conserva aspecto/escala/salida y datos. Set de siete pares compilado y shader verificado; nueva tanda pendiente de Wii U. Uso y suite: `docs/video-filters.md`. No incluida en v0.7.0.
