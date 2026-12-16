@@ -196,6 +196,7 @@ private:
     NearUnityAudio near_unity_audio_;
     unsigned perf_frames_ = 0;
     double perf_run_ms_ = 0, perf_max_ms_ = 0, perf_audio_wait_ms_ = 0;
+    unsigned perf_audio_drops_ = 0;
     double core_fps_ = 60;
     FrameClock frame_clock_;
     bool frontend_paused_ = true, render_enabled_ = true;

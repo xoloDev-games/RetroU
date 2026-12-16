@@ -200,6 +200,12 @@ void scanDirectory(Library &library, const std::string &root, const std::string 
         if (library.normalize_names && previous != path) rom.previous_path = previous;
         rom.system = system; rom.platform = platform; rom.driver = driver;
         if (system == "msx" && endsWithNoCase(name, ".mx2")) rom.platform = "msx2";
+        // GBA: la plataforma GB/GBC viene de la extension, no de la carpeta;
+        // roms/gba sigue admitiendo .gb/.gbc por compatibilidad.
+        if (system == "gba") {
+            if (endsWithNoCase(name, ".gbc")) rom.platform = "gbc";
+            else if (endsWithNoCase(name, ".gb")) rom.platform = "gb";
+        }
         if (system == "fbneo") {
             rom.players = platform == "pocket" ? 1 : 2;
             const bool rawPocket = rawPocketExtension(name);
@@ -355,6 +361,7 @@ void scanRoms(Library &library, const std::string &system, bool normalizeNames)
     };
     if (system == "atari") { scan("atari2600", "atari2600"); scan("atari5200", "atari5200"); scan("atari7800", "atari7800"); }
     else if (system == "fbneo") { scan("neogeo", "neogeo"); scan("pocket", "pocket"); scan("cps", "cps"); }
+    else if (system == "gba") { scan("gba", "gba"); scan("gb", "gb"); scan("gbc", "gbc"); }
     else scan(system, system);
     std::set<std::string> subordinate;
     for (const auto &rom : library.roms) {
@@ -440,11 +447,14 @@ void migrateNormalizedRomData(Library &library, const std::string &system)
             }
             if (system == "n64") continue; // Not64 data uses the ROM's own identity.
             const bool hashed = system == "msx" || system == "fbneo" ||
-                (system == "atari2600" && rom.platform != "atari2600");
+                (system == "atari2600" && rom.platform != "atari2600") ||
+                (system == "gba" && rom.platform != "gba");
             const std::string save = library.sd_root + "/retrou/saves/" + dataSystem + "/save/";
             const std::string snap = library.sd_root + "/retrou/snap/" + system + "/";
-            const std::string oldSave = save + ((system == "msx" || system == "fbneo") ? rom.platform + "/" + oldHash + "/" : "");
-            const std::string newSave = save + ((system == "msx" || system == "fbneo") ? rom.platform + "/" + hash + "/" : "");
+            const bool hashedSave = system == "msx" || system == "fbneo" ||
+                (system == "gba" && rom.platform != "gba");
+            const std::string oldSave = save + (hashedSave ? rom.platform + "/" + oldHash + "/" : "");
+            const std::string newSave = save + (hashedSave ? rom.platform + "/" + hash + "/" : "");
             for (const char *suffix : {".srm", ".srm.bak"}) copy(oldSave + stem(old) + suffix, newSave + stem(rom.path) + suffix);
             for (int slot = 1; slot <= 4; ++slot) for (const char *suffix : {".state", ".png"}) {
                 const std::string oldStem = hashed ? rom.platform + "-" + oldHash : stem(old);
@@ -469,13 +479,17 @@ const char *platformLabel(const std::string &platform)
     if (platform == "pocket") return "Pocket";
     if (platform == "neogeo") return "Neo Geo";
     if (platform == "arcade") return "Arcade";
+    if (platform == "gba") return "GBA";
+    if (platform == "gbc") return "Game Boy Color";
+    if (platform == "gb") return "Game Boy";
     if (platform == "msx2") return "MSX2";
     return "MSX";
 }
 
 std::string romAssetTitle(const RomEntry &rom)
 {
-    return rom.system == "fbneo" || rom.system == "msx" || (rom.system == "atari" && rom.platform != "atari2600") ? rom.platform + "|" + rom.title : rom.title;
+    return rom.system == "fbneo" || rom.system == "msx" || (rom.system == "atari" && rom.platform != "atari2600") ||
+           (rom.system == "gba" && rom.platform != "gba") ? rom.platform + "|" + rom.title : rom.title;
 }
 
 std::string coverPath(const std::string &sdRoot, const std::string &system,
@@ -489,6 +503,7 @@ std::string coverPath(const std::string &sdRoot, const std::string &system,
     if (system == "fbneo" && split != std::string::npos) { resource = "fb-" + title.substr(0, split); actual = title.substr(split + 1); }
     if (system == "atari2600" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
     if (system == "msx" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
+    if (system == "gba" && split != std::string::npos) { resource = title.substr(0, split); actual = title.substr(split + 1); }
     const std::string safe = assetFileStem(actual);
     return joinPath(joinPath(joinPath(sdRoot, "retrou"), "thumbnails"), resource) + "/" + safe + ".png";
 }
