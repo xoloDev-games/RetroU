@@ -2254,6 +2254,7 @@ core.setPortDevices(n64Devices, slotChannels);
     N64StateFeedback n64StateFeedback;
     int n64ThumbnailGeneration = 0;
     bool n64ExitToSystem = false;
+    bool n64RestartPending = false;
     int n64MenuStateError = 0;
     bool n64MapCapture = false, n64MapArmed = false;
     int n64CaptureShown = -1;
@@ -2553,8 +2554,8 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         setOutputMode(videoOutput);
         beginFrame(kThemes[themeIndex].bgBottom);
-        text::drawText("Volviendo a la biblioteca...", 370.0f, 330.0f, 28,
-                       Color{255, 255, 255, 255});
+        text::drawText(n64RestartPending ? "Reiniciando..." : "Volviendo a la biblioteca...",
+                       370.0f, 330.0f, 28, Color{255, 255, 255, 255});
         endFrame();
         GX2DrawDone();
         GX2WaitForVsync();
@@ -2812,13 +2813,13 @@ core.setPortDevices(n64Devices, slotChannels);
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 3) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 17) % 18;
                         else if (slotMode == 5) n64ControlRow = (n64ControlRow + 5) % 6;
-                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 6) % 7;
+                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 7) % 8;
                         menuChanged = true;
                     } else if (buttons & 8) {
                         if (slotMode == 1 || slotMode == 2) slotIndex = (slotIndex + 1) % 4;
                         else if (slotMode == 3) n64ControlRow = (n64ControlRow + 1) % 18;
                         else if (slotMode == 5) n64ControlRow = (n64ControlRow + 1) % 6;
-                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 7;
+                        else if (slotMode == 0) coreMenuIndex = (coreMenuIndex + 1) % 8;
                         menuChanged = true;
                     } else if (slotMode == 3 && (buttons & (16 | 32))) {
                         n64ControlPort = (n64ControlPort + (buttons & 32 ? 1 : 3)) % 4;
@@ -2863,16 +2864,21 @@ core.setPortDevices(n64Devices, slotChannels);
                             if (slotMode == 5) { optionsRom = activeRom; editedOptions.load(optionsPath(activeRom)); n64ControlRow = 0; }
                             slotIndex = 0;
                             menuChanged = true;
+                        } else if (coreMenuIndex == 5) {
+                            // RST-2: reinicio orquestado = stop + join + start con la misma ROM.
+                            n64RestartPending = true;
+                            closeMenu = true;
+                            stopGame = true;
                         } else {
                             closeMenu = true;
                             stopGame = true;
-                            n64ExitToSystem = coreMenuIndex == 6;
+                            n64ExitToSystem = coreMenuIndex == 7;
                         }
                     }
                     if (closeMenu) {
                         if (stopGame) {
                             N64MenuView loading{};
-                            loading.page = 4;
+                            loading.page = n64RestartPending ? 10 : 4;
                             loading.output_mode = videoOutput;
                             const Color colors[3] = {kThemes[themeIndex].bgTop,
                                                      kThemes[themeIndex].bgBottom,
@@ -2986,17 +2992,26 @@ core.setPortDevices(n64Devices, slotChannels);
             n64MenuVisible = false;
             coreMenu = false;
             n64NeedsGx2Restore = true;
-            inGame = false;
-            core.unloadGame();
-            activeRom = -1;
-            OSEnableHomeButtonMenu(TRUE);
-            restoreGlobalControls();
-            bootLog(("n64_session_finished result=" + std::to_string(result)).c_str());
+            if (n64RestartPending) {
+                // RST-2: conservar la ROM y relanzar sin volver a la biblioteca.
+                // El flujo n64LaunchPending repite releaseGx2ForN64 + startGame
+                // con la misma ROM (ruta verificada de una segunda ROM).
+                bootLog(("n64_session_finished_for_restart result=" + std::to_string(result)).c_str());
+                n64LaunchPending = true;
+            } else {
+                inGame = false;
+                core.unloadGame();
+                activeRom = -1;
+                OSEnableHomeButtonMenu(TRUE);
+                restoreGlobalControls();
+                bootLog(("n64_session_finished result=" + std::to_string(result)).c_str());
+            }
         }
         if (n64NeedsGx2Restore && !restoreGx2AfterN64()) {
             bootLog("n64_gx2_restore_failed");
             break;
         }
+        n64RestartPending = false;
         if (n64ExitToSystem) {
             n64ExitToSystem = false;
             bootLog("n64_menu_exit_application");
@@ -3134,8 +3149,8 @@ core.setPortDevices(n64Devices, slotChannels);
                     if (slotMode != 0 && tx >= 315 && tx < 965 && ty >= 195 && ty < 555) {
                         slotIndex = std::min(3, static_cast<int>((ty - 195) / 88));
                         navTrigger |= VPAD_BUTTON_A;
-                    } else if (slotMode == 0 && tx >= 390 && tx < 890 && ty >= 260 && ty < 480) {
-                        coreMenuIndex = std::min(5, static_cast<int>((ty - 260) / 44));
+                    } else if (slotMode == 0 && tx >= 390 && tx < 890 && ty >= 260 && ty < 568) {
+                        coreMenuIndex = std::min(6, static_cast<int>((ty - 260) / 44));
                         navTrigger |= VPAD_BUTTON_A;
                     }
                 } else if (mapMode && profileMode && tx >= 120 && tx < 930 && ty >= 190 && ty < 460) {
@@ -3328,9 +3343,9 @@ core.setPortDevices(n64Devices, slotChannels);
                             slotMode = 0;
                         }
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
-                        coreMenuIndex = (coreMenuIndex + 1) % 6;
+                        coreMenuIndex = (coreMenuIndex + 1) % 7;
                     } else if (navTrigger & VPAD_BUTTON_UP) {
-                        coreMenuIndex = (coreMenuIndex + 5) % 6;
+                        coreMenuIndex = (coreMenuIndex + 5) % 7;
                     } else if (navTrigger & VPAD_BUTTON_A) {
                         if (coreMenuIndex == 0) {
                             coreMenu = false;
@@ -3353,6 +3368,27 @@ core.setPortDevices(n64Devices, slotChannels);
                             mapTop = 0;
                             mapDevice = 0;
                             mapCapture = 0;
+                        } else if (coreMenuIndex == 4) {
+                            // RST-1: reinicio por recarga completa (patrón @restart).
+                            beginFrame(kThemes[themeIndex].bgBottom);
+                            text::drawText("Reiniciando...", 370.0f, 330.0f,
+                                           28, Color{255, 255, 255, 255});
+                            endFrame();
+                            const int index = activeRom;
+                            core.unloadGame();
+                            error.clear();
+                            if (prepareRomOptions(index) && core.loadGame(library.roms[index].path, error)) {
+                                coreMenu = false;
+                                core.setInputEnabled(false);
+                                waitingRelease = true;
+                            } else {
+                                bootLog("core_menu_restart_failed");
+                                inGame = false;
+                                coreMenu = false;
+                                activeRom = -1;
+                                restoreGlobalControls();
+                                OSEnableHomeButtonMenu(TRUE);
+                            }
                         } else {
                             beginFrame(kThemes[themeIndex].bgBottom);
                             text::drawText("Volviendo a la biblioteca...", 370.0f, 330.0f,
@@ -3364,7 +3400,7 @@ core.setPortDevices(n64Devices, slotChannels);
                             activeRom = -1;
                             restoreGlobalControls();
                             OSEnableHomeButtonMenu(TRUE);
-                            if (coreMenuIndex == 5) SYSLaunchMenu();
+                            if (coreMenuIndex == 6) SYSLaunchMenu();
                         }
                     } else if (navTrigger & VPAD_BUTTON_B) {
                         coreMenu = false;
@@ -4226,15 +4262,15 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                     text::drawText("A  Aceptar    B  Volver", 330.0f, 570.0f, 15, muted);
                 } else {
-                    drawRoundRect(390.0f, 150.0f, 500.0f, 420.0f, 18.0f, panel);
+                    drawRoundRect(390.0f, 150.0f, 500.0f, 464.0f, 18.0f, panel);
                     text::drawText("MENU", 430.0f, 200.0f, 26, white);
-                    const char *items[6] = {"Continuar", "Guardar estado", "Cargar estado",
-                                            "Ajustes", "Salir del juego", "Cerrar aplicación"};
-                    for (int i = 0; i < 6; ++i) {
+                    const char *items[7] = {"Continuar", "Guardar estado", "Cargar estado",
+                                            "Ajustes", "Reiniciar", "Salir del juego", "Cerrar aplicación"};
+                    for (int i = 0; i < 7; ++i) {
                         text::drawText(items[i], 430.0f, 270.0f + i * 44.0f, 20,
                                        coreMenuIndex == i ? accent : muted);
                     }
-                    text::drawText("A  Aceptar    B  Volver", 430.0f, 535.0f, 15, muted);
+                    text::drawText("A  Aceptar    B  Volver", 430.0f, 579.0f, 15, muted);
                 }
             }
         } else if (romOptionsOpen) {

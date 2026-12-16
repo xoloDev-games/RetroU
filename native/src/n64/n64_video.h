@@ -11,7 +11,7 @@ void n64_video_release();
 
 typedef struct {
     int selected;
-    int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options, 9: cheats */
+    int page; /* 0: main, 1: save, 2: load, 3: controls, 4: loading, 5: game options, 9: cheats, 10: restarting */
     int slot;
     int state_error;
     int thumbnail_generation;

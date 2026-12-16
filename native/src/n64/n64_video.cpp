@@ -162,7 +162,7 @@ void menuOnGraphicsCore(void *argument)
             return;
         }
         const char *labels[] = {"MENU", "Continuar", "Guardar estado", "Cargar estado",
-                                "Controles", "Salir del juego", "Cerrar aplicación",
+                                "Controles", "Reiniciar", "Salir del juego", "Cerrar aplicación",
                                 "A  Aceptar    B  Volver",
                                 "Slot 1", "Slot 2", "Slot 3", "Slot 4",
                                 "Los controles se configuran en Ajustes"};
@@ -172,6 +172,7 @@ void menuOnGraphicsCore(void *argument)
         text::prewarm("Cargar estado", 26);
         text::prewarm("Controles", 26);
         text::prewarm("Volviendo a la biblioteca...", 26);
+        text::prewarm("Reiniciando...", 26);
         text::prewarm("A  Aceptar    B  Volver", 15);
         text::prewarm("No se pudo guardar el estado", 18);
         s_menu_ready = true;
@@ -191,14 +192,14 @@ void menuOnGraphicsCore(void *argument)
     drawGradient(0, 0, 1280, 720, menuColor(view.background_top),
                  menuColor(view.background));
     if (view.page == 0) {
-        drawRoundRect(390, 150, 500, 460, 18, panel);
+        drawRoundRect(390, 150, 500, 504, 18, panel);
         text::drawText("MENU", 430, 200, 26, white);
         const char *items[] = {"Continuar", "Guardar estado", "Cargar estado",
-                               "Ajustes", "Trucos", "Salir del juego", "Cerrar aplicación"};
-        for (int i = 0; i < 7; ++i)
+                               "Ajustes", "Trucos", "Reiniciar", "Salir del juego", "Cerrar aplicación"};
+        for (int i = 0; i < 8; ++i)
             text::drawText(items[i], 430, 270 + i * 44, 20,
                            i == view.selected ? accent : muted);
-        text::drawText("A  Aceptar    B  Volver", 430, 581, 15, muted);
+        text::drawText("A  Aceptar    B  Volver", 430, 625, 15, muted);
     } else if (view.page == 9) {
         drawRoundRect(286, 120, 708, 480, 18, panel);
         text::drawText("Trucos", 320, 150, 25, white);
@@ -208,8 +209,9 @@ void menuOnGraphicsCore(void *argument)
                            i == view.cheat_selected ? accent : muted);
         }
         text::drawText("A  Seleccionar    B  Volver", 320, 501, 16, muted);
-    } else if (view.page == 4) {
-        text::drawText("Volviendo a la biblioteca...", 370, 330, 26, white);
+    } else if (view.page == 4 || view.page == 10) {
+        text::drawText(view.page == 10 ? "Reiniciando..." : "Volviendo a la biblioteca...",
+                       370, 330, 26, white);
     } else if (view.page == 6 || view.page == 7) {
         text::drawText(view.page == 7 ? "Orden de mandos" : "Controles", 48, 22, 36, white);
         text::drawText(view.page == 7 ? "Pulsa A en cada mando para unirte una sola vez" :

@@ -477,4 +477,28 @@ Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT ve
 | VIDEO-DEFAULTS | Restaurar calidad N64 sin cambiar aspecto/escala/salida | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-CRT | CRT opcional en las siete apps | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | ✅ 2026-12-08: filtros confirmados por el usuario |
-| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | ⬜ fase siguiente |
+| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | 🔧 codex/stable-updater (2026-12-16): motor ya localizados en el árbol; faltan commit, UI, recover al arranque, suite host y prueba Wii U |
+
+---
+
+## Ronda v0.8.x posterior a v0.8.0 — autorizada 2026-12-16
+
+El usuario autoriza tres tandas sobre main v0.8.0 (c73fb19), sin operar Cemu,
+escribir en SD, publicar release ni hibernar. Solo WUHB/Aroma como validación
+física (REL-4 descartado). Decisiones del usuario: reinicio Libretro por
+recarga completa (unloadGame + prepareRomOptions + loadGame, patrón
+«Reiniciar y aplicar»); autoupdater en una nueva sección de Ajustes; GB/GBC
+con soporte completo separado (plataforma propia, datos sin colisiones).
+
+| ID | Actividad | Estado |
+|---|---|---|
+| RST-1 | «Reiniciar» en el menú rápido antes de «Salir del juego» en las seis apps Libretro, por recarga completa sin volver a biblioteca | ⬜ rama codex/menu-restart |
+| RST-2 | «Reiniciar» en el menú rápido N64: stop+join+start conservando la ROM, sin reset in-engine | ⬜ rama codex/menu-restart |
+| GBA-PERF-1 | Tirones GBA: instrumentación estilo FBNeo (tiempo de run, esperas de cola, queued ms) y corrección con evidencia | ⬜ rama codex/gba-perf |
+| GBA-GB-1 | GB/GBC en RetroU GBA con plataforma propia: portadas de los catálogos Game Boy/Color y datos/estados sin colisiones (identidad por hash, patrón FBNeo/Atari) | ⬜ rama codex/gba-perf |
+
+Notas de investigación: el escáner ya admite `.gb/.gbc` en roms/gba y el build
+de mGBA tiene M_CORE_GB=ON con autodetección por contenido, así que la ejecución
+ya es posible; lo pendiente es el soporte correcto de assets y datos. El motor
+del updater está sin probar; verificación remota del 2026-12-16: release latest
+v0.8.0 compatible con `parseRelease`.
