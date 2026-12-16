@@ -1,0 +1,13 @@
+RetroU update HTTPS trust store
+
+Mozilla CA Root Certificates, extracted by curl mk-ca-bundle.pl.
+Source: https://curl.se/ca/cacert.pem
+Certificate data date: 2026-12-03
+Downloaded: 2026-12-08
+SHA-256: e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12
+Embedded without altering certificate data in native/src/update_ca_bundle.hpp.
+
+Mozilla certificate data is available under the Mozilla Public License 2.0.
+License: https://www.mozilla.org/MPL/2.0/
+The copyright and provenance comments from the extracted bundle are preserved.
+This trust store contains public CA certificates, not emulator firmware or keys.

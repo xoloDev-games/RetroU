@@ -167,6 +167,8 @@ add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     src/gx2/retrou_data.cpp
     src/wpad_input.cpp
     src/retrou_assets.cpp
+    src/updater.cpp
+    src/updater_http.cpp
     src/n64/n64_engine.c
     src/n64/n64_report.c
     src/n64/n64_states.c
@@ -444,6 +446,8 @@ function(add_gx2_retrou target system label app_name core)
         src/rpl_core.cpp
         src/rpl_loader.cpp
         src/retrou_assets.cpp
+        src/updater.cpp
+        src/updater_http.cpp
         ${RETRO_COMMON_SOURCES}
         "${FONT_REGULAR_OBJ}"
         "${ICON_OBJ_${system}}"
