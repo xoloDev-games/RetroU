@@ -378,12 +378,11 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
     while (SDL_GetQueuedAudioSize(audio_device_) > target_bytes &&
            SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING &&
            SDL_GetTicks() - wait_start < 100u) SDL_Delay(1);
-#ifdef RETROU_FBNEO
     perf_audio_wait_ms_ += SDL_GetTicks() - wait_start;
-#endif
     /* Recover if the output device stalled rather than growing without bound. */
     const uint32_t max_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u / 2u;
     if (SDL_GetQueuedAudioSize(audio_device_) > max_bytes) {
+        ++perf_audio_drops_;
 #ifdef RETROU_FBNEO
         log("FBNeo audio: dispositivo sin consumir; no se anaden muestras a una cola mayor de 500 ms");
         return;
@@ -1080,6 +1079,7 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
     log("retro_load_game ok");
     game_loaded_ = true;
     perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
+    perf_audio_drops_ = 0;
     input_diag_pending_ = true;
     loadSram();
 
@@ -1222,9 +1222,7 @@ void RplCore::runFrame()
         log("retro_run before " + std::to_string(frame_count));
     }
     if (run_) {
-#ifdef RETROU_FBNEO
         const auto started = SDL_GetPerformanceCounter();
-#endif
 #ifdef RETROU_FBNEO
         const uint64_t nowUs = static_cast<uint64_t>(started * 1000000.0 / SDL_GetPerformanceFrequency());
         const unsigned steps = frame_clock_.due(nowUs, core_fps_);
@@ -1244,17 +1242,33 @@ void RplCore::runFrame()
             run_();
         }
         render_enabled_ = true;
-        const double ms = (SDL_GetPerformanceCounter() - started) * 1000.0 / SDL_GetPerformanceFrequency();
-        perf_run_ms_ += ms; perf_max_ms_ = std::max(perf_max_ms_, ms);
-        if (++perf_frames_ == 300) {
-            log("FBNeo timing frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
-                " max_ms=" + std::to_string(perf_max_ms_) + " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
-                " queued_ms=" + std::to_string(SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0)));
-            perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
-        }
 #else
         run_();
 #endif
+        // GBA-PERF-1: metricas para todos los cores Libretro; solo medicion,
+        // la cadencia (frame_clock en FBNeo, 1 retro_run en el resto) no cambia.
+        const double ms = (SDL_GetPerformanceCounter() - started) * 1000.0 / SDL_GetPerformanceFrequency();
+        perf_run_ms_ += ms; perf_max_ms_ = std::max(perf_max_ms_, ms);
+        if (++perf_frames_ == 300) {
+            // FBNeo conserva la etiqueta historica que documentan las suites;
+            // el resto de cores emite la misma informacion como "perf".
+#ifdef RETROU_FBNEO
+            log("FBNeo timing frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
+                " max_ms=" + std::to_string(perf_max_ms_) + " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
+                " queued_ms=" + std::to_string(audio_device_ && audio_device_rate_ > 0
+                    ? SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0) : 0.0) +
+                " audio_drops=" + std::to_string(perf_audio_drops_));
+#else
+            log("perf frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
+                " run_max_ms=" + std::to_string(perf_max_ms_) +
+                " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
+                " queued_ms=" + std::to_string(audio_device_ && audio_device_rate_ > 0
+                    ? SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0) : 0.0) +
+                " audio_drops=" + std::to_string(perf_audio_drops_));
+#endif
+            perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
+            perf_audio_drops_ = 0;
+        }
     }
     if (frame_count < 3) {
         log("retro_run after " + std::to_string(frame_count));

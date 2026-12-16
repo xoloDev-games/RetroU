@@ -73,3 +73,9 @@ if errorlevel 1 exit /b 1
 cl /nologo /utf-8 /std:c++17 /EHsc /W4 /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\tests /I native\src /I native\build\bios-test-deps /I native\build\bios-test-deps\include native\tests\n64_cheats_test.cpp native\src\rom_settings.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c /Fo:native\build\ /Fe:native\build\n64-cheats-test.exe > native\build\n64-cheats-host-build.log 2>&1
 if errorlevel 1 exit /b 1
 native\build\n64-cheats-test.exe native/build/n64-cheats-fixtures-%RANDOM%-%RANDOM%
+if errorlevel 1 exit /b 1
+rem GBA-GB-1: sin RETROU_FBNEO, como el target retrou_gba_gx2.
+cl /nologo /std:c++17 /EHsc /W4 /FIhost_fs.hpp /I native\tests\windows /I native\tests\support /I native\src native\tests\gba_gb_test.cpp native\src\gx2\retrou_data.cpp native\src\retrou_assets.cpp native\src\rom_paths.cpp native\src\rom_settings.cpp /Fo:native\build\ /Fe:native\build\gba-gb-test.exe > native\build\gba-gb-test-build.log 2>&1
+if errorlevel 1 exit /b 1
+native\build\gba-gb-test.exe native/build/gba-gb-fixtures
+if errorlevel 1 exit /b 1

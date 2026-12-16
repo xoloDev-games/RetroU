@@ -291,6 +291,7 @@ static void loadMetaMap(const std::string &root, const std::string &system,
     if (system == "msx") loadMetaFile(root, "msx2", kind, out);
     if (system == "fbneo") for (const char *group : {"neogeo", "neocd", "pocket", "pocketcolor", "cps", "cps1", "cps2", "cps3"})
         loadMetaFile(root, std::string("fb-") + group, kind, out);
+    if (system == "gba") for (const char *group : {"gb", "gbc"}) loadMetaFile(root, group, kind, out);
     if (system == "fbneo") {
         std::vector<std::string> titles;
         for (const auto &rom : library.roms)
@@ -412,7 +413,7 @@ static bool multiSystemLibrary() {
 #ifdef RETROU_ATARI_MULTI
     return true;
 #else
-    return std::string(RETROU_CORE_SYSTEM) == "fbneo";
+    return std::string(RETROU_CORE_SYSTEM) == "fbneo" || std::string(RETROU_CORE_SYSTEM) == "gba";
 #endif
 }
 static std::string gameDataSystem(const RomEntry &rom) {
@@ -1911,6 +1912,12 @@ int main()
                 if (systemFilter == 2 && p != "pocket" && p != "pocketcolor") continue;
                 if (systemFilter == 3 && p.compare(0, 3, "cps") != 0) continue;
             }
+            if (std::string(RETROU_CORE_SYSTEM) == "gba" && systemFilter) {
+                const std::string &p = library.roms[i].platform;
+                if (systemFilter == 1 && p != "gb") continue;
+                if (systemFilter == 2 && p != "gbc") continue;
+                if (systemFilter == 3 && p != "gba") continue;
+            }
             if (favoritesOnly && !library.roms[i].favorite) continue;
             if (regionFilter != 0 && detectRegion(library.roms[i].title) != regionFilter) {
                 continue;
@@ -2049,6 +2056,7 @@ int main()
     auto snapPath = [&](int slot) -> std::string {
         std::string safe = activeRom >= 0 ? library.roms[activeRom].title : std::string("state");
         if (activeRom >= 0 && (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo"
+            || (std::string(RETROU_CORE_SYSTEM) == "gba" && library.roms[activeRom].platform != "gba")
 #ifdef RETROU_ATARI_MULTI
             || library.roms[activeRom].platform != "atari2600"
 #endif
@@ -2492,7 +2500,9 @@ core.setPortDevices(n64Devices, slotChannels);
             makeDataDirectory(directory); core.setSaveDirectory(directory);
         }
 #endif
-        if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo") {
+        // GBA-GB-1: gb/gbc usan identidad por hash (patron msx/fbneo); .gba conserva su stem.
+        if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo" ||
+            (std::string(RETROU_CORE_SYSTEM) == "gba" && library.roms[index].platform != "gba")) {
             const auto identity = optionsPath(index);
             const auto save = saveRoot + "/save/" + library.roms[index].platform + "/" + identity.substr(identity.find_last_of('/') + 1, 16);
             makeDataDirectory(save); core.setSaveDirectory(save);
@@ -5081,8 +5091,10 @@ core.setPortDevices(n64Devices, slotChannels);
         if (multiSystemLibrary() && !inGame && !settingsOpen && !romOptionsOpen && !mapMode && !orderMode && !searchActive) {
 #ifdef RETROU_ATARI_MULTI
             const char *categories[] = {"Todos", "2600 / Stella", "5200 / a5200", "7800 / ProSystem"};
-#else
+#elif defined(RETROU_FBNEO)
             const char *categories[] = {"Todos", "Neo Geo / Arcade", "Pocket", "CPS"};
+#else
+            const char *categories[] = {"Todos", "GB", "GBC", "GBA"};
 #endif
             for (int i = 0; i < 4; ++i) {
                 const float x = 330 + i * 220;

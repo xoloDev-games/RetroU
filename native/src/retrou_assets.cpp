@@ -225,7 +225,7 @@ bool fbneoCatalog(const std::string &system)
 bool githubCatalog(const std::string &system)
 {
     return system == "atari2600" || system == "atari5200" || system == "atari7800" || system == "n64" || system == "msx" || system == "msx2" ||
-           system == "gba" || system == "snes" || fbneoCatalog(system);
+           system == "gba" || system == "gb" || system == "gbc" || system == "snes" || fbneoCatalog(system);
 }
 
 std::string thumbnailRepository(const std::string &system)
@@ -413,6 +413,8 @@ std::string libretroSystemFolder(const std::string &system)
     if (system == "snes") return "Nintendo - Super Nintendo Entertainment System";
     if (system == "gba") return "Nintendo - Game Boy Advance";
     if (system == "n64") return "Nintendo - Nintendo 64";
+    if (system == "gb") return "Nintendo - Game Boy";
+    if (system == "gbc") return "Nintendo - Game Boy Color";
     return "";
 }
 
@@ -564,7 +566,7 @@ int pendingAssetCount(const std::string &sdRoot, const std::string &system,
     int pending = 0;
     for (const std::string &title : titles) {
         const size_t split = title.find('|');
-        if ((system == "fbneo" || system == "msx" || system == "atari2600") && split != std::string::npos) {
+        if ((system == "fbneo" || system == "msx" || system == "atari2600" || system == "gba") && split != std::string::npos) {
             pending += pendingAssetCount(sdRoot, (system == "fbneo" ? "fb-" : "") + title.substr(0, split), {title.substr(split + 1)}, covers, backdrops, force);
             continue;
         }
@@ -650,7 +652,7 @@ static int downloadAllCached(const std::string &sdRoot, const std::string &syste
                  bool force, std::atomic<int> *progress, std::atomic<int> *failed,
                  const std::atomic<bool> *cancel, DownloadContext &context)
 {
-    if (system == "fbneo" || ((system == "msx" || system == "atari2600") && std::any_of(titles.begin(), titles.end(), [](const std::string &s) { return s.find('|') != std::string::npos; }))) {
+    if (system == "fbneo" || ((system == "msx" || system == "atari2600" || system == "gba") && std::any_of(titles.begin(), titles.end(), [](const std::string &s) { return s.find('|') != std::string::npos; }))) {
         std::map<std::string, std::vector<std::string>> grouped;
         for (const auto &title : titles) { const size_t split = title.find('|');
             grouped[split == std::string::npos ? (system == "fbneo" ? "fb-cps" : system) : (system == "fbneo" ? "fb-" : "") + title.substr(0, split)].push_back(split == std::string::npos ? title : title.substr(split + 1)); }
