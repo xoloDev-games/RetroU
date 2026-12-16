@@ -16,6 +16,7 @@
 #include "rom_settings.hpp"
 #include "rom_paths.hpp"
 #include "retrou_paths.hpp"
+#include "updater.hpp"
 #include "retrou_log_rotation.h"
 #include "msx_keyboard.hpp"
 #include "frame_pixel.hpp"
@@ -1611,6 +1612,19 @@ int main()
     library.sd_root = mountSd();
     startAppLogs(library.sd_root);
     bootLog("sd_ready");
+    {
+        // UPDATE-STABLE: recupera una instalación interrumpida. Sin journal son
+        // solo dos stat, así que no se registra nada en el arranque normal.
+        const std::string updateJournal = library.sd_root + "/retrou/updates/transaction.conf";
+        struct stat updateJournalInfo{};
+        if (stat(updateJournal.c_str(), &updateJournalInfo) == 0 ||
+            stat((updateJournal + ".bak").c_str(), &updateJournalInfo) == 0) {
+            std::string updateError;
+            bootLog(retrou::update::recover(library.sd_root, updateError)
+                        ? "update_recovered"
+                        : ("update_recover_failed " + updateError).c_str());
+        }
+    }
 #ifdef RETROU_N64_ENGINE
     if (!runN64Migration(library.sd_root)) {
         ProcUIShutdown();
@@ -1792,9 +1806,27 @@ int main()
     loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "developer", metaDev, library);
     loadMetaMap(library.sd_root, RETROU_CORE_SYSTEM, "releaseyear", metaYear, library);
     bool metaApplied = false;
-    int settingsSection = -1; // -1 = section list, 0..4 = inside a section
+    int settingsSection = -1; // -1 = section list, 0..6 = inside a section
     int sectionCursor = 0;
     int settingsItem = 0;
+    // UPDATE-STABLE: el servicio corre en su propio hilo; la interfaz solo lee
+    // status() y lanza check()/apply() por petición explícita del usuario.
+    update::Service updater(library.sd_root, RETROU_CORE_SYSTEM);
+    update::State updaterLastState = update::State::Idle;
+    std::string updaterLocalVersion = update::buildVersion;
+    bool updaterConfirm = false;
+    const auto refreshUpdaterLocalVersion = [&] {
+        RomSettings versions;
+        versions.load(library.sd_root + "/retrou/config/installed-versions.conf");
+        updaterLocalVersion = versions.get(RETROU_CORE_SYSTEM, update::buildVersion);
+        if (update::newer(update::buildVersion, updaterLocalVersion))
+            updaterLocalVersion = update::buildVersion;
+    };
+    const auto enterSystemSection = [&] {
+        refreshUpdaterLocalVersion();
+        updaterConfirm = false;
+        if (updater.status().state == update::State::Idle) updater.check();
+    };
     bool searchActive = false;
     std::string searchQuery;
     int searchCursor = 0;
@@ -3172,15 +3204,16 @@ core.setPortDevices(n64Devices, slotChannels);
                         navTrigger |= VPAD_BUTTON_A;
                     }
                 } else if (settingsOpen && tx >= 36 && tx < 312 &&
-                           ty >= 110 && ty < 600) {
+                           ty >= 110 && ty < 670) {
                     if (settingsSection == -1) {
-                        sectionCursor = std::min(5, static_cast<int>((ty - 110) / 80));
+                        sectionCursor = std::min(6, static_cast<int>((ty - 110) / 80));
                         navTrigger |= VPAD_BUTTON_A;
                     } else {
-                        sectionCursor = std::min(5, static_cast<int>((ty - 110) / 80));
+                        sectionCursor = std::min(6, static_cast<int>((ty - 110) / 80));
                         settingsSection = sectionCursor;
                         settingsItem = 0;
                         if (settingsSection == 5 && !visible.empty()) openRomOptions(visible[focused]);
+                        if (settingsSection == 6) enterSystemSection();
                     }
                 } else if (settingsOpen && settingsSection >= 0 &&
                            tx >= 350 && tx < 1240 && ty >= 210 && ty < 625) {
@@ -3188,12 +3221,14 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_N64_ENGINE
                         videoItems = 9;
 #endif
-                        const int counts[] = {5, assetItemCount(), controlItemCount(), 5, videoItems, 1};
+                        const int counts[] = {5, assetItemCount(), controlItemCount(), 5, videoItems, 1, 1};
                         settingsItem = std::min(counts[settingsSection] - 1,
                                                 static_cast<int>((ty - 210) /
                                                     (settingsSection == 2 ? 60 : settingsSection == 1 ? assetRowStep() :
                                                      settingsSection == 4 ? 43 : 70)));
-                        navTrigger |= settingsSection == 1 && settingsItem >= 3 && settingsItem <= 5 ? VPAD_BUTTON_A : VPAD_BUTTON_RIGHT;
+                        navTrigger |= settingsSection == 6 ||
+                                      (settingsSection == 1 && settingsItem >= 3 && settingsItem <= 5)
+                                          ? VPAD_BUTTON_A : VPAD_BUTTON_RIGHT;
                         if (settingsSection == 2 && settingsItem >= (hasSecondCorePort() ? 2 : 1))
                             navTrigger |= VPAD_BUTTON_A;
                 } else if (sidebarOpen && tx >= 36 && tx < 350 && ty >= 140 && ty < 330) {
@@ -3565,7 +3600,17 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 }
             } else if (settingsOpen) {
-                const int sectionCount = 6;
+                const int sectionCount = 7;
+                if (settingsSection == 6) {
+                    // El estado llega del hilo del updater; reacciona a los
+                    // cambios aunque el usuario no pulse ningún botón.
+                    const auto updateState = updater.status().state;
+                    if (updateState != updaterLastState) {
+                        updaterLastState = updateState;
+                        if (updateState == update::State::Complete) refreshUpdaterLocalVersion();
+                        if (updateState != update::State::Available) updaterConfirm = false;
+                    }
+                }
                 if (settingsSection == -1) {
                     if (navTrigger & VPAD_BUTTON_B) {
                         settingsOpen = false; // NAV-5: Ajustes -> biblioteca
@@ -3577,6 +3622,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         settingsSection = sectionCursor;
                         settingsItem = 0;
                         if (settingsSection == 5 && !visible.empty()) openRomOptions(visible[focused]);
+                        if (settingsSection == 6) enterSystemSection();
                     }
                 } else {
                     if (settingsSection == 2) {
@@ -3675,7 +3721,8 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
 
                     if (navTrigger & VPAD_BUTTON_B) {
-                        settingsSection = -1; // NAV-5: sección -> raíz de Ajustes
+                        if (settingsSection == 6 && updaterConfirm) updaterConfirm = false;
+                        else settingsSection = -1; // NAV-5: sección -> raíz de Ajustes
                     } else if (navTrigger & VPAD_BUTTON_UP) {
                         settingsItem = (settingsItem + itemCount - 1) % itemCount;
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
@@ -3684,8 +3731,33 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else if (settingsSection == 1 && (navTrigger & VPAD_BUTTON_X) && g_downloading) {
                         cancelAssetDownloads();
 #endif
+                    } else if (settingsSection == 6 && (navTrigger & VPAD_BUTTON_X)) {
+                        const auto updateState = updater.status().state;
+                        if (updateState == update::State::Checking ||
+                            updateState == update::State::Downloading ||
+                            updateState == update::State::Installing) {
+                            updater.stop();
+                            bootLog("update_cancelled");
+                        }
+                        updaterConfirm = false;
                     } else if (navTrigger & VPAD_BUTTON_A) {
-                        if (settingsSection == 4 && settingsItem == crtRow) {
+                        if (settingsSection == 6) {
+                            const auto updateState = updater.status().state;
+                            const bool updateBusyNow = updateState == update::State::Checking ||
+                                                       updateState == update::State::Downloading ||
+                                                       updateState == update::State::Installing;
+                            if (updateState == update::State::Available) {
+                                if (updaterConfirm) {
+                                    // Segunda pulsación: el usuario confirmó.
+                                    updaterConfirm = false;
+                                    bootLog("update_apply_started");
+                                    updater.apply();
+                                } else updaterConfirm = true;
+                            } else if (!updateBusyNow) {
+                                updaterConfirm = false;
+                                updater.check();
+                            }
+                        } else if (settingsSection == 4 && settingsItem == crtRow) {
                             const int old = crtFilter;
                             crtFilter ^= 1;
                             if (!saveCrt()) { crtFilter = old; error = "No se pudo guardar el filtro CRT"; }
@@ -4523,8 +4595,8 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
                 text::drawText("A  ELEGIR    IZQ/DER  CAMBIAR    B  ATRÁS", 50.0f, 679.0f, 15, muted);
             } else {
-            const char *sections[] = {"PERSONALIZAR", "ASSETS", "CONTROLES", "SONIDO", "VÍDEO", "ESTE JUEGO"};
-            const char *sectionHelp[] = {"Vistas, tema y fondo", "Portadas y datos", "Mandos y botones", "Volumen, salida y efectos", "Imagen del juego", "Opciones de la ROM seleccionada"};
+            const char *sections[] = {"PERSONALIZAR", "ASSETS", "CONTROLES", "SONIDO", "VÍDEO", "ESTE JUEGO", "SISTEMA"};
+            const char *sectionHelp[] = {"Vistas, tema y fondo", "Portadas y datos", "Mandos y botones", "Volumen, salida y efectos", "Imagen del juego", "Opciones de la ROM seleccionada", "Actualización de RetroU"};
             const char *themeOpts[] = {"Gris", "Azul", "Verde", "Dorado", "Rosa"};
             const char *aspectOpts[] = {"Original", "4:3", "16:9"};
             const char *scaleOpts[] = {"Ajustar", "Entero", "Estirar"};
@@ -4533,12 +4605,12 @@ core.setPortDevices(n64Devices, slotChannels);
             const int previewSection = settingsSection < 0 ? sectionCursor : settingsSection;
             text::drawText(sections[previewSection], 370.0f, 126.0f, 28, white);
             text::drawText(sectionHelp[previewSection], 370.0f, 174.0f, 18, muted);
-            if (settingsSection != 2 && previewSection != 1)
+            if (settingsSection != 2 && previewSection != 1 && previewSection != 6)
                 text::drawText(settingsSection < 0 ? "A  Abrir sección" : "IZQ/DER  Cambiar valor",
                                370.0f, 615.0f, 15, accent);
 
             text::drawText("Ajustes", 28.0f, 18.0f, 34, white);
-            for (int i = 0; i < 6; ++i) {
+            for (int i = 0; i < 7; ++i) {
                 const float y = 120.0f + i * 80.0f;
                 const bool sel = i == previewSection;
                 if (sel) drawRoundRect(36.0f, y - 8.0f, 276.0f, 48.0f, 10.0f,
@@ -4668,10 +4740,64 @@ core.setPortDevices(n64Devices, slotChannels);
                                        : "Auto: GBA 48 000 Hz; NES/SNES 32 000 Hz",
                                    370.0f, 578.0f, 16,
                                    audioRestartRequired ? accent : muted);
+                } else if (settingsSection == 6) {
+                    // SISTEMA: panel del actualizador estable. Toda la red y el
+                    // disco ocurren en el hilo del Service; aquí solo se pinta.
+                    const update::Status updateStatus = updater.status();
+                    const bool updateBusy = updateStatus.state == update::State::Checking ||
+                                            updateStatus.state == update::State::Downloading ||
+                                            updateStatus.state == update::State::Installing;
+                    std::string stateText = "Sin comprobar";
+                    if (updateStatus.state == update::State::Checking) stateText = "Buscando actualizaciones...";
+                    else if (updateStatus.state == update::State::Available) stateText = "Actualización disponible";
+                    else if (updateStatus.state == update::State::Current) stateText = "Ya tienes la versión más reciente";
+                    else if (updateStatus.state == update::State::Downloading ||
+                             updateStatus.state == update::State::Installing) stateText = updateStatus.message;
+                    else if (updateStatus.state == update::State::Complete) stateText = "Actualización completa";
+                    else if (updateStatus.state == update::State::Failed) stateText = "Falló la actualización";
+                    text::drawText(("Versión instalada: " + updaterLocalVersion).c_str(),
+                                   370.0f, 218.0f, 22, white);
+                    if (!updateStatus.release.version.empty())
+                        text::drawText(("Versión disponible: " + updateStatus.release.version).c_str(),
+                                       370.0f, 258.0f, 22, white);
+                    drawRoundRect(356.0f, 292.0f, 884.0f, 44.0f, 8.0f, Color{245, 217, 127, 40});
+                    const std::string action =
+                        updateBusy ? stateText :
+                        updateStatus.state == update::State::Available
+                            ? (updaterConfirm ? "Pulsa A de nuevo para confirmar · B cancela"
+                                              : "Instalar " + updateStatus.release.version + " (A)")
+                            : "Buscar actualización (A)";
+                    text::drawText(action.substr(0, 70).c_str(), 370.0f, 300.0f, 22, white);
+                    if (updateBusy && updateStatus.total > 0) {
+                        const uint64_t done = std::min(updateStatus.done, updateStatus.total);
+                        drawRoundRect(370.0f, 372.0f, 700.0f, 16.0f, 8.0f, cardPanel);
+                        drawRoundRect(370.0f, 372.0f,
+                                      700.0f * static_cast<float>(done) / static_cast<float>(updateStatus.total),
+                                      16.0f, 8.0f, accent);
+                        const std::string detail = updateStatus.state == update::State::Installing
+                            ? "Archivo " + std::to_string(done) + " de " + std::to_string(updateStatus.total)
+                            : std::to_string(done * 100 / updateStatus.total) + " %  ·  " +
+                              std::to_string(done / 1048576) + " / " +
+                              std::to_string(updateStatus.total / 1048576) + " MiB";
+                        text::drawText(detail.c_str(), 370.0f, 400.0f, 18, muted);
+                    }
+                    text::drawText(("Estado: " + stateText).substr(0, 90).c_str(),
+                                   370.0f, 456.0f, 20, accent);
+                    if (!updateStatus.message.empty() && !updateBusy)
+                        text::drawText(updateStatus.message.substr(0, 95).c_str(), 370.0f, 496.0f, 16,
+                                       updateStatus.state == update::State::Failed ? accent : muted);
+                    text::drawText(updateBusy ? "X  CANCELAR"
+                                              : updaterConfirm ? "A  CONFIRMA    B  CANCELA"
+                                                               : "A  ACEPTAR    B  ATRÁS",
+                                   370.0f, 545.0f, 15, muted);
+                    text::drawText("Solo versiones estables; tus partidas y ajustes no cambian.",
+                                   370.0f, 585.0f, 15, muted);
                 } else {
                     text::drawText("Pendiente", 370.0f, 220.0f, 22, muted);
                 }
-                text::drawText("IZQ/DER  CAMBIAR    B  ATRÁS", 28.0f, 672.0f, 15, muted);
+                text::drawText(settingsSection == 6 ? "A  ACCIÓN    X  CANCELAR    B  ATRÁS"
+                                                    : "IZQ/DER  CAMBIAR    B  ATRÁS",
+                               28.0f, 672.0f, 15, muted);
             }
             }
         } else {

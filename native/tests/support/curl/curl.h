@@ -11,7 +11,12 @@ constexpr int CURLE_OK = 0, CURLE_HTTP_RETURNED_ERROR = 22;
 enum { CURLOPT_URL, CURLOPT_USERAGENT, CURLOPT_FOLLOWLOCATION, CURLOPT_FAILONERROR,
     CURLOPT_CONNECTTIMEOUT, CURLOPT_TIMEOUT, CURLOPT_NOSIGNAL, CURLOPT_SSL_VERIFYPEER,
     CURLOPT_SSL_VERIFYHOST, CURLOPT_WRITEFUNCTION, CURLOPT_WRITEDATA, CURLOPT_NOPROGRESS,
-    CURLOPT_XFERINFOFUNCTION, CURLOPT_XFERINFODATA, CURLINFO_RESPONSE_CODE };
+    CURLOPT_XFERINFOFUNCTION, CURLOPT_XFERINFODATA, CURLINFO_RESPONSE_CODE,
+    // Updater additions: TLS pinning and hard HTTPS policy knobs (ignored by the fake).
+    CURLOPT_PROTOCOLS_STR, CURLOPT_REDIR_PROTOCOLS_STR, CURLOPT_MAXREDIRS,
+    CURLOPT_LOW_SPEED_LIMIT, CURLOPT_LOW_SPEED_TIME, CURLOPT_CAINFO_BLOB };
+constexpr int CURL_BLOB_NOCOPY = 1;
+struct curl_blob { char *data; size_t length; unsigned int flags; };
 namespace fakecurl {
 inline bool offline = false, failImage = false, truncated = false, failMetadata = false;
 inline std::vector<std::string> requests;
@@ -28,12 +33,13 @@ inline int curl_global_init(long) { return CURLE_OK; }
 inline void curl_global_cleanup() {}
 inline CURL *curl_easy_init() { return new CURL; }
 inline void curl_easy_cleanup(CURL *curl) { delete curl; }
-inline void curl_easy_setopt(CURL *curl, int option, ...) {
+inline CURLcode curl_easy_setopt(CURL *curl, int option, ...) {
     va_list args; va_start(args, option);
     if (option == CURLOPT_URL) curl->url = va_arg(args, const char *);
     else if (option == CURLOPT_WRITEDATA) curl->output = va_arg(args, void *);
     else if (option == CURLOPT_WRITEFUNCTION) curl->write = va_arg(args, decltype(curl->write));
     va_end(args);
+    return CURLE_OK;
 }
 inline CURLcode curl_easy_perform(CURL *curl) {
     fakecurl::requests.push_back(curl->url);
