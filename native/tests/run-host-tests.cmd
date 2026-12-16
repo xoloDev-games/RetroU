@@ -43,6 +43,12 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\bios-test.exe native/build/bios-fixtures
 
 if not "%errorlevel%"=="0" exit /b 1
+"C:\Users\Lenovo\AppData\Local\Programs\Python\Python311\python.exe" native\tests\prepare_updater_tests.py
+if not "%errorlevel%"=="0" exit /b 1
+cl /nologo /utf-8 /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /DMBEDTLS_CONFIG_FILE=\"bios_mbedtls_config.h\" /I native\tests\support /I native\src /I native\tests /I native\build\bios-test-deps /I native\build\bios-test-deps\include /I native\build\updater-test-deps /I .cores\mgba\src\third-party\zlib native\tests\updater_test.cpp native\src\updater.cpp native\src\updater_http.cpp native\src\rom_settings.cpp native\build\bios-test-deps\library\sha256.c native\build\bios-test-deps\library\platform_util.c .cores\mgba\src\third-party\zlib\adler32.c .cores\mgba\src\third-party\zlib\crc32.c .cores\mgba\src\third-party\zlib\inflate.c .cores\mgba\src\third-party\zlib\inftrees.c .cores\mgba\src\third-party\zlib\inffast.c .cores\mgba\src\third-party\zlib\zutil.c /Fo:native\build\ /Fe:native\build\updater-test.exe > native\build\updater-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\updater-test.exe native/build/updater-fixtures-%RANDOM%-%RANDOM%
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\runtime_transition_test.cpp /Fo:native\build\ /Fe:native\build\runtime-transition-test.exe > native\build\runtime-transition-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\runtime-transition-test.exe
