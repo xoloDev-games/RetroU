@@ -1,0 +1,62 @@
+# Game Boy y Game Boy Color en RetroU GBA
+
+RetroU GBA usa mGBA, que también emula Game Boy y Game Boy Color. La aplicación
+reconoce los cartuchos por extensión, no por la carpeta donde estén.
+
+## Carpetas
+
+```text
+sd:/retrou/roms/gba/     .gba (y .gb/.gbc heredados)
+sd:/retrou/roms/gb/      .gb
+sd:/retrou/roms/gbc/     .gbc
+```
+
+Los `.gb` y `.gbc` que ya estuvieran dentro de `roms/gba` siguen funcionando y
+se clasifican correctamente. Las carpetas se aceptan en minúscula y en
+mayúscula. `.sgb` no se admite.
+
+## Biblioteca
+
+La barra de categorías es circular: **Todos**, **GB**, **GBC** y **GBA**, con
+`ZL`/`ZR` en todas las vistas y `L`/`R` en Cards. La lista muestra la etiqueta
+de plataforma de cada juego.
+
+## Portadas y datos
+
+- Cada plataforma usa su propio catálogo: `Nintendo - Game Boy`,
+  `Nintendo - Game Boy Color` y `Nintendo - Game Boy Advance`.
+- Las portadas se guardan en `sd:/retrou/thumbnails/gb/`, `gbc/` y `gba/`.
+- Las ROMs `.gba` conservan sus guardados, estados y miniaturas actuales.
+- Las ROMs `.gb` y `.gbc` usan una identidad por hash de su ruta:
+
+```text
+sd:/retrou/saves/gba/save/gb/<hash>/<juego>.srm
+sd:/retrou/saves/gba/save/gbc/<hash>/<juego>.srm
+sd:/retrou/snap/gba/<plataforma>-<hash>-<slot>.state
+```
+
+Así `Tetris.gb` y `Tetris.gba` no comparten SRAM, estados ni miniaturas. Las
+opciones por ROM ya usan la ruta completa, de modo que tampoco se mezclan.
+
+## Rendimiento
+
+Cada 300 fotogramas, la aplicación escribe una línea en
+`sd:/retrou/logs/gba/retrou_rpx.log`:
+
+```text
+perf frames=300 run_avg_ms=… run_max_ms=… audio_wait_ms=… queued_ms=… audio_drops=…
+```
+
+- `run_avg_ms` / `run_max_ms`: duración de `retro_run`, incluida la espera de
+  audio.
+- `audio_wait_ms`: tiempo total esperando a que baje la cola de audio.
+- `queued_ms`: nivel de la cola al emitir la línea.
+- `audio_drops`: veces que la cola superó 500 ms y se descartaron muestras.
+
+Sirve para comparar antes y después de un cambio con la misma ROM y escena. En
+FBNeo la línea conserva el nombre histórico `FBNeo timing`.
+
+## Pendiente de verificar en Wii U
+
+Ejecución de `.gb` y `.gbc`, portadas descargadas, separación de guardados,
+filtro de categorías y ausencia de tirones con los contadores estables.

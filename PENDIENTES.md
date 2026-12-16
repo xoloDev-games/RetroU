@@ -477,7 +477,7 @@ Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT ve
 | VIDEO-DEFAULTS | Restaurar calidad N64 sin cambiar aspecto/escala/salida | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-CRT | CRT opcional en las siete apps | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | ✅ 2026-12-08: filtros confirmados por el usuario |
-| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | 🔧 codex/stable-updater (2026-12-16): motor ya localizados en el árbol; faltan commit, UI, recover al arranque, suite host y prueba Wii U |
+| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | 🔧 codex/stable-updater (2026-12-16): motor y sección Ajustes → SISTEMA implementados; recuperación al arranque y suite host OK; pendiente prueba Wii U |
 
 ---
 
@@ -492,10 +492,10 @@ con soporte completo separado (plataforma propia, datos sin colisiones).
 
 | ID | Actividad | Estado |
 |---|---|---|
-| RST-1 | «Reiniciar» en el menú rápido antes de «Salir del juego» en las seis apps Libretro, por recarga completa sin volver a biblioteca | ⬜ rama codex/menu-restart |
-| RST-2 | «Reiniciar» en el menú rápido N64: stop+join+start conservando la ROM, sin reset in-engine | ⬜ rama codex/menu-restart |
-| GBA-PERF-1 | Tirones GBA: instrumentación estilo FBNeo (tiempo de run, esperas de cola, queued ms) y corrección con evidencia | ⬜ rama codex/gba-perf |
-| GBA-GB-1 | GB/GBC en RetroU GBA con plataforma propia: portadas de los catálogos Game Boy/Color y datos/estados sin colisiones (identidad por hash, patrón FBNeo/Atari) | ⬜ rama codex/gba-perf |
+| RST-1 | «Reiniciar» en el menú rápido antes de «Salir del juego» en las seis apps Libretro, por recarga completa sin volver a biblioteca | 🔧 codex/menu-restart: opción, navegación, touch y recarga completa compiladas en las siete apps; pendiente Wii U |
+| RST-2 | «Reiniciar» en el menú rápido N64: stop+join+start conservando la ROM, sin reset in-engine | 🔧 codex/menu-restart: orquestación y página «Reiniciando…» compiladas; pendiente Wii U |
+| GBA-PERF-1 | Tirones GBA: instrumentación estilo FBNeo (tiempo de run, esperas de cola, queued ms) y corrección con evidencia | 🔧 codex/gba-perf: medición `perf frames=300` añadida a todos los cores Libretro (etiqueta `FBNeo timing` intacta); la corrección espera los datos de Wii U |
+| GBA-GB-1 | GB/GBC en RetroU GBA con plataforma propia: portadas de los catálogos Game Boy/Color y datos/estados sin colisiones (identidad por hash, patrón FBNeo/Atari) | 🔧 codex/gba-perf: clasificación por extensión, raíces gb/gbc, filtro Todos/GB/GBC/GBA y datos por hash compilados; suite host nueva OK; pendiente Wii U |
 
 Notas de investigación: el escáner ya admite `.gb/.gbc` en roms/gba y el build
 de mGBA tiene M_CORE_GB=ON con autodetección por contenido, así que la ejecución
