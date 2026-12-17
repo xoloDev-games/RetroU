@@ -509,3 +509,24 @@ de mGBA tiene M_CORE_GB=ON con autodetección por contenido, así que la ejecuci
 ya es posible; lo pendiente es el soporte correcto de assets y datos. El motor
 del updater está sin probar; verificación remota del 2026-12-16: release latest
 v0.8.0 compatible con `parseRelease`.
+
+## Liberación v0.9.0 — 2026-12-17
+
+Publicada en `main` (tag `v0.9.0`) bajo xoloDev-games, con ZIP de siete pares
+WUHB/RPX, C-BIOS libre, fuentes de nueve motores, `SHA256SUMS.txt` y
+`build-manifest.json`. Hashes remotos verificados: ZIP
+`217a16a5…c4ff1` y fuentes `883c57fe…3264`. La validación de esta ronda está en
+`docs/hardware-release-v0.9.0.md`.
+
+Se eliminaron las ramas locales y remotas con prefijo `codex/`; la histórica de
+SEGA se conserva renombrada como `ps1-sega`. Quedan `main`, `ps1-sega` y
+`experiment/rpl-loader`.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| REL-090 | Publicar v0.9.0 con reinicio, actualizador y GB/GBC | ✅ 2026-12-17; release estable, cuatro assets y hashes verificados |
+| UPD-INSTALL | Actualización real desde una versión anterior publicada | 🔧 el usuario actualizará desde la consola con Ajustes → SISTEMA; se confirma al terminar |
+| GBA-IDLE-1 | «Detect and Remove» por defecto en GBA | 🔧 incluido en v0.9.0; efecto pendiente de medir |
+| GBA-FS-1 | Estado de cola de audio para el frameskip automático | 🔧 incluido en v0.9.0; se prueba activando `mgba_frameskip` por juego |
+| GBA-VIDEO-1 | Vídeo validado por el usuario como predeterminado de GBA | 🔧 incluido en v0.9.0; solo afecta a instalaciones nuevas |
+| VOL-1 | Volumen hasta 180 % (v0.10.0) | ⬜ siguiente versión, con saturación explícita |
