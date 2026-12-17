@@ -279,7 +279,6 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
                 *static_cast<int *>(data) = instance_ && !instance_->render_enabled_ ? 2 : 3;
             }
             return true;
-#ifdef RETROU_FBNEO
         case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
             if (!instance_) return false;
             instance_->audio_buffer_status_ = data ? *static_cast<const retro_audio_buffer_status_callback *>(data) : retro_audio_buffer_status_callback{};
@@ -288,6 +287,7 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             if (!instance_ || !data) return false;
             instance_->audio_minimum_ms_ = std::max(32u, std::min(256u, *static_cast<unsigned *>(data) ? *static_cast<unsigned *>(data) : 80u));
             return true;
+#ifdef RETROU_FBNEO
         case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
             if (!instance_ || !data) return false;
             const auto &av = *static_cast<const retro_system_av_info *>(data);
@@ -1260,6 +1260,15 @@ void RplCore::runFrame()
         }
         render_enabled_ = true;
 #else
+        // GBA-PERF-1 (fase 1): el frameskip automatico de mGBA necesita saber
+        // como va la cola de audio; sin esto el core lo desactiva.
+        if (audio_buffer_status_.callback && audio_device_) {
+            const unsigned queued = SDL_GetQueuedAudioSize(audio_device_);
+            const unsigned capacity = static_cast<unsigned>(audio_device_rate_) * 4u * audio_minimum_ms_ / 1000;
+            const unsigned low = static_cast<unsigned>(audio_device_rate_ * 4.0 / core_fps_);
+            audio_buffer_status_.callback(SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING,
+                capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
+        }
         run_();
 #endif
         // GBA-PERF-1: metricas para todos los cores Libretro; solo medicion,

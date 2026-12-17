@@ -1845,6 +1845,15 @@ int main()
     RomSettings editedOptions, generalCoreOptions;
     std::string optionsStatus;
     generalCoreOptions.load(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/core-options.conf");
+    // GBA (fase 0): el motor trae "Remove Known" por defecto; "Detect and Remove"
+    // aprovecha mejor bucles de espera de los juegos. Se siembra como valor
+    // general la primera vez y queda editable en core-options.conf y por ROM
+    // desde «Este juego».
+    if (std::string(RETROU_CORE_SYSTEM) == "gba" &&
+        generalCoreOptions.get("core.mgba_idle_optimization").empty()) {
+        generalCoreOptions.set("core.mgba_idle_optimization", "Detect and Remove");
+        generalCoreOptions.save(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/core-options.conf");
+    }
     uint32_t lastStickDir = 0; // última dirección del stick para la navegación UI
     uint32_t wpadNavLastBits[4] = {0, 0, 0, 0}; // CTRL-4: edge por mando externo
     bool wpadHomeHeld[4] = {false, false, false, false};
@@ -1867,8 +1876,11 @@ int main()
 #endif
     const int defaultsRow = crtRow + 1;
 #ifdef RETROU_VIDEO_FILTERS
-    int gameSampling = screenEffects.getInt("sampling", 0, 0, 1);
-    int gameSharpness = screenEffects.getInt("sharpness", 0, 0, 3);
+    // GBA: la configuracion validada por el usuario (bilineal y nitidez 1)
+    // pasa a ser la de una instalacion nueva; su screen.conf existente manda.
+    const bool gbaBilinearDefault = std::string(RETROU_CORE_SYSTEM) == "gba";
+    int gameSampling = screenEffects.getInt("sampling", gbaBilinearDefault ? 1 : 0, 0, 1);
+    int gameSharpness = screenEffects.getInt("sharpness", gbaBilinearDefault ? 1 : 0, 0, 3);
     int gameFxaa = screenEffects.getInt("fxaa", 0, 0, 1);
     auto saveGameFilters = [&] {
         screenEffects.set("sampling", std::to_string(gameSampling));

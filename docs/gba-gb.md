@@ -80,6 +80,28 @@ la emulación. El frontend no interviene en ese tiempo: ni el remuestreo
 (≤1,5 ms por lote) ni el encolado lo explican. Se acepta como coste del motor
 mGBA en los fotogramas más cargados; no se corrige desde RetroU.
 
+## Rendimiento: valores por defecto
+
+- **Bucles de espera del motor.** mGBA trae «Remove Known» de fábrica. RetroU
+  escribe `Detect and Remove` la primera vez en
+  `sd:/retrou/config/gba/core-options.conf`, y todos los juegos lo heredan.
+  Para cambiarlo en todos a la vez, edita esa línea:
+
+  ```text
+  core.mgba_idle_optimization="Detect and Remove"
+  ```
+
+  Valores admitidos: `Remove Known`, `Detect and Remove`, `Don't Remove`.
+  Un juego concreto puede usar otro valor desde **Este juego**, que tiene
+  prioridad sobre el general.
+- **Frameskip.** El core puede omitir fotogramas cuando la cola de audio va
+  justa (`mgba_frameskip` = `auto`). RetroU ya informa al core del estado de
+  la cola, condición que antes solo se cumplía en FBNeo. Viene desactivado:
+  se activa por juego y cambia fluidez por fotogramas repetidos.
+- **Vídeo por defecto en una instalación nueva**: original, ajustar a pantalla,
+  filtro suave, bilineal, nitidez 1, FXAA y CRT desactivados. Un
+  `screen.conf`/`video.conf` existente siempre manda.
+
 ## Pendiente de verificar en Wii U
 
 Ejecución de `.gb` y `.gbc`, portadas descargadas, separación de guardados,
