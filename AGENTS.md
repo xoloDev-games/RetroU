@@ -825,3 +825,24 @@ automático.
 
 Registro: `docs/hardware-release-v0.9.0.md` y `docs/v0.8.x-validation.md`.
 REL-4 sigue descartado: los RPX se incluyen sin prueba física.
+
+
+## Ronda v0.10.0 en desarrollo — 2026-12-17
+
+Rama local `v0.10.0-dev` (sin publicar). El usuario confirmó en Wii U WUHB/Aroma
+RTU64-SET, RC64-F11, N64-VIDEO-1/2, tirones/audio, fallos gráficos, calidad de
+imagen, FB-NGP-02/03 y ROM-3/4/5, ya marcados ✅ en `PENDIENTES.md`.
+
+Incluye: volumen de juego hasta 180 % con saturación a int16 y aviso de recorte;
+versión `v0.10.0` abajo a la derecha en Ajustes; búsqueda de biblioteca sin
+mayúsculas, tildes ni signos para todas las apps (`native/src/search_fold.hpp`,
+con prueba host); alias de metadata para todos los sistemas y preferencia
+regional ampliada para portadas; en «Cambiar orden» de mandos, B cancela
+(restaura el orden original) y X confirma aunque falten puertos; ilustraciones
+de mando por tipo en las tarjetas de Controles (GamePad, Wii U Pro, Classic,
+Wii Remote y Wii Remote + Nunchuk), con referencias del usuario en
+`assets/references/` y generador en `tools/make_controller_icons.py`.
+
+Compiladas las siete apps y suite host en verde. Pendiente de prueba del usuario
+en Wii U. Nota: al limpiar worktrees con junctions se vació `.cores`; se restauró
+desde el ZIP de fuentes de v0.9.0 y se reconstruyeron las librerías estáticas.

@@ -79,3 +79,9 @@ cl /nologo /std:c++17 /EHsc /W4 /FIhost_fs.hpp /I native\tests\windows /I native
 if errorlevel 1 exit /b 1
 native\build\gba-gb-test.exe native/build/gba-gb-fixtures
 if errorlevel 1 exit /b 1
+
+rem ROM-NORM-1: busqueda sin mayusculas, tildes ni signos.
+cl /nologo /utf-8 /std:c++17 /EHsc /W4 /I native\src native\tests\search_fold_test.cpp /Fo:native\build\ /Fe:native\build\search-fold-test.exe > native\build\search-fold-test-build.log 2>&1
+if errorlevel 1 exit /b 1
+native\build\search-fold-test.exe
+if errorlevel 1 exit /b 1
