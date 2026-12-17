@@ -71,6 +71,15 @@ perf ui frames=300 upload_avg_ms=… upload_max_ms=… present_avg_ms=… presen
 Sirve para comparar antes y después de un cambio con la misma ROM y escena. En
 FBNeo la línea conserva el nombre histórico `FBNeo timing`.
 
+## Limitación conocida: fotogramas lentos del motor
+
+Medido en Wii U el 2026-12-17 con Banjo-Pilot durante 20 minutos: la interfaz
+es estable (subida del frame ≤2,7 ms, presentación ≤7 ms) y el audio no pierde
+muestras, pero cada 40–50 segundos aparece un fotograma de 25–27 ms dentro de
+la emulación. El frontend no interviene en ese tiempo: ni el remuestreo
+(≤1,5 ms por lote) ni el encolado lo explican. Se acepta como coste del motor
+mGBA en los fotogramas más cargados; no se corrige desde RetroU.
+
 ## Pendiente de verificar en Wii U
 
 Ejecución de `.gb` y `.gbc`, portadas descargadas, separación de guardados,
