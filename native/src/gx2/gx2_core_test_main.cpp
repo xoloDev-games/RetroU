@@ -1852,7 +1852,9 @@ int main()
     if (std::string(RETROU_CORE_SYSTEM) == "gba" &&
         generalCoreOptions.get("core.mgba_idle_optimization").empty()) {
         generalCoreOptions.set("core.mgba_idle_optimization", "Detect and Remove");
-        generalCoreOptions.save(library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/core-options.conf");
+        const std::string configDir = library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM;
+        makeDataDirectory(configDir);
+        generalCoreOptions.save(configDir + "/core-options.conf");
     }
     uint32_t lastStickDir = 0; // última dirección del stick para la navegación UI
     uint32_t wpadNavLastBits[4] = {0, 0, 0, 0}; // CTRL-4: edge por mando externo
