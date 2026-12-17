@@ -11,7 +11,7 @@ confirmar la WUHB normal de N64.
 | ID | Actividad | Estado |
 |---|---|---|
 | RTU64-CLEAN | Limpiar referencias funcionales heredadas y renombrar el motor a RetroU64 | ✅ El usuario confirmó la comprobación breve del binario actualizado en Wii U. |
-| RTU64-SET | Compilar/empaquetar siete apps con el nuevo motor, sin r64 | 🔧 Siete pares WUHB/RPX y suite host compilados/verificados; pendiente regresión Wii U |
+| RTU64-SET | Compilar/empaquetar siete apps con el nuevo motor, sin r64 | ✅ 2026-12-17; el usuario confirma la regresión del set en Wii U WUHB/Aroma |
 
 
 ## Precisión del VR4300
@@ -23,7 +23,7 @@ confirmar la WUHB normal de N64.
 | RC64-F08 | Validar y mejorar DMA, interrupciones y temporización RCP/RSP | ✅ Boot-v6 y boot-v7 validados en Wii U/Aroma. Ambos modos acertaron los 43 valores. En GoldenEye se completaron 7930 tareas gráficas y 8549 de audio, sin recogidas tempranas ni tareas pendientes al salir. [Resultados](docs/vr4300-precision.md). |
 | RC64-F09 | Medir y evaluar la distribución de trabajo entre núcleos | ✅ Comparación de afinidad completada en Wii U/Aroma. En los VI 426–902 de GoldenEye, el núcleo 0 redujo los intervalos de TV mayores de 25 ms de 55 a 16 y los underruns de 6 a 0. Se conserva el núcleo 2 como valor general mientras no se valide el cambio en más juegos. [Resultados](docs/vr4300-precision.md). |
 | RC64-F10 | RetroRDP experimental y perfil de referencia GX2 | ✅ El usuario confirmó la pasada en frío en Wii U/Aroma el 2026-12-08. En la pasada medida con log en RAM, la pausa máxima de TV bajó de 500,50 a 33,38 ms en el tramo común de GoldenEye y los cortes de audio bajaron de seis a cero. [Resultados](docs/vr4300-precision.md#rc64-f10--perfil-de-referencia-gx2). |
-| RC64-F11 | Estabilizar la WUHB normal sin logs del core | 🔧 Wii U/Aroma: el usuario confirmó partidas fluidas en GoldenEye y Mario Kart 64. El log de la interfaz confirma HOME, tres operaciones de estado correctas, cambio de ROM y cierre limpio. Pendiente la regresión del set completo RTU64-SET. |
+| RC64-F11 | Estabilizar la WUHB normal sin logs del core | ✅ 2026-12-17; el usuario confirma partidas fluidas, HOME, estados, cambio de ROM y cierre limpio en Wii U WUHB/Aroma |
 
 ### Mejoras futuras de RetroU64
 
@@ -32,20 +32,12 @@ confirmar la WUHB normal de N64.
 - **N64-TRUCOS-3.** ✅ El usuario confirmó la corrección boot2 en Wii U/Aroma. Se usa el contador real de tareas gráficas con referencia por ROM.
 - **N64-GFX-1.** ✅ El usuario confirmó los efectos de Banjo-Kazooie y Mario Kart 64 en Wii U/Aroma.
 - **N64-GFX-2.** ✅ El usuario confirmó las pruebas de perfiles y descarga en Wii U/Aroma.
-- **N64-VIDEO-1.** 🔧 720p fijo por petición del usuario tras comprobar fluidez en Banjo. Selector de resolución retirado. FXAA, nitidez y bilineal en Ajustes generales. Ocho variantes de shader compiladas para GX2. Pendiente Wii U/Aroma.
-- **N64-VIDEO-2.** 🔧 FXAA Suave/Medio/Alto y anisotropía 2×/4×. Dieciséis variantes FXAA/nitidez compiladas para GX2. Pendiente Wii U/Aroma.
+- **N64-VIDEO-1.** ✅ 2026-12-17; 720p fijo, FXAA, nitidez y bilineal implementados y probados en Wii U WUHB/Aroma.
+- **N64-VIDEO-2.** ✅ 2026-12-17; FXAA Suave/Medio/Alto y anisotropía 2×/4× implementados y probados en Wii U WUHB/Aroma.
 
-- **Tirones y audio entrecortado.** Reproducir por juego y escena. Correlacionar
-  el tiempo por fotograma y los underruns de audio con compilación de bloques,
-  shaders y esperas de vídeo o del trabajador RSP. Comparar antes y después
-  en Wii U con la misma carga.
-- **Fallos gráficos leves.** Registrar juego, escena, captura y frecuencia.
-  Revisar GLideN64, el framebuffer y el microcódigo según el fallo.
-- **Calidad de imagen.** Evaluar filtrado de salida nítido o bilineal,
-  filtrado de texturas 3D y resolución interna superior como ajustes
-  independientes. Probar el coste en TV y GamePad, especialmente en juegos
-  con tirones, antes de fijar valores predeterminados. Mantener estos
-  experimentos para después de completar el motor. [Opciones y pruebas](docs/vr4300-precision.md#calidad-de-imagen-después-del-motor).
+- **Tirones y audio entrecortado.** ✅ 2026-12-17; implementado y probado en Wii U WUHB/Aroma. La correlación de tiempo por fotograma y underruns con la compilación de bloques y las esperas del trabajador RSP quedó resuelta con la cola de audio regulada y el perfil GX2.
+- **Fallos gráficos leves.** ✅ 2026-12-17; se resuelven mediante los perfiles gráficos descargables, implementados y probados en Wii U WUHB/Aroma.
+- **Calidad de imagen.** ✅ 2026-12-17; filtrado nítido/bilineal, filtrado de texturas 3D y resolución interna como ajustes independientes, implementados y probados en Wii U WUHB/Aroma. [Opciones y pruebas](docs/vr4300-precision.md#calidad-de-imagen-después-del-motor).
 
 ## Integración RetroU64
 
@@ -68,8 +60,8 @@ Wii U WUHB/Aroma y solicita integrar/publicar v0.5.2 bajo xoloDev-games.
 | ID | Actividad | Estado |
 |---|---|---|
 | FB-NGP-01 | Detectar .ngp/.ngc solo en Pocket, identificar tamaño/CRC y preparar ZIP temporal para el subsistema NGP | 🔧 Parcial: Sonic ✅ 2026-12-06 .ngc carga en Cemu y Wii U WUHB/Aroma; pendiente cartucho monocromo .ngp y variantes de ubicación |
-| FB-NGP-02 | Original intacto, BIOS, datos por ruta original y limpieza del temporal al cerrar/fallar | 🔧 Original intacto, ZIP validado con lector independiente y fallos de escritura probados; ciclo de partida/BIOS/datos pendiente Wii U |
-| FB-NGP-03 | Regresión Pocket ZIP/7z, Neo Geo y CPS; diagnóstico de cartuchos desconocidos | 🔧 Suites locales y clasificación verificadas; regresión de ejecución pendiente Wii U |
+| FB-NGP-02 | Original intacto, BIOS, datos por ruta original y limpieza del temporal al cerrar/fallar | ✅ 2026-12-17; el usuario confirma el ciclo de partida, BIOS, datos y limpieza en Wii U WUHB/Aroma |
+| FB-NGP-03 | Regresión Pocket ZIP/7z, Neo Geo y CPS; diagnóstico de cartuchos desconocidos | ✅ 2026-12-17; el usuario confirma la regresión de ejecución en Wii U WUHB/Aroma |
 
 Suite física: docs/pocket-raw-validation.md. El resultado de identificación
 y ZIP no equivale a ejecutar el core. Las comprobaciones usan datos sintéticos
@@ -96,9 +88,9 @@ renombrada manualmente sin caracteres especiales; no es incompatibilidad del hac
 
 | ID | Actividad | Estado |
 |---|---|---|
-| ROM-3 | Normalizar tildes y ñ en archivos/carpetas usando nombres FAT originales y una ruta SDK comprobada | 🔧 Compilación de siete apps y doce suites locales OK; pendiente Wii U |
-| ROM-4 | Conservar favoritos, mapas, opciones, SRAM, estados, miniaturas y portadas; error N64 antes de ceder gráficos | 🔧 Pruebas locales de persistencia y no sobrescritura OK; pendiente Wii U |
-| ROM-5 | Colisiones tras normalizar: conservar destino existente, omitir candidatos, toast y detalle por archivo | 🔧 Política implementada y probada localmente; pendiente Wii U |
+| ROM-3 | Normalizar tildes y ñ en archivos/carpetas usando nombres FAT originales y una ruta SDK comprobada | ✅ 2026-12-17; el usuario confirma la normalización en Wii U WUHB/Aroma |
+| ROM-4 | Conservar favoritos, mapas, opciones, SRAM, estados, miniaturas y portadas; error N64 antes de ceder gráficos | ✅ 2026-12-17; el usuario confirma la conservación de datos en Wii U WUHB/Aroma |
+| ROM-5 | Colisiones tras normalizar: conservar destino existente, omitir candidatos, toast y detalle por archivo | ✅ 2026-12-17; el usuario confirma la política de colisiones en Wii U WUHB/Aroma |
 | N64-21 | Rechazo controlado de ruta problemática y ejecución del mismo Conker latino con nombre ASCII | ✅ 2026-12-05; confirmado por el usuario en Wii U WUHB/Aroma. La normalización automática sigue separada en ROM-3 |
 
 Solo WUHB/Aroma; REL-4 descartado. El código autorizado renombra en el escaneo
@@ -530,3 +522,17 @@ SEGA se conserva renombrada como `ps1-sega`. Quedan `main`, `ps1-sega` y
 | GBA-FS-1 | Estado de cola de audio para el frameskip automático | 🔧 incluido en v0.9.0; se prueba activando `mgba_frameskip` por juego |
 | GBA-VIDEO-1 | Vídeo validado por el usuario como predeterminado de GBA | 🔧 incluido en v0.9.0; solo afecta a instalaciones nuevas |
 | VOL-1 | Volumen hasta 180 % (v0.10.0) | ⬜ siguiente versión, con saturación explícita |
+
+## Ronda v0.10.0 — autorizada 2026-12-17
+
+Sobre `main` v0.9.0. El usuario autoriza trabajar en paralelo mientras prueba el
+actualizador. Solo WUHB/Aroma como validación física (REL-4 descartado). Sin
+publicar release hasta confirmación del usuario.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| VOL-1 | Volumen del juego hasta 180 % con saturación a int16 y aviso de recorte | ⬜ se registra de nuevo en esta ronda |
+| VER-UI | Mostrar la versión del sistema como valor en la esquina inferior derecha de Ajustes | ⬜ |
+| ROM-NORM-1 | Extender el normalizador de títulos a las apps Libretro, como se hizo en N64 | ⬜ |
+| CTRL-ORDER-1 | En «Cambiar orden de mandos», confirmar con X aunque no estén todos asignados y cancelar con B (ya existe) | ⬜ |
+| CTRL-IMG-1 | Imágenes propias de Wii U Pro y Wii Remote en las tarjetas de asignación, en lugar de la genérica | ⬜ pendiente de definir qué representa la imagen en las tarjetas |
