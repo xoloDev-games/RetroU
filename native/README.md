@@ -1,4 +1,15 @@
-# Siete apps — v0.5.2
+# Siete apps — v0.9.0
+
+v0.9.0: el menú rápido ofrece «Reiniciar» antes de «Salir del juego» en las
+siete apps (libretro recarga la ROM; N64 detiene y relanza el motor). Ajustes →
+SISTEMA comprueba, descarga e instala releases estables con SHA-256 e
+instalación transaccional reparada al arrancar. RetroU GBA ejecuta `.gb` y
+`.gbc` con portadas y datos propios. La SRAM de GBA fija su carpeta en cada
+carga. El rendimiento se mide en RAM y `mgba_idle_optimization` arranca en
+«Detect and Remove». Guías: `../docs/updater.md`, `../docs/gba-gb.md` y
+`../docs/v0.8.x-validation.md`.
+
+# Siete apps — v0.5.2 (histórico)
 
 v0.5.2: Pocket `.ngp`/`.ngc` solo en `roms/pocket/` identifica
 tamaño/CRC completo contra el catálogo. El adaptador prepara un ZIP almacenado

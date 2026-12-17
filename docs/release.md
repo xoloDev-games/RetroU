@@ -1,4 +1,19 @@
-# RetroU v0.8.0 — RetroU64
+# RetroU v0.9.0 — reinicio, actualizador y GB/GBC
+
+Descomprime `RetroU-v0.9.0.zip` en la raíz de la SD y combina `wiiu/` y
+`retrou/` con tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
+Incluye siete WUHB, siete RPX, C-BIOS libre para MSX, créditos, licencias y
+fuentes.
+
+El menú rápido ofrece «Reiniciar» antes de «Salir del juego» en las siete
+aplicaciones. RetroU GBA ejecuta `.gb` y `.gbc` con portadas y datos propios.
+El actualizador solo acepta releases estables y repara una instalación
+interrumpida al arrancar. Compilar con `bash native/build-retrou.sh` y
+empaquetar con `python tools/package_release.py --version v0.9.0 --stable`.
+[Novedades](release-notes-v0.9.0.md) · [Validación](hardware-release-v0.9.0.md)
+· [Actualizador](updater.md) · [GB/GBC](gba-gb.md) · [Migración N64](n64-data-migration-plan.md).
+
+# RetroU v0.8.0 — RetroU64 (histórico)
 
 Descomprime `RetroU-v0.8.0.zip` en la raíz de la SD y combina las carpetas
 `wiiu/` y `retrou/` con tus datos. Incluye siete WUHB, siete RPX,

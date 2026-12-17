@@ -76,10 +76,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "User confirmed video filters working; seven-pair build and host tests passed. See release notes for scope.",
+                "tested_environment": "User confirmed on Wii U WUHB/Aroma: quick-menu restart in the seven apps, menu regression, GB/GBC and GBA SRAM, updater section. GBA frame profile captured. RPX not asserted.",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/retrou64-cleanup-validation.md",
-                "known_issues": ["RTU64-SET awaits hardware regression for the six other apps", "240p Test Suite remains under separate investigation"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/v0.8.x-validation.md",
+                "known_issues": ["GBA keeps an occasional 25-27 ms frame inside mGBA emulation", "Updater install is validated by this release; RPX hardware testing remains discarded (REL-4)", "RTU64-SET regression for the six other apps stays pending"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     engine_dir = ROOT / "native/cores/retrou64"
     engine_revision = (engine_dir / "REVISION").read_text(encoding="ascii").strip()
@@ -145,7 +145,7 @@ def main() -> None:
             launcher_icon.save(icon_data, format="PNG")
             put(package, f"wiiu/apps/{app}/icon.png", icon_data.getvalue())
             meta = (f'<?xml version="1.0" encoding="UTF-8"?>\n<app version="1"><name>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</name>'
-                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261208000000</release_date>'
+                    f'<coder>xoloDev</coder><version>{escape(args.version)}</version><release_date>20261217000000</release_date>'
                     f'<short_description>{"RetroU64" if system == "n64" else "RetroU " + ("Atari" if system == "atari2600" else system.upper())}</short_description>'
                     '<long_description>Frontend RetroU con motor integrado. Hecho con asistencia de IA. '
                     'ROMs: sd:/retrou/roms/' + ("neogeo/, pocket/, cps/" if system == "fbneo" else "atari2600/, atari5200/, atari7800/" if system == "atari2600" else system + "/") + '. Consulte CREDITS.md y LICENSES.md. '
@@ -171,7 +171,7 @@ def main() -> None:
         put(package, "docs/rom-name-normalization.md", (ROOT / "docs/rom-name-normalization.md").read_bytes())
         if args.prerelease or args.local_build:
             put(package, "LEEME-PRUEBAS.md", (ROOT / "docs/n64-data-migration-plan.md").read_bytes())
-        for name in ("video-filters.md", "n64-graphics-video-cheats.md", "hardware-release-v0.5.2.md", "release-notes-v0.5.2.md", "pocket-raw-validation.md", "hardware-release-v0.5.1.md", "release-notes-v0.5.1.md", "hardware-release-v0.5.0.md", "release-notes-v0.5.0.md", "fbneo-arcade-validation.md", "n64-video-validation.md", "hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
+        for name in ("updater.md", "gba-gb.md", "v0.8.x-validation.md", "hardware-release-v0.9.0.md", "video-filters.md", "n64-graphics-video-cheats.md", "hardware-release-v0.5.2.md", "release-notes-v0.5.2.md", "pocket-raw-validation.md", "hardware-release-v0.5.1.md", "release-notes-v0.5.1.md", "hardware-release-v0.5.0.md", "release-notes-v0.5.0.md", "fbneo-arcade-validation.md", "n64-video-validation.md", "hardware-release-v0.4.0.md", "release-notes-v0.4.0.md", "atari-multicore-usage.md", "atari-multicore-validation.md", "hardware-release-v0.3.0.md", "release-notes-v0.3.0.md", "n64-menu-validation.md", "atari2600-usage.md", "atari2600-validation.md", "netplay-kaillera-review.md", "hardware-release-v0.2.2.md", "release-notes-v0.2.2.md", "hardware-validation.md", "hardware-suite-v0.2.1.md", "hardware-suite-v0.2.2.md", "hardware-suite-v0.2.2-fixes.2.md", "hardware-suite-v0.2.2-fixes.3.md", "expansion-licenses.md", "expansion-20261201-contract.md", "expansion-usage.md", "fbneo-romsets.md"):
             put(package, "docs/" + name, (ROOT / "docs" / name).read_bytes())
         for path in sorted((ROOT / "licenses").rglob("*")):
             if path.is_file():

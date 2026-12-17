@@ -1,18 +1,20 @@
 # RetroU
 
-**RetroU v0.8.0** añade trucos, perfiles gráficos y opciones de vídeo N64, además de CRT en las siete apps.
+**RetroU v0.9.0** añade reiniciar la ROM desde el menú rápido, un actualizador
+estable en Ajustes → SISTEMA y Game Boy/Game Boy Color dentro de RetroU GBA.
 `bash native/build-retrou.sh` compila el conjunto.
-[Novedades y pruebas](docs/release-notes-v0.8.0.md).
+[Novedades y pruebas](docs/release-notes-v0.9.0.md).
 
-La rama de desarrollo de N64 incluye un panel de trucos por ROM en la
-biblioteca y HOME. [Formatos, uso y pruebas](docs/n64-graphics-video-cheats.md).
-También descarga perfiles gráficos oficiales cuando faltan en local y
-permite actualizarlos desde Assets. Las excepciones propias se guardan en
-`sd:/retrou/config/n64/GLideN64.custom.ini`.
-La candidata de vídeo N64 utiliza 720p fijo y ofrece FXAA, nitidez ajustable
-y bilineal desde Ajustes generales → Vídeo. La ampliación añade niveles
-de FXAA y anisotropía 2×/4×. Requiere validación
-en Wii U. [Uso y pruebas](docs/n64-graphics-video-cheats.md).
+El actualizador solo acepta releases estables, verifica el SHA-256 publicado y
+reemplaza los archivos con un diario que se repara al arrancar.
+[Uso](docs/updater.md).
+
+RetroU GBA ejecuta `.gb` y `.gbc` con portadas y datos propios, sin compartir
+guardados con las ROMs `.gba`. Incluye medición de rendimiento en RAM.
+[Uso y límites](docs/gba-gb.md).
+
+N64 conserva sus trucos, perfiles gráficos y opciones de vídeo de v0.7.0.
+[Formatos, uso y pruebas](docs/n64-graphics-video-cheats.md).
 
 v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
 empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
@@ -46,7 +48,7 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.8.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.6.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos.
+El release [v0.9.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.9.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
 
 **RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 

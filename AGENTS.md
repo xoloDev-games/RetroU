@@ -795,3 +795,33 @@ Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT ve
 
 
 Rama `codex/libretro-video-filters`: NES/SNES/GBA/FBNeo incorporan Nítido/Bilineal, nitidez ajustable, FXAA opcional y «Por defecto» (Nítido y efectos desactivados), con persistencia por app. CRT sigue disponible en las siete apps. Solo afecta al juego; conserva aspecto/escala/salida y datos. Set de siete pares compilado y shader verificado; nueva tanda pendiente de Wii U. Uso y suite: `docs/video-filters.md`. No incluida en v0.7.0.
+
+
+## Liberación v0.9.0 — 2026-12-17
+
+El usuario autoriza compilar y publicar v0.9.0 en `main`, y después eliminar o
+renombrar las ramas con prefijo `codex/`. La ronda añade: «Reiniciar» en el
+menú rápido de las siete apps (libretro por recarga completa; N64 por
+stop/join/start, sin reset en el motor), actualizador estable en Ajustes →
+SISTEMA con descarga HTTPS verificada por SHA-256 e instalación transaccional
+con reparación al arrancar, y Game Boy/Color dentro de RetroU GBA con portadas,
+filtro Todos/GB/GBC/GBA y datos aislados por plataforma.
+
+Confirmado por el usuario en Wii U WUHB/Aroma: RST-1, RST-2, regresión del menú,
+sección SISTEMA (sin actualización real todavía), GB/GBC y SRAM de GBA. La
+instalación real del actualizador se valida con esta publicación; el usuario
+actualizará desde la consola, sin copiar el ZIP a la SD.
+
+Corrección incluida: la carpeta de guardado de GBA se fija en cada carga; antes,
+tras jugar a GB/GBC, la SRAM de una `.gba` podía escribirse en la carpeta por
+hash de la plataforma equivocada.
+
+Perfil de GBA medido en consola: `run_avg` 9,50 ms, subida de frame ≤2,7 ms,
+presentación ≤7,0 ms y audio ≤1,5 ms por lote, con `audio_drops` 0. Queda un
+fotograma de 25–27 ms cada 40–50 s dentro de la emulación de mGBA; se documenta
+como limitación del motor. `mgba_idle_optimization` pasa a «Detect and Remove»
+por defecto y el core ya recibe el estado de la cola de audio para su frameskip
+automático.
+
+Registro: `docs/hardware-release-v0.9.0.md` y `docs/v0.8.x-validation.md`.
+REL-4 sigue descartado: los RPX se incluyen sin prueba física.
