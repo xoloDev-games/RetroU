@@ -477,7 +477,7 @@ Compilación de siete pares WUHB/RPX, suite host y 16 variantes de shader CRT ve
 | VIDEO-DEFAULTS | Restaurar calidad N64 sin cambiar aspecto/escala/salida | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-CRT | CRT opcional en las siete apps | ✅ 2026-12-08: usuario confirma filtros |
 | VIDEO-2D | Nítido/Bilineal, nitidez y FXAA opcional NES/SNES/GBA/FBNeo tras release | ✅ 2026-12-08: filtros confirmados por el usuario |
-| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | 🔧 codex/stable-updater (2026-12-16): motor y sección Ajustes → SISTEMA implementados; recuperación al arranque y suite host OK; pendiente prueba Wii U |
+| UPDATE-STABLE | Actualizador solo de releases estables, excluye pre-releases | 🔧 codex/stable-updater (2026-12-16): el usuario confirma en Wii U que la sección SISTEMA y el resto de la app funcionan bien. Sin actualización real todavía: falta probar la descarga e instalación con un release posterior y la recuperación tras interrupción |
 
 ---
 
@@ -492,8 +492,9 @@ con soporte completo separado (plataforma propia, datos sin colisiones).
 
 | ID | Actividad | Estado |
 |---|---|---|
-| RST-1 | «Reiniciar» en el menú rápido antes de «Salir del juego» en las seis apps Libretro, por recarga completa sin volver a biblioteca | 🔧 codex/menu-restart: opción, navegación, touch y recarga completa compiladas en las siete apps; pendiente Wii U |
-| RST-2 | «Reiniciar» en el menú rápido N64: stop+join+start conservando la ROM, sin reset in-engine | 🔧 codex/menu-restart: orquestación y página «Reiniciando…» compiladas; pendiente Wii U |
+| RST-1 | «Reiniciar» en el menú rápido antes de «Salir del juego» en las seis apps Libretro, por recarga completa sin volver a biblioteca | ✅ 2026-12-16; el usuario confirma el reinicio en Wii U WUHB/Aroma |
+| RST-2 | «Reiniciar» en el menú rápido N64: stop+join+start conservando la ROM, sin reset in-engine | ✅ 2026-12-16; el usuario confirma el reinicio en Wii U WUHB/Aroma |
+| REG-RST | Regresión del menú rápido en las siete apps tras añadir «Reiniciar»: navegación, órdenes y opciones existentes | ✅ 2026-12-16; el usuario confirma que el menú sigue funcionando |
 | GBA-PERF-1 | Tirones GBA: instrumentación estilo FBNeo (tiempo de run, esperas de cola, queued ms) y corrección con evidencia | 🔧 codex/gba-perf: log de Wii U del 2026-12-16 con `run_avg` 6,5–8,5 ms, `audio_wait_ms` 0–3 ms por 300 frames y `audio_drops` 0; el audio no es la causa. Los picos de `run_max` (23–33 ms) se midieron con un build que escribía cada línea en la SD durante la partida, así que pueden ser artefactos de la propia medición. Desde test.3 las líneas se guardan en RAM y se vuelcan al pausar o salir; falta una pasada limpia para atribuir los picos |
 | GBA-GB-1 | GB/GBC en RetroU GBA con plataforma propia: portadas de los catálogos Game Boy/Color y datos/estados sin colisiones (identidad por hash, patrón FBNeo/Atari) | 🔧 codex/gba-perf: clasificación, raíces, filtro y datos por hash confirmados por el usuario en Wii U el 2026-12-16 (Banjo Pilot, GB y GBC sin incidencias). Regresión corregida: la carpeta de guardado no se restablecía al cargar una `.gba` después de una GB/GBC y su SRAM acababa en `saves/gba/save/gb/<hash>/`; ahora se fija en cada carga (test.2, pendiente de reconfirmar) |
 | GBA-SAVE-1 | Restablecer la carpeta de guardado por ROM en cada carga para que la SRAM de `.gba` no herede la de GB/GBC | 🔧 codex/gba-perf: corregido; falta confirmar en Wii U (test.2) que la partida persiste tras cerrar y reabrir |
