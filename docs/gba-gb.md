@@ -56,6 +56,17 @@ perf frames=300 run_avg_ms=… run_max_ms=… audio_wait_ms=… queued_ms=… au
 - `audio_wait_ms`: tiempo total esperando a que baje la cola de audio.
 - `queued_ms`: nivel de la cola al emitir la línea.
 - `audio_drops`: veces que la cola superó 500 ms y se descartaron muestras.
+- `audio_cb_avg_ms` / `audio_cb_max_ms`: coste del callback de audio
+  (remuestreo y encolado) dentro de `retro_run`.
+
+Y una línea por ventana con el coste de la interfaz:
+
+```text
+perf ui frames=300 upload_avg_ms=… upload_max_ms=… present_avg_ms=… present_max_ms=…
+```
+
+- `upload_*`: convertir y subir el frame del core a textura GX2.
+- `present_*`: presentar el frame, incluida la espera de vsync.
 
 Sirve para comparar antes y después de un cambio con la misma ROM y escena. En
 FBNeo la línea conserva el nombre histórico `FBNeo timing`.
