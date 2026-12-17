@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace retrou::update {
-inline constexpr const char *buildVersion = "0.9.0";
+inline constexpr const char *buildVersion = "0.10.0";
 struct App { const char *id, *name, *folder; };
 const std::vector<App> &apps();
 struct Installed { int app; bool wuhb, rpx; };
