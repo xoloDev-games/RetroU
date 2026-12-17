@@ -2468,8 +2468,17 @@ core.setPortDevices(n64Devices, slotChannels);
         }
 #endif
         // GBA-GB-1: gb/gbc usan identidad por hash (patron msx/fbneo); .gba conserva su stem.
-        if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo" ||
-            (std::string(RETROU_CORE_SYSTEM) == "gba" && library.roms[index].platform != "gba")) {
+        // La carpeta se fija en CADA carga: si solo se cambiara para gb/gbc, una ROM
+        // de Game Boy dejaria su directorio activo para la siguiente ROM .gba y su
+        // SRAM se guardaria (y se buscaria) en el sitio equivocado.
+        if (std::string(RETROU_CORE_SYSTEM) == "gba") {
+            std::string save = saveRoot + "/save";
+            if (library.roms[index].platform != "gba") {
+                const auto identity = optionsPath(index);
+                save += "/" + library.roms[index].platform + "/" + identity.substr(identity.find_last_of('/') + 1, 16);
+            }
+            makeDataDirectory(save); core.setSaveDirectory(save);
+        } else if (std::string(RETROU_CORE_SYSTEM) == "msx" || std::string(RETROU_CORE_SYSTEM) == "fbneo") {
             const auto identity = optionsPath(index);
             const auto save = saveRoot + "/save/" + library.roms[index].platform + "/" + identity.substr(identity.find_last_of('/') + 1, 16);
             makeDataDirectory(save); core.setSaveDirectory(save);
