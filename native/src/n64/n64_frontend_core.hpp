@@ -99,6 +99,7 @@ public:
     bool saveState(const std::string &) { return false; }
     bool loadState(const std::string &) { return false; }
     void runFrame() {}
+    void flushPerfLog() const {}
     bool hasFrame() const { return false; }
     const void *frameData() const { return nullptr; }
     uint32_t frameWidth() const { return 0; }

@@ -2562,6 +2562,35 @@ core.setPortDevices(n64Devices, slotChannels);
     float touchStartX = 0, touchStartY = 0, touchLastX = 0, touchLastY = 0;
     int touchStartFocus = -1;
     Texture frameTex = -1;
+    // GBA-PERF-1: coste de subir el frame del core y de presentarlo, para
+    // atribuir los picos de run_max sin tocar la cadencia.
+    double uiUploadMs = 0, uiUploadMaxMs = 0, uiPresentMs = 0, uiPresentMaxMs = 0;
+    int uiPerfFrames = 0;
+    double pendingUploadMs = 0;
+    // Las lineas de rendimiento se acumulan en RAM y solo se escriben cuando el
+    // juego se pausa o termina; escribir en la SD durante la partida causaria
+    // los tirones que intentamos medir.
+    std::string uiPerfLog;
+    auto uiPerfTick = [&](double uploadMs, double presentMs) {
+        uiUploadMs += uploadMs; uiUploadMaxMs = std::max(uiUploadMaxMs, uploadMs);
+        uiPresentMs += presentMs; uiPresentMaxMs = std::max(uiPresentMaxMs, presentMs);
+        if (++uiPerfFrames < 300) return;
+        char line[220];
+        std::snprintf(line, sizeof line,
+                      "perf ui frames=300 upload_avg_ms=%.3f upload_max_ms=%.3f present_avg_ms=%.3f present_max_ms=%.3f\n",
+                      uiUploadMs / 300.0, uiUploadMaxMs, uiPresentMs / 300.0, uiPresentMaxMs);
+        uiPerfLog += line;
+        if (uiPerfLog.size() > 32768) {
+            const size_t cut = uiPerfLog.find('\n', uiPerfLog.size() - 16384);
+            uiPerfLog.erase(0, cut == std::string::npos ? uiPerfLog.size() : cut + 1);
+        }
+        uiUploadMs = uiUploadMaxMs = uiPresentMs = uiPresentMaxMs = 0;
+        uiPerfFrames = 0;
+    };
+    auto flushGameplayPerf = [&]() {
+        if (!uiPerfLog.empty()) { bootLog(uiPerfLog.c_str()); uiPerfLog.clear(); }
+        core.flushPerfLog();
+    };
 #ifdef RETROU_N64_ENGINE
     auto releaseGx2ForN64 = [&]() {
         bootLog("n64_gx2_release_begin");
@@ -4308,12 +4337,16 @@ core.setPortDevices(n64Devices, slotChannels);
         }
 
         if (inGame && !settingsOpen && !mapMode && !orderMode && !romOptionsOpen) {
+            pendingUploadMs = 0;
             if (core.hasFrame()) {
                 const bool rgb565 = core.pixelFormat() == RETRO_PIXEL_FORMAT_RGB565;
+                const auto uploadStarted = SDL_GetPerformanceCounter();
                 frameTex = uploadFrame(frameTex, core.frameData(),
                                        static_cast<int>(core.frameWidth()),
                                        static_cast<int>(core.frameHeight()),
                                        static_cast<int>(core.framePitch()), rgb565);
+                pendingUploadMs = (SDL_GetPerformanceCounter() - uploadStarted) * 1000.0 /
+                                  SDL_GetPerformanceFrequency();
                 if (frameTex >= 0) {
                     const float srcW = static_cast<float>(core.frameWidth());
                     const float srcH = static_cast<float>(core.frameHeight());
@@ -5142,7 +5175,15 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_FBNEO
         const auto presentationStarted = SDL_GetPerformanceCounter();
 #endif
+        const auto uiPresentStarted = SDL_GetPerformanceCounter();
         endFrame();
+        if (inGame && !coreMenu && !settingsOpen && !mapMode && !orderMode && !romOptionsOpen) {
+            uiPerfTick(pendingUploadMs,
+                       (SDL_GetPerformanceCounter() - uiPresentStarted) * 1000.0 /
+                           SDL_GetPerformanceFrequency());
+        } else {
+            flushGameplayPerf();
+        }
 #ifdef RETROU_FBNEO
         if (inGame && !coreMenu) {
             const auto finished = SDL_GetPerformanceCounter();
@@ -5162,6 +5203,7 @@ core.setPortDevices(n64Devices, slotChannels);
     }
 
     uiStage(UiStage::Shutdown);
+    flushGameplayPerf();
     artLoader.stop();
 #ifdef RETROU_N64_ENGINE
     cheatPanel.stopDownloads();

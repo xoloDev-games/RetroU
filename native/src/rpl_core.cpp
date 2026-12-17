@@ -97,6 +97,14 @@ void RplCore::flushRuntimeLog() const
     }
 }
 
+void RplCore::flushPerfLog() const
+{
+    // GBA-PERF-1: called from the frontend while the game is paused or has
+    // ended, never from inside retro_run.
+    for (const auto &line : perf_log_) log(line);
+    perf_log_.clear();
+}
+
 void RplCore::setFrontendPaused(bool paused)
 {
 #ifdef RETROU_FBNEO
@@ -1080,6 +1088,7 @@ bool RplCore::loadGame(const std::string &rom_path, std::string &error)
     game_loaded_ = true;
     perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
     perf_audio_drops_ = 0;
+    perf_log_.clear();
     input_diag_pending_ = true;
     loadSram();
 
@@ -1252,20 +1261,25 @@ void RplCore::runFrame()
         if (++perf_frames_ == 300) {
             // FBNeo conserva la etiqueta historica que documentan las suites;
             // el resto de cores emite la misma informacion como "perf".
+            // Se guarda en RAM: escribir en la SD desde retro_run provocaria
+            // justo los tirones que se estan midiendo.
+            std::string line;
 #ifdef RETROU_FBNEO
-            log("FBNeo timing frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
+            line = "FBNeo timing frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
                 " max_ms=" + std::to_string(perf_max_ms_) + " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
                 " queued_ms=" + std::to_string(audio_device_ && audio_device_rate_ > 0
                     ? SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0) : 0.0) +
-                " audio_drops=" + std::to_string(perf_audio_drops_));
+                " audio_drops=" + std::to_string(perf_audio_drops_);
 #else
-            log("perf frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
+            line = "perf frames=300 run_avg_ms=" + std::to_string(perf_run_ms_ / 300) +
                 " run_max_ms=" + std::to_string(perf_max_ms_) +
                 " audio_wait_ms=" + std::to_string(perf_audio_wait_ms_) +
                 " queued_ms=" + std::to_string(audio_device_ && audio_device_rate_ > 0
                     ? SDL_GetQueuedAudioSize(audio_device_) * 1000.0 / (audio_device_rate_ * 4.0) : 0.0) +
-                " audio_drops=" + std::to_string(perf_audio_drops_));
+                " audio_drops=" + std::to_string(perf_audio_drops_);
 #endif
+            if (perf_log_.size() >= 64) perf_log_.erase(perf_log_.begin());
+            perf_log_.push_back(std::move(line));
             perf_frames_ = 0; perf_run_ms_ = perf_max_ms_ = perf_audio_wait_ms_ = 0;
             perf_audio_drops_ = 0;
         }

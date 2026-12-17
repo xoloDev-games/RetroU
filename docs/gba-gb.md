@@ -43,6 +43,10 @@ opciones por ROM ya usan la ruta completa, de modo que tampoco se mezclan.
 Cada 300 fotogramas, la aplicación escribe una línea en
 `sd:/retrou/logs/gba/retrou_rpx.log`:
 
+Las líneas se acumulan en memoria y se vuelcan al log **al pausar, salir del
+juego o cerrar la aplicación**, nunca durante la partida: escribir en la SD
+mientras se juega provocaría los mismos tirones que se quieren medir.
+
 ```text
 perf frames=300 run_avg_ms=… run_max_ms=… audio_wait_ms=… queued_ms=… audio_drops=…
 ```

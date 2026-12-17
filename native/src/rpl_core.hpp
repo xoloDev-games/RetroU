@@ -127,6 +127,8 @@ public:
     void startAudio();
     void stopAudio();
     void setFrontendPaused(bool paused);
+    // GBA-PERF-1: vuelca las metricas guardadas en RAM; solo con el juego pausado.
+    void flushPerfLog() const;
     void noteFrontendFrame(double totalMs, double presentMs);
 
     bool loaded() const { return loaded_; }
@@ -205,6 +207,9 @@ private:
     mutable std::deque<std::string> runtime_log_;
     mutable unsigned runtime_log_dropped_ = 0;
     void flushRuntimeLog() const;
+    // GBA-PERF-1: perf lines live in RAM and only reach the SD when the game
+    // pauses or ends, so the measurement cannot cause the stutter it measures.
+    mutable std::vector<std::string> perf_log_;
     unsigned perf_front_frames_ = 0;
     double perf_front_total_ = 0, perf_front_max_ = 0, perf_present_max_ = 0;
     CoreOptions core_options_;
