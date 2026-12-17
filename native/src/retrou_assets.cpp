@@ -330,12 +330,18 @@ std::vector<const CatalogEntry *> findCatalogMatches(const std::vector<CatalogEn
     if (clean == "007 - GoldenEye") clean = "GoldenEye 007";
     const std::string key = matchKey(clean, true);
     if (key.size() < 4) return {};
-    const bool europe = title.find("[E]") != std::string::npos ||
-                        title.find("(E)") != std::string::npos ||
-                        title.find("(Europe)") != std::string::npos;
-    const bool usa = title.find("[U]") != std::string::npos ||
-                     title.find("(U)") != std::string::npos ||
-                     title.find("(USA)") != std::string::npos;
+    // ROM-NORM-1: la preferencia regional que nacio para N64 se extiende a
+    // todas las apps: etiquetas en espanol/frances/aleman... cuentan como
+    // Europa y los nombres de catalogo con "(USA, Europe)" tambien casan.
+    auto hasTag = [&](const char *tag) { return title.find(tag) != std::string::npos; };
+    const bool europe = hasTag("[E]") || hasTag("(E)") || hasTag("(Europe") || hasTag("(Spain")
+        || hasTag("(France") || hasTag("(Germany") || hasTag("(Italy") || hasTag("(Netherlands")
+        || hasTag("(Sweden") || hasTag("(Australia") || hasTag("(Denmark") || hasTag("(Norway");
+    const bool usa = hasTag("[U]") || hasTag("(U)") || hasTag("(USA") || hasTag("(United States");
+    const bool japan = hasTag("[J]") || hasTag("(J)") || hasTag("(Japan");
+    auto regionInEntry = [](const std::string &name, const char *prefix) {
+        return name.find(prefix) != std::string::npos;
+    };
     std::vector<std::pair<int, const CatalogEntry *>> scored;
     for (const CatalogEntry &entry : entries) {
         int score = 0;
@@ -344,8 +350,12 @@ std::vector<const CatalogEntry *> findCatalogMatches(const std::vector<CatalogEn
                  entry.key.compare(0, key.size(), key) == 0 &&
                  entry.key[key.size()] == ' ') score = 500;
         if (!score) continue;
-        if (europe && entry.name.find("(Europe)") != std::string::npos) score += 100;
-        if (usa && entry.name.find("(USA)") != std::string::npos) score += 100;
+        if (europe && (regionInEntry(entry.name, "(Europe") || regionInEntry(entry.name, "(Spain")
+                       || regionInEntry(entry.name, "(France") || regionInEntry(entry.name, "(Germany")
+                       || regionInEntry(entry.name, "(Italy") || regionInEntry(entry.name, "(Netherlands")))
+            score += 100;
+        if (usa && regionInEntry(entry.name, "(USA")) score += 100;
+        if (japan && regionInEntry(entry.name, "(Japan")) score += 100;
         if (entry.name == clean) score += 500;
         if (entry.name.find("Virtual Console") != std::string::npos) score -= 100;
         for (const char *variant : {"(Beta", "(Proto", "(Demo", "(Rev", "(Sample"})

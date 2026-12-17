@@ -456,13 +456,17 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
             log(std::string("SDL_QueueAudio failed: ") + SDL_GetError());
         return;
     }
-    if (audio_volume_ >= 100) {
+    if (audio_volume_ == 100) {
         SDL_QueueAudio(audio_device_, data,
                        static_cast<uint32_t>(frames * 2 * sizeof(int16_t)));
     } else {
+        // El volumen puede superar el 100 % (hasta 180 % por decisión del
+        // usuario). El escalado se satura a int16 para que el recorte sea
+        // limpio y no un desbordamiento con distorsión dura.
         std::vector<int16_t> scaled(frames * 2);
+        const float gain = audio_volume_ / 100.0f;
         for (size_t i = 0; i < scaled.size(); ++i) {
-            scaled[i] = static_cast<int16_t>(data[i] * audio_volume_ / 100);
+            scaled[i] = clampAudioSample(static_cast<float>(data[i]) * gain);
         }
         SDL_QueueAudio(audio_device_, scaled.data(),
                        static_cast<uint32_t>(scaled.size() * sizeof(int16_t)));

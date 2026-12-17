@@ -144,6 +144,22 @@ foreach(PAD_SYSTEM nes snes gba n64)
     )
 endforeach()
 
+# CTRL-IMG-1: ilustraciones por tipo de mando para las tarjetas de Controles.
+set(CONTROLLER_PAD_OBJS "")
+foreach(CONTROLLER_PAD gamepad classic pro wiimote nunchuk)
+    set(CONTROLLER_PAD_OBJ_${CONTROLLER_PAD} "${PAD_OBJECT_DIR}/controller_${CONTROLLER_PAD}.o")
+    list(APPEND CONTROLLER_PAD_OBJS "${CONTROLLER_PAD_OBJ_${CONTROLLER_PAD}}")
+    add_custom_command(
+        OUTPUT "${CONTROLLER_PAD_OBJ_${CONTROLLER_PAD}}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${PAD_OBJECT_DIR}"
+        COMMAND "${OBJCOPY}" -I binary -O elf32-powerpc -B powerpc
+                --rename-section .data=.rodata,alloc,load,readonly,data,contents
+                pad_${CONTROLLER_PAD}.png "${CONTROLLER_PAD_OBJ_${CONTROLLER_PAD}}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../assets/controles"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../assets/controles/pad_${CONTROLLER_PAD}.png"
+    )
+endforeach()
+
 foreach(NEW_SYSTEM msx fbneo atari2600)
     set(ICON_OBJ_${NEW_SYSTEM} "${ICON_OBJECT_DIR}/${NEW_SYSTEM}_icon.o")
     set(PAD_OBJ_${NEW_SYSTEM} "${PAD_OBJECT_DIR}/${NEW_SYSTEM}_pad.o")
@@ -183,8 +199,9 @@ add_executable(retrou_n64_gx2 EXCLUDE_FROM_ALL
     "${FONT_REGULAR_OBJ}"
     "${ICON_OBJ_n64}"
     "${PAD_OBJ_n64}"
+    ${CONTROLLER_PAD_OBJS}
 )
-set_source_files_properties("${ICON_OBJ_n64}" "${PAD_OBJ_n64}"
+set_source_files_properties("${ICON_OBJ_n64}" "${PAD_OBJ_n64}" ${CONTROLLER_PAD_OBJS}
     PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 set_source_files_properties(src/n64/n64_engine.c src/n64/n64_states.c
     PROPERTIES COMPILE_OPTIONS
@@ -452,6 +469,7 @@ function(add_gx2_retrou target system label app_name core)
         "${FONT_REGULAR_OBJ}"
         "${ICON_OBJ_${system}}"
         "${PAD_OBJ_${system}}"
+        ${CONTROLLER_PAD_OBJS}
     )
     if(system STREQUAL "fbneo" OR system STREQUAL "msx")
         target_sources(${target} PRIVATE src/retrou_bios.cpp)
@@ -461,6 +479,8 @@ function(add_gx2_retrou target system label app_name core)
     set_source_files_properties("${ICON_OBJ_${system}}"
         PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     set_source_files_properties("${PAD_OBJ_${system}}"
+        PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    set_source_files_properties(${CONTROLLER_PAD_OBJS}
         PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     target_include_directories(${target} PRIVATE
         src

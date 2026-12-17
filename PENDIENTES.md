@@ -531,8 +531,11 @@ publicar release hasta confirmación del usuario.
 
 | ID | Actividad | Estado |
 |---|---|---|
-| VOL-1 | Volumen del juego hasta 180 % con saturación a int16 y aviso de recorte | ⬜ se registra de nuevo en esta ronda |
-| VER-UI | Mostrar la versión del sistema como valor en la esquina inferior derecha de Ajustes | ⬜ |
-| ROM-NORM-1 | Extender el normalizador de títulos a las apps Libretro, como se hizo en N64 | ⬜ |
-| CTRL-ORDER-1 | En «Cambiar orden de mandos», confirmar con X aunque no estén todos asignados y cancelar con B (ya existe) | ⬜ |
-| CTRL-IMG-1 | Imágenes propias de Wii U Pro y Wii Remote en las tarjetas de asignación, en lugar de la genérica | ⬜ pendiente de definir qué representa la imagen en las tarjetas |
+| VOL-1 | Volumen del juego hasta 180 % con saturación a int16 y aviso de recorte | 🔧 rama v0.10.0-dev: la UI admite 0–180 % en pasos de 10, la ruta directa y la del sinc saturan a int16 (el camino near-unity de FBNeo ya limitaba) y el aviso aparece por encima del 100 %; compilado, pendiente Wii U |
+| VER-UI | Mostrar la versión del sistema como valor flotante en la esquina inferior derecha de Ajustes | 🔧 rama v0.10.0-dev: `v0.10.0` dibujada en el panel de Ajustes desde `retrou::update::buildVersion`; pendiente Wii U y subir la constante al publicar |
+| ROM-NORM-1 | Extender el normalizador de títulos a las apps Libretro, como se hizo en N64 | 🔧 rama v0.10.0-dev: búsqueda sin mayúsculas, tildes ni signos en todas las apps (searchFold), alias de metadata para todos los sistemas y preferencia regional ampliada (España/Francia/Alemania/Italia/etc. y catálogos «(USA, Europe)»); pendiente Wii U |
+| CTRL-ORDER-1 | En «Cambiar orden de mandos», confirmar con X aunque no estén todos asignados y cancelar con B (ya existe) | 🔧 rama v0.10.0-dev: B restaura el orden original (cancela) y X confirma el orden actual aunque falten puertos; pie de pantalla actualizado; pendiente Wii U |
+| CTRL-IMG-1 | Imágenes propias de los mandos en las tarjetas de Controles en lugar de la genérica | 🔧 rama v0.10.0-dev: cinco ilustraciones propias (GamePad, Wii U Pro, Classic, Wii Remote y Wii Remote + Nunchuk) incrustadas en las siete apps; fotos de referencia del usuario en `assets/references/`; pendiente Wii U |
+
+Nota de mantenimiento: las librerías de `.cores` se reconstruyeron desde las
+fuentes fijadas de v0.9.0; los binarios de esta ronda no cambian de motores.

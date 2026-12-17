@@ -86,6 +86,17 @@ extern const unsigned char _binary_icon_png_end[];
 #define RETROU_PAD_END(name) RETROU_PAD_END1(name)
 extern const unsigned char RETROU_PAD_START(RETROU_PAD_PNG)[];
 extern const unsigned char RETROU_PAD_END(RETROU_PAD_PNG)[];
+// CTRL-IMG-1: ilustraciones por tipo de mando (assets/controles/pad_*.png).
+extern const unsigned char _binary_pad_gamepad_png_start[];
+extern const unsigned char _binary_pad_gamepad_png_end[];
+extern const unsigned char _binary_pad_classic_png_start[];
+extern const unsigned char _binary_pad_classic_png_end[];
+extern const unsigned char _binary_pad_pro_png_start[];
+extern const unsigned char _binary_pad_pro_png_end[];
+extern const unsigned char _binary_pad_wiimote_png_start[];
+extern const unsigned char _binary_pad_wiimote_png_end[];
+extern const unsigned char _binary_pad_nunchuk_png_start[];
+extern const unsigned char _binary_pad_nunchuk_png_end[];
 
 using namespace retrou;
 using namespace retrou::gx2;
@@ -207,6 +218,63 @@ static std::string toLower(const std::string &s)
     return r;
 }
 
+// ROM-NORM-1: normalizacion para la busqueda de la biblioteca. Independiente
+// de mayusculas, tildes y signos: "pokemon" encuentra "Pokémon", "mario-kart"
+// y "mario kart" encuentran "Mario Kart", etc. Se aplica a todas las apps.
+static std::string searchFold(const std::string &s)
+{
+    static const std::map<unsigned, std::string> extra = {
+        {0x00C6, "ae"}, {0x00E6, "ae"}, {0x0152, "oe"}, {0x0153, "oe"}, {0x00DF, "ss"},
+        {0x00D0, "d"}, {0x00F0, "d"}, {0x00D8, "o"}, {0x00F8, "o"},
+        {0x0106, "c"}, {0x0107, "c"}, {0x010C, "c"}, {0x010D, "c"}, {0x010E, "d"}, {0x010F, "d"},
+        {0x011A, "e"}, {0x011B, "e"}, {0x0141, "l"}, {0x0142, "l"}, {0x0143, "n"}, {0x0144, "n"},
+        {0x0158, "r"}, {0x0159, "r"}, {0x0160, "s"}, {0x0161, "s"}, {0x0164, "t"}, {0x0165, "t"},
+        {0x017D, "z"}, {0x017E, "z"}, {0x0179, "z"}, {0x017A, "z"}, {0x017B, "z"}, {0x017C, "z"},
+    };
+    std::string r;
+    r.reserve(s.size());
+    auto add = [&](char c) {
+        if (std::isalnum(static_cast<unsigned char>(c))) r += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        else if (!r.empty() && r.back() != ' ') r += ' ';
+    };
+    for (size_t i = 0; i < s.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) { add(static_cast<char>(c)); continue; }
+        unsigned cp = 0; int extraBytes = 0;
+        if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extraBytes = 1; }
+        else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extraBytes = 2; }
+        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extraBytes = 3; }
+        else continue;
+        if (i + extraBytes >= s.size()) break;
+        bool valid = true;
+        for (int k = 1; k <= extraBytes; ++k) {
+            const unsigned char cc = static_cast<unsigned char>(s[i + k]);
+            if ((cc & 0xC0) != 0x80) { valid = false; break; }
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        if (!valid) continue;
+        i += extraBytes;
+        const auto found = extra.find(cp);
+        if (found != extra.end()) { r += found->second; continue; }
+        // Latin-1 y Latin Extended-A mas frecuentes se pliegan a su letra base.
+        if (cp >= 0x00C0 && cp <= 0x017F) {
+            if ((cp >= 0x00C0 && cp <= 0x00C5) || (cp >= 0x00E0 && cp <= 0x00E5)) r += 'a';
+            else if (cp == 0x00C7 || cp == 0x00E7) r += 'c';
+            else if ((cp >= 0x00C8 && cp <= 0x00CB) || (cp >= 0x00E8 && cp <= 0x00EB)) r += 'e';
+            else if ((cp >= 0x00CC && cp <= 0x00CF) || (cp >= 0x00EC && cp <= 0x00EF)) r += 'i';
+            else if (cp == 0x00D1 || cp == 0x00F1) r += 'n';
+            else if ((cp >= 0x00D2 && cp <= 0x00D6) || (cp >= 0x00F2 && cp <= 0x00F6)) r += 'o';
+            else if ((cp >= 0x00D9 && cp <= 0x00DC) || (cp >= 0x00F9 && cp <= 0x00FC)) r += 'u';
+            else if (cp == 0x00DD || cp == 0x00FD || cp == 0x00FF) r += 'y';
+            else if (!r.empty() && r.back() != ' ') r += ' ';
+            continue;
+        }
+        if (!r.empty() && r.back() != ' ') r += ' ';
+    }
+    while (!r.empty() && r.back() == ' ') r.pop_back();
+    return r;
+}
+
 static const char *kbChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; // 36
 
 static void drawStar(float cx, float cy, float outer, float inner, Color color)
@@ -292,10 +360,15 @@ static void loadMetaMap(const std::string &root, const std::string &system,
     if (system == "fbneo") for (const char *group : {"neogeo", "neocd", "pocket", "pocketcolor", "cps", "cps1", "cps2", "cps3"})
         loadMetaFile(root, std::string("fb-") + group, kind, out);
     if (system == "gba") for (const char *group : {"gb", "gbc"}) loadMetaFile(root, group, kind, out);
-    if (system == "fbneo") {
+    // ROM-NORM-1: los alias normalizados de metadata (anio/desarrollador) ya
+    // no son exclusivos de FBNeo; se aplican a todas las apps para casar
+    // titulos con etiquetas de region o signos distintos.
+    {
         std::vector<std::string> titles;
-        for (const auto &rom : library.roms)
-            if (rom.platform != "neocd") titles.push_back(rom.title);
+        for (const auto &rom : library.roms) {
+            if (rom.platform == "neocd") continue;
+            titles.push_back(rom.system == "atari" ? romAssetTitle(rom) : rom.title);
+        }
         assets::addMetadataAliases(titles, out);
     }
 }
@@ -1089,7 +1162,9 @@ static void loadAppSettings(const std::string &sdRoot, int &columns, bool &showC
         bgMusicOn = (bg != 0);
         sfxOn = (sfx != 0);
         if (!(in >> cv)) cv = uiVolume;
-        coreVolume = cv;
+        // VOL-1: el volumen del juego admite hasta 180 %; valores mayores
+        // en el archivo se recortan al rango seguro.
+        coreVolume = std::max(0, std::min(180, cv));
         return;
     }
     columns = 5;
@@ -1915,7 +1990,7 @@ int main()
 
     auto rebuildVisible = [&]() {
         visible.clear();
-        const std::string q = toLower(searchQuery);
+        const std::string q = searchFold(searchQuery);
         for (int i = 0; i < static_cast<int>(library.roms.size()); ++i) {
 #ifdef RETROU_ATARI_MULTI
             if (systemFilter && library.roms[i].platform != (systemFilter == 1 ? "atari2600" : systemFilter == 2 ? "atari5200" : "atari7800")) continue;
@@ -1943,7 +2018,7 @@ int main()
                 if (alphaFilter == 2 ? (letter >= 'A' && letter <= 'Z')
                                      : letter != 'A' + alphaFilter - 3) continue;
             }
-            if (!q.empty() && toLower(library.roms[i].title).find(q) == std::string::npos) {
+            if (!q.empty() && searchFold(library.roms[i].title).find(q) == std::string::npos) {
                 continue;
             }
             visible.push_back(i);
@@ -2053,6 +2128,25 @@ int main()
                                     RETROU_PAD_START(RETROU_PAD_PNG)));
         }
         return padTexture;
+    };
+    // CTRL-IMG-1: miniaturas por tipo de mando para las tarjetas de Controles.
+    // Indice: 0 GamePad, 1 Wii U Pro, 2 Classic, 3 Wii Remote, 4 Remote+Nunchuk.
+    std::array<Texture, 5> controllerTex{{-1, -1, -1, -1, -1}};
+    auto getControllerTexture = [&](int kind) -> Texture {
+        if (kind < 0 || kind >= 5) return -1;
+        if (controllerTex[kind] < 0) {
+            static const unsigned char *starts[5] = {
+                _binary_pad_gamepad_png_start, _binary_pad_pro_png_start,
+                _binary_pad_classic_png_start, _binary_pad_wiimote_png_start,
+                _binary_pad_nunchuk_png_start};
+            static const unsigned char *ends[5] = {
+                _binary_pad_gamepad_png_end, _binary_pad_pro_png_end,
+                _binary_pad_classic_png_end, _binary_pad_wiimote_png_end,
+                _binary_pad_nunchuk_png_end};
+            controllerTex[kind] = image::loadFromMemory(
+                starts[kind], static_cast<size_t>(ends[kind] - starts[kind]));
+        }
+        return controllerTex[kind];
     };
 
     uint32_t focusedTick = SDL_GetTicks();
@@ -2624,6 +2718,10 @@ core.setPortDevices(n64Devices, slotChannels);
         frameTex = -1;
         if (padTexture >= 0) destroyTexture(padTexture);
         padTexture = -1;
+        for (Texture &texture : controllerTex) {
+            if (texture >= 0) destroyTexture(texture);
+            texture = -1;
+        }
         if (thumbTex >= 0) destroyTexture(thumbTex);
         thumbTex = -2;
         bootLog("n64_gx2_release_textures");
@@ -3654,17 +3752,18 @@ core.setPortDevices(n64Devices, slotChannels);
                     anyA |= (s.buttons & a) != 0;
                 }
                 if (navTrigger & VPAD_BUTTON_B) {
-                    if (orderPort > 0) {
-                        refreshControllers();
-                        persistControls();
-                        bootLog("n64_controller_order_finished_early");
-                        orderMode = false;
-                    } else {
-                        n64Devices = orderOriginalN64Devices;
-                        refreshControllers();
-                        orderMode = false;
-                    }
-
+                    // B cancela el cambio de orden: restaura el original.
+                    n64Devices = orderOriginalN64Devices;
+                    refreshControllers();
+                    bootLog("n64_controller_order_cancelled");
+                    orderMode = false;
+                } else if (navTrigger & VPAD_BUTTON_X) {
+                    // X confirma el orden con los mandos ya asignados, aunque
+                    // queden puertos sin pulsar A.
+                    refreshControllers();
+                    persistControls();
+                    bootLog("n64_controller_order_confirmed_partial");
+                    orderMode = false;
                 } else if (!orderArmed) {
                     if (!anyA) orderArmed = true;
                 } else if (anyA) {
@@ -3947,7 +4046,7 @@ core.setPortDevices(n64Devices, slotChannels);
                             g_uiVolume = uiVolume;
                             saveAppSettings(library.sd_root, columns, showCovers, uiVolume, bgMusicOn, sfxOn, coreVolume);
                         } else if (settingsSection == 3 && settingsItem == 1) {
-                            coreVolume = std::max(0, std::min(100, coreVolume + dir * 10));
+                            coreVolume = std::max(0, std::min(180, coreVolume + dir * 10));
                             core.setAudioOptions(coreVolume, 0);
                             saveAppSettings(library.sd_root, columns, showCovers, uiVolume, bgMusicOn, sfxOn, coreVolume);
                         } else if (settingsSection == 3 && settingsItem == 2) {
@@ -4635,7 +4734,7 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText(label.c_str(), x + 35.0f, 335.0f, 22,
                                i == orderPort ? accent : muted);
             }
-            text::drawText("B  CANCELAR", 28.0f, 672.0f, 16, muted);
+            text::drawText("B  CANCELAR    X  CONFIRMAR ORDEN", 28.0f, 672.0f, 16, muted);
         } else if (settingsOpen) {
             if (settingsSection == 2) {
                 // CTRL-10: los puertos son el foco de Controles; la asignación
@@ -4663,10 +4762,23 @@ core.setPortDevices(n64Devices, slotChannels);
                     const std::string heading = "Mando " + std::to_string(port + 1);
                     text::drawText(heading.c_str(), x + 25.0f, 176.0f, 27, selected ? white : muted);
                     if (connected) {
-                        // Icono sencillo del mando: carcasa, pantalla y botones.
-                        const float iconX = x + (w - 130.0f) * 0.5f;
-                        drawRoundRect(iconX, 225.0f, 130.0f, 68.0f, 17.0f, white);
-                        drawRoundRect(iconX + 28.0f, 238.0f, 74.0f, 42.0f, 5.0f, muted);
+                        // CTRL-IMG-1: ilustracion del tipo de mando realmente
+                        // asignado (GamePad, Pro, Classic, Wii Remote o con Nunchuk).
+                        int padKind = 0; // GamePad
+                        if (device > 0 && device <= 4) {
+                            switch (slotTypes[device - 1]) {
+                                case WPAD_TYPE_PRO: padKind = 1; break;
+                                case WPAD_TYPE_CLASSIC: padKind = 2; break;
+                                case WPAD_TYPE_WIIMOTE: padKind = 3; break;
+                                case WPAD_TYPE_NUNCHUK: padKind = 4; break;
+                                default: padKind = 1; break;
+                            }
+                        }
+                        const Texture icon = getControllerTexture(padKind);
+                        if (icon >= 0) {
+                            const float iconW = 160.0f, iconH = 100.0f;
+                            drawTexture(icon, x + (w - iconW) * 0.5f, 222.0f, iconW, iconH);
+                        }
                     }
                     const std::string deviceLabel = connected && device >= 0 &&
                         device < static_cast<int>(labels->size())
@@ -4704,6 +4816,9 @@ core.setPortDevices(n64Devices, slotChannels);
             const char *scaleOpts[] = {"Ajustar", "Entero", "Estirar"};
             drawRoundRect(24.0f, 88.0f, 300.0f, 560.0f, 18.0f, panel);
             drawRoundRect(340.0f, 88.0f, 916.0f, 560.0f, 18.0f, cardPanel);
+            // Versión del sistema en la esquina inferior derecha del panel.
+            text::drawText(("v" + std::string(retrou::update::buildVersion)).c_str(),
+                           1120.0f, 622.0f, 15, muted);
             const int previewSection = settingsSection < 0 ? sectionCursor : settingsSection;
             text::drawText(sections[previewSection], 370.0f, 126.0f, 28, white);
             text::drawText(sectionHelp[previewSection], 370.0f, 174.0f, 18, muted);
@@ -4842,6 +4957,9 @@ core.setPortDevices(n64Devices, slotChannels);
                                        : "Auto: GBA 48 000 Hz; NES/SNES 32 000 Hz",
                                    370.0f, 578.0f, 16,
                                    audioRestartRequired ? accent : muted);
+                    if (coreVolume > 100)
+                        text::drawText("Volumen por encima del 100 %: puede recortar el sonido",
+                                       370.0f, 606.0f, 15, accent);
                 } else if (settingsSection == 6) {
                     // SISTEMA: panel del actualizador estable. Toda la red y el
                     // disco ocurren en el hilo del Service; aquí solo se pinta.
