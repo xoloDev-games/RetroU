@@ -881,3 +881,15 @@ Pruebas host adaptadas y nuevas: ZIP omite la app en uso, solo-app-en-uso da
 error claro, applyApps omite la app en uso. Banjo-Pilot: `run_avg` 7,05 ms,
 p95 `run_max` 25,2 ms en 201 ventanas; `mgba_idle_optimization` =
 «Detect and Remove» en la SD.
+
+
+### Publicación v0.10.1 — 2026-12-17
+
+Publicada en `main` (tag `v0.10.1`, commit `c1f547f`) bajo xoloDev-games, estable
+y latest, con 18 assets verificados: ZIP, fuentes, 14 WUHB/RPX individuales,
+SHA256SUMS y manifiesto. Incluye UPDATE-SELF-1. Probado por el usuario en
+v0.10.0: «Buscar actualización» detectó última versión; archivo por archivo
+actualizó las otras seis apps; la app en uso falló al reemplazarse. Desde
+v0.10.0 hay que desmarcar la app actual en Elegir aplicaciones para llegar a
+v0.10.1; luego, desde otra app ya en v0.10.1, se actualiza GBA. Pendiente
+confirmación Wii U de la omisión.

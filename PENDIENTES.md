@@ -584,3 +584,23 @@ assets. Banjo-Pilot se jugó sin problemas: `run_avg` 7,05 ms, p95 `run_max`
 | ID | Actividad | Estado |
 |---|---|---|
 | UPDATE-SELF-1 | El actualizador omite la aplicación en uso (ZIP o archivo por archivo), actualiza el resto y lo avisa; el selector la marca «en uso, se omite» | 🔧 v0.10.1: implementado, compilado y probado en host; pendiente Wii U |
+
+
+## Liberación v0.10.1 — 2026-12-17
+
+Publicada en `main` (tag `v0.10.1`, commit `c1f547f`) como estable y `latest`,
+con 18 assets verificados (ZIP `1c8131bf…8e92`, fuentes `9aa66e61…7185`, 14
+WUHB/RPX individuales, `SHA256SUMS.txt`, `build-manifest.json`). Incluye
+UPDATE-SELF-1: la app en uso se omite al actualizar y se avisa; se actualiza
+desde otra app.
+
+Prueba de v0.10.0 registrada: la comprobación de última versión y la
+actualización archivo por archivo de las otras seis apps funcionaron; la app en
+uso (GBA) falló al reemplazar su propio WUHB. Desde v0.10.0 hay que desmarcar la
+app actual en «Elegir aplicaciones…» para pasar a v0.10.1; después, desde otra
+app ya en v0.10.1, actualizar RetroU GBA.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| REL-101 | Publicar v0.10.1 con la corrección de autoactualización | ✅ 2026-12-17; 18 assets y hashes remotos verificados |
+| UPDATE-SELF-1 | Probar en Wii U que la app en uso se omite y que se actualiza desde otra app | 🔧 pendiente usuario |
