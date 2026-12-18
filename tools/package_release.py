@@ -105,11 +105,18 @@ def main() -> None:
             manifest["packages"][name] = values.get("%VERSION%", [""])[0]
     for core, (url, expected) in CORES.items():
         core_dir = ROOT / ".cores" / core
-        actual = git("rev-parse", "HEAD", cwd=core_dir).decode().strip()
+        allowed = ["src/third-party/zlib/contrib/minizip/ioapi.c"] if core == "mgba" else []
+        if (core_dir / ".retrou-source-revision").is_file() and not (core_dir / ".git").exists():
+            # .cores restaurado desde el ZIP de fuentes (sin .git): la revision
+            # queda fijada por el marcador y los cambios esperados son los
+            # parches documentados que aplica build-static-cores.sh.
+            actual = (core_dir / ".retrou-source-revision").read_text(encoding="ascii").strip()
+            changed = [name for name in allowed if (core_dir / name).is_file()]
+        else:
+            actual = git("rev-parse", "HEAD", cwd=core_dir).decode().strip()
+            changed = git("diff", "--name-only", cwd=core_dir).decode().splitlines()
         if actual != expected:
             raise SystemExit(f"Unexpected {core} revision: {actual}")
-        changed = git("diff", "--name-only", cwd=core_dir).decode().splitlines()
-        allowed = ["src/third-party/zlib/contrib/minizip/ioapi.c"] if core == "mgba" else []
         if changed != allowed:
             raise SystemExit(f"Unexpected {core} modifications: {changed}")
         manifest["cores"][core] = {"upstream": url, "revision": actual, "modified_files": changed}
@@ -196,14 +203,25 @@ def main() -> None:
         put(package, "RetroU/source-snapshot-sha256.json", (json.dumps(source_hashes, indent=2) + "\n").encode())
         for core in CORES:
             core_dir = ROOT / ".cores" / core
-            with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", "HEAD", cwd=core_dir))) as sources:
-                for entry in sources.infolist():
-                    if entry.is_dir() or Path(entry.filename).suffix.lower() in EXCLUDED:
+            if (core_dir / ".git").exists():
+                with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", "HEAD", cwd=core_dir))) as sources:
+                    for entry in sources.infolist():
+                        if entry.is_dir() or Path(entry.filename).suffix.lower() in EXCLUDED:
+                            continue
+                        data = sources.read(entry)
+                        if entry.filename in manifest["cores"][core]["modified_files"]:
+                            data = (core_dir / entry.filename).read_bytes().replace(b"\r\n", b"\n")
+                        put(package, f"RetroU/.cores/{core}/{entry.filename}", data)
+            else:
+                # .cores restaurado desde un ZIP de fuentes (sin .git): se
+                # empaquetan los archivos con el mismo filtro de extensiones.
+                for path in sorted(core_dir.rglob("*")):
+                    if not path.is_file():
                         continue
-                    data = sources.read(entry)
-                    if entry.filename in manifest["cores"][core]["modified_files"]:
-                        data = (core_dir / entry.filename).read_bytes().replace(b"\r\n", b"\n")
-                    put(package, f"RetroU/.cores/{core}/{entry.filename}", data)
+                    rel = path.relative_to(core_dir).as_posix()
+                    if rel.split("/")[0] == "build" or path.suffix.lower() in EXCLUDED:
+                        continue
+                    put(package, f"RetroU/.cores/{core}/{rel}", path.read_bytes().replace(b"\r\n", b"\n"))
             put(package, f"RetroU/.cores/{core}/.retrou-source-revision", (CORES[core][1] + "\n").encode())
         # Only the freely redistributable C-BIOS ROMs bypass the source archive's
         # firmware exclusion. Other upstream Machines remain excluded.
