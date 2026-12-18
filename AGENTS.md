@@ -846,3 +846,22 @@ Wii Remote y Wii Remote + Nunchuk), con referencias del usuario en
 Compiladas las siete apps y suite host en verde. Pendiente de prueba del usuario
 en Wii U. Nota: al limpiar worktrees con junctions se vació `.cores`; se restauró
 desde el ZIP de fuentes de v0.9.0 y se reconstruyeron las librerías estáticas.
+
+
+## Liberación v0.10.0 — 2026-12-17
+
+Publicada en `main` (tag `v0.10.0`) bajo xoloDev-games con 18 assets: ZIP
+completo, fuentes, 14 WUHB/RPX individuales, hashes y manifiesto, verificados.
+Incluye volumen del juego hasta 180 % con saturación, versión en Ajustes,
+búsqueda sin tildes ni signos, alias de metadata y preferencia regional en
+portadas, X/B en el orden de mandos e ilustraciones por tipo de mando.
+
+El actualizador de v0.9.0 falló en consola (`Timeout was reached HTTP=200` y
+falso `ZIP corrupto`): se quitó el límite total de 900 s y se corrigió el
+`Z_BUF_ERROR` de `extract()` cuando inflate llena la salida al agotar la
+entrada. Ahora publica y usa assets individuales: SISTEMA ofrece actualizar
+todo (ZIP o archivo por archivo) o elegir apps, incluidas las no instaladas.
+v0.9.0 no puede autoactualizarse por red: hay que copiar v0.10.0 a la SD una
+vez. Confirmadas de v0.9.0: reinicio, regresión del menú, GB/GBC y SRAM;
+v0.10.0 queda pendiente de confirmación Wii U (VOL-1, VER-UI, ROM-NORM-1,
+CTRL-ORDER-1, CTRL-IMG-1, UPDATE-PKG-1, UPDATE-ASSETS-1, UPDATE-UPGRADE).

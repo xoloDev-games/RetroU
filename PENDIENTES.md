@@ -555,3 +555,17 @@ entrada en la misma llamada (Z_BUF_ERROR sin entrada). Reproducido y corregido.
 | UPDATE-PKG-1 | Corregir extracción ZIP (Z_BUF_ERROR) y quitar el tiempo total de descarga | 🔧 v0.10.0-dev: extracción del ZIP real v0.9.0 verificada en host; pendiente Wii U |
 | UPDATE-ASSETS-1 | Publicar WUHB/RPX individuales junto al ZIP; SISTEMA ofrece actualizar todo (ZIP o archivo por archivo) y elegir apps, también no instaladas | 🔧 v0.10.0-dev: parseRelease, installFile, Service::applyApps, menú SISTEMA y selector; el empaquetador genera los 14 assets; pruebas host OK; pendiente Wii U y release |
 | UPDATE-UPGRADE | v0.9.0 no puede autoactualizarse por red (su binario lleva ambos defectos): requiere copia manual una vez de v0.10.0 | ⬜ informado al usuario |
+
+
+## Liberación v0.10.0 — 2026-12-17
+
+Publicada en `main` (tag `v0.10.0`, commit `f5209ed`) bajo xoloDev-games, estable
+con 18 assets: `RetroU-v0.10.0.zip` (sha256 `36e3e183…ea7b`),
+`RetroU-v0.10.0-sources.zip` (`4ee9681c…873e`), los 14 archivos individuales
+`<App>.wuhb`/`<App>.rpx`, `SHA256SUMS.txt` y `build-manifest.json`. Hashes
+remotos verificados. Registro: `docs/hardware-release-v0.10.0.md`.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| REL-100 | Publicar v0.10.0 con volumen, búsqueda, mandos y actualizador archivo por archivo | ✅ 2026-12-17; release estable y 18 assets verificados |
+| UPDATE-UPGRADE | Pasar de v0.9.0 a v0.10.0 | ⬜ copia manual una vez (el actualizador de v0.9.0 tiene ambos defectos); después probar el actualizador corregido contra este release v0.10.0 |
