@@ -60,6 +60,15 @@ y que su tamaño y SHA-256 coincidan con los que publica GitHub.
 
 ## Límites conocidos
 
+- La aplicación desde la que se ejecuta el actualizador no puede reemplazar su
+  propio archivo: Aroma lo mantiene en uso. Desde v0.10.1 se omite (en el
+  selector aparece «en uso, se omite») y se actualiza el resto; para
+  actualizarla, abre SISTEMA desde otra aplicación ya actualizada o copia su
+  WUHB a mano.
+- v0.10.0 todavía intentaba actualizar la app en uso y fallaba con «No se pudo
+  reemplazar aplicación». Para pasar de v0.10.0 a v0.10.1, en «Elegir
+  aplicaciones…» desmarca la app actual, instala las demás y luego actualiza
+  esa desde otra.
 - No se comprueba el espacio libre en la SD antes de descargar.
 - La aplicación se sustituye en la SD mientras se ejecuta; el cambio se aplica
   al reabrirla. No hay relanzamiento automático.

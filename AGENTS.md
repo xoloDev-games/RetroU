@@ -865,3 +865,19 @@ v0.9.0 no puede autoactualizarse por red: hay que copiar v0.10.0 a la SD una
 vez. Confirmadas de v0.9.0: reinicio, regresión del menú, GB/GBC y SRAM;
 v0.10.0 queda pendiente de confirmación Wii U (VOL-1, VER-UI, ROM-NORM-1,
 CTRL-ORDER-1, CTRL-IMG-1, UPDATE-PKG-1, UPDATE-ASSETS-1, UPDATE-UPGRADE).
+
+
+## Corrección v0.10.1 — 2026-12-17
+
+El usuario probó v0.10.0 desde RetroU GBA: la comprobación detectó la última
+versión y la descarga/instalación archivo por archivo de las otras seis apps
+funcionó. La app en uso (GBA) falló al reemplazar su propio archivo porque
+Aroma lo mantiene abierto (`No se pudo reemplazar aplicacion; se restaurara el
+respaldo`). UPDATE-SELF-1: `Service::apply` y `applyApps` omiten la app en uso
+(comparando `app_`); la UI la marca «en uso, se omite», no la preselecciona y
+avisa. Para actualizarla se abre SISTEMA desde otra app. Desde v0.10.0 hay que
+desmarcar la app actual en «Elegir aplicaciones…» para llegar a v0.10.1.
+Pruebas host adaptadas y nuevas: ZIP omite la app en uso, solo-app-en-uso da
+error claro, applyApps omite la app en uso. Banjo-Pilot: `run_avg` 7,05 ms,
+p95 `run_max` 25,2 ms en 201 ventanas; `mgba_idle_optimization` =
+«Detect and Remove» en la SD.

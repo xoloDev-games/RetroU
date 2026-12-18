@@ -507,7 +507,8 @@ int main(int argc, char **argv)
     {
         const fs::path root = scenario("service-apply");
         nesRoot(root);
-        update::Service service(root.generic_string(), "nes", fakeOk);
+        // "snes" es la app en ejecucion (no instalada aqui): no se omite nada.
+        update::Service service(root.generic_string(), "snes", fakeOk);
         service.apply();
         assert(waitDone(service) == update::State::Complete);
         assert(readAll(root / nesW) == wuhbData);
@@ -542,7 +543,7 @@ int main(int argc, char **argv)
         };
         const fs::path root = scenario("service-apply-apps");
         nesRoot(root);
-        update::Service service(root.generic_string(), "nes", fakeApps);
+        update::Service service(root.generic_string(), "gba", fakeApps);
         service.check();
         assert(waitDone(service) == update::State::Available);
         // NES actualiza WUHB+RPX; SNES (no instalada) solo recibe el WUHB.
@@ -554,10 +555,43 @@ int main(int argc, char **argv)
         assert(!fs::exists(root / "wiiu/apps/RetroSNESU/RetroSNESU.rpx"));
         noLeftovers(root);
         // El release sin assets individuales explica el motivo.
-        update::Service oldService(root.generic_string(), "nes", fakeOk);
+        update::Service oldService(root.generic_string(), "gba", fakeOk);
         oldService.applyApps({{0, true, true}});
         assert(waitDone(oldService) == update::State::Failed);
         assert(oldService.status().message.find("no publica") != std::string::npos);
+        // UPDATE-SELF-1: la app en uso se omite; el resto se instala igual.
+        const fs::path skipRoot = scenario("service-apply-apps-skip");
+        nesRoot(skipRoot);
+        update::Service skipService(skipRoot.generic_string(), "nes", fakeApps);
+        skipService.applyApps({{0, true, true}, {1, true, false}});
+        assert(waitDone(skipService) == update::State::Complete);
+        assert(readAll(skipRoot / nesW) == oldData);
+        assert(readAll(skipRoot / nesR) == oldData);
+        assert(readAll(skipRoot / "wiiu/apps/RetroSNESU/RetroSNESU.wuhb") == wuhbData);
+        assert(skipService.status().message.find("en uso") != std::string::npos);
+        noLeftovers(skipRoot);
+    }
+    {
+        // UPDATE-SELF-1: el ZIP omite la app en uso y actualiza las demas.
+        const fs::path root = scenario("service-skip-running");
+        nesRoot(root); // NES (en uso) con wuhb+rpx
+        writeAll(root / "wiiu/apps/RetroSNESU/RetroSNESU.wuhb", oldData);
+        update::Service service(root.generic_string(), "nes", fakeOk);
+        service.apply();
+        assert(waitDone(service) == update::State::Complete);
+        assert(readAll(root / nesW) == oldData);
+        assert(readAll(root / nesR) == oldData);
+        assert(readAll(root / "wiiu/apps/RetroSNESU/RetroSNESU.wuhb") == "snes wuhb not requested\n");
+        assert(service.status().message.find("en uso") != std::string::npos);
+        noLeftovers(root);
+        // Si solo esta la app en uso, lo explica y no intenta reemplazarla.
+        const fs::path solo = scenario("service-skip-only");
+        nesRoot(solo);
+        update::Service only(solo.generic_string(), "nes", fakeOk);
+        only.apply();
+        assert(waitDone(only) == update::State::Failed);
+        assert(only.status().message.find("otra app") != std::string::npos);
+        assert(readAll(solo / nesW) == oldData);
     }
     {
         // Cancelación real con el hilo en marcha; el servicio queda reutilizable.
@@ -575,7 +609,7 @@ int main(int argc, char **argv)
         };
         const fs::path root = scenario("service-cancel");
         nesRoot(root);
-        update::Service service(root.generic_string(), "nes", slow);
+        update::Service service(root.generic_string(), "snes", slow);
         service.apply();
         for (int i = 0; i < 1000; ++i) {
             if (service.status().state == update::State::Downloading) break;

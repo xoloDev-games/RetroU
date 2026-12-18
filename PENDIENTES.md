@@ -569,3 +569,18 @@ remotos verificados. Registro: `docs/hardware-release-v0.10.0.md`.
 |---|---|---|
 | REL-100 | Publicar v0.10.0 con volumen, búsqueda, mandos y actualizador archivo por archivo | ✅ 2026-12-17; release estable y 18 assets verificados |
 | UPDATE-UPGRADE | Pasar de v0.9.0 a v0.10.0 | ⬜ copia manual una vez (el actualizador de v0.9.0 tiene ambos defectos); después probar el actualizador corregido contra este release v0.10.0 |
+
+
+## Corrección v0.10.1 — autoactualización — 2026-12-17
+
+Prueba de v0.10.0 en Wii U/Aroma desde RetroU GBA: SISTEMA detectó la última
+versión y descargó/instaló archivo por archivo las otras seis apps (NES, SNES,
+MSX, N64, FBNeo y Atari; WUHB y RPX). RetroU GBA, la app en uso, falló:
+`No se pudo reemplazar aplicacion; se restaurara el respaldo`. Aroma mantiene
+abierto el WUHB en ejecución y `std::rename` falla; no fue la descarga ni los
+assets. Banjo-Pilot se jugó sin problemas: `run_avg` 7,05 ms, p95 `run_max`
+25,2 ms en 201 ventanas.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| UPDATE-SELF-1 | El actualizador omite la aplicación en uso (ZIP o archivo por archivo), actualiza el resto y lo avisa; el selector la marca «en uso, se omite» | 🔧 v0.10.1: implementado, compilado y probado en host; pendiente Wii U |

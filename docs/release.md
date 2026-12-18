@@ -1,4 +1,19 @@
-# RetroU v0.10.0 — volumen, títulos, mandos y actualizador
+# RetroU v0.10.1 — corrección del actualizador
+
+Descomprime `RetroU-v0.10.1.zip` en la raíz de la SD y combina `wiiu/` y
+`retrou/` con tus datos. Incluye siete WUHB y siete RPX (también como archivos
+individuales), C-BIOS libre para MSX, créditos, licencias y fuentes.
+
+La aplicación en uso no puede reemplazar su archivo: desde v0.10.1 se omite al
+actualizar (ZIP o archivo por archivo) y se avisa; se actualiza abriendo otra
+app. Incluye todo lo de v0.10.0 (volumen hasta 180 %, versión visible, búsqueda
+sin tildes, orden de mandos con X/B, ilustraciones por tipo de mando y
+actualizador con assets individuales). Compilar con `bash native/build-retrou.sh`
+y empaquetar con `python tools/package_release.py --version v0.10.1 --stable`.
+[Novedades](release-notes-v0.10.1.md) · [Validación](hardware-release-v0.10.1.md)
+· [Actualizador](updater.md) · [Migración N64](n64-data-migration-plan.md).
+
+# RetroU v0.10.0 — volumen, títulos, mandos y actualizador (histórico)
 
 Descomprime `RetroU-v0.10.0.zip` en la raíz de la SD y combina `wiiu/` y
 `retrou/` con tus datos. Incluye siete WUHB y siete RPX (también publicados

@@ -1,11 +1,14 @@
 # RetroU
 
-**RetroU v0.10.0** añade volumen del juego hasta 180 %, búsqueda sin tildes ni
-signos en todas las apps, confirmación/cancelación del orden de mandos,
-ilustraciones por tipo de mando y un actualizador que puede actualizar todo
-(ZIP o archivo por archivo) o elegir aplicaciones, incluidas las no instaladas.
+**RetroU v0.10.1** corrige el actualizador: la aplicación desde la que se
+ejecuta no puede reemplazar su propio archivo, así que ahora se omite y se
+actualiza el resto (la app en uso se actualiza desde otra). Incluye lo de
+v0.10.0: volumen del juego hasta 180 %, búsqueda sin tildes ni signos en todas
+las apps, confirmación/cancelación del orden de mandos, ilustraciones por tipo
+de mando y actualización por ZIP o archivo por archivo, también para instalar
+aplicaciones no instaladas.
 `bash native/build-retrou.sh` compila el conjunto.
-[Novedades y pruebas](docs/release-notes-v0.10.0.md).
+[Novedades y pruebas](docs/release-notes-v0.10.1.md).
 
 El actualizador solo acepta releases estables, verifica el SHA-256 publicado y
 reemplaza los archivos con un diario que se repara al arrancar. Cada release
@@ -50,7 +53,7 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.10.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.10.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, también como archivos individuales, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
+El release [v0.10.1](https://github.com/xoloDev-games/RetroU/releases/tag/v0.10.1) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, también como archivos individuales, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
 
 **RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 

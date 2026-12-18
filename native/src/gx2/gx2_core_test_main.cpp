@@ -1840,6 +1840,12 @@ int main()
     bool updatePicking = false;
     int updatePickRow = 0;
     std::vector<char> updatePicks(update::apps().size(), 0);
+    // UPDATE-SELF-1: app que se esta ejecutando (no puede reemplazar su archivo).
+    const int runningAppIndex = [&]() {
+        for (int i = 0; i < static_cast<int>(update::apps().size()); ++i)
+            if (std::string(update::apps()[i].id) == RETROU_CORE_SYSTEM) return i;
+        return -1;
+    }();
     const auto updaterInstalledFlags = [&](int app, bool &wuhb, bool &rpx) {
         wuhb = rpx = false;
         for (const auto &t : update::installedApps(library.sd_root))
@@ -3898,7 +3904,8 @@ core.setPortDevices(n64Devices, slotChannels);
                             } else if (navTrigger & VPAD_BUTTON_DOWN) {
                                 updatePickRow = (updatePickRow + 1) % rows;
                             } else if (navTrigger & VPAD_BUTTON_A) {
-                                updatePicks[updatePickRow] = updatePicks[updatePickRow] ? 0 : 1;
+                                if (updatePickRow != runningAppIndex)
+                                    updatePicks[updatePickRow] = updatePicks[updatePickRow] ? 0 : 1;
                             } else if (navTrigger & VPAD_BUTTON_X) {
                                 std::vector<update::AppRequest> selected;
                                 for (int i = 0; i < rows; ++i) if (updatePicks[i]) {
@@ -3949,6 +3956,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                     const auto installed = update::installedApps(library.sd_root);
                                     for (int i = 0; i < static_cast<int>(updatePicks.size()); ++i) {
                                         updatePicks[i] = 0;
+                                        if (i == runningAppIndex) continue; // en uso: se omite
                                         for (const auto &t : installed)
                                             if (t.app == i) updatePicks[i] = 1;
                                     }
@@ -5069,7 +5077,8 @@ core.setPortDevices(n64Devices, slotChannels);
                             if (i == updatePickRow)
                                 drawRoundRect(356.0f, y - 6.0f, 884.0f, 31.0f, 8.0f, Color{245, 217, 127, 40});
                             const std::string label = std::string(updatePicks[i] ? "[X] " : "[ ] ") +
-                                update::apps()[i].name + (isInstalled ? "   · instalada" : "   · no instalada");
+                                update::apps()[i].name + (isInstalled ? "   · instalada" : "   · no instalada") +
+                                (i == runningAppIndex ? "   (en uso, se omite)" : "");
                             text::drawText(label.c_str(), 370.0f, y, 20, i == updatePickRow ? white : muted);
                         }
                     } else {
@@ -5105,7 +5114,9 @@ core.setPortDevices(n64Devices, slotChannels);
                         : updatePicking ? "A  MARCAR    X  INSTALAR    B  VOLVER"
                         : updaterConfirm ? "A  CONFIRMA    B  CANCELA" : "A  ACEPTAR    B  ATRÁS";
                     text::drawText(updateHint, 370.0f, 548.0f, 15, muted);
-                    text::drawText(updatePicking ? "Las apps no instaladas se instalan en WUHB (Aroma)."
+                    text::drawText(updatePicking ? (runningAppIndex >= 0
+                                                       ? "La app en uso se omite. Las nuevas se instalan en WUHB (Aroma)."
+                                                       : "Las apps no instaladas se instalan en WUHB (Aroma).")
                                                  : "Solo versiones estables; tus partidas y ajustes no cambian.",
                                    370.0f, 584.0f, 15, muted);
                 } else {

@@ -251,27 +251,36 @@ void Service::check(){auto s=status().state;if(s==State::Checking||s==State::Dow
 void Service::apply(int newApp){auto s=status().state;if(s==State::Checking||s==State::Downloading||s==State::Installing)return;if(worker_.joinable())worker_.join();cancel_=false;set(State::Downloading,"Preparando descarga...");
     worker_=std::thread([this,newApp]{std::string archive=root_+"/retrou/updates/release.zip.part";try{
         Release r;std::string error;if(!fetchRelease(r,error)){set(State::Failed,error);return;}
-        auto targets=installedApps(root_);if(newApp>=0){if(size_t(newApp)>=apps().size()){set(State::Failed,"Aplicacion invalida");return;}targets={{newApp,true,false}};}
-        if(targets.empty()){set(State::Failed,"No se encontraron apps en wiiu/apps; conserva las rutas de instalacion oficiales");return;}
         if(newApp<0&&newer(buildVersion,r.version)){set(State::Failed,"Se rechazo una version anterior");return;}
+        // UPDATE-SELF-1: la app en ejecucion no puede reemplazar su propio
+        // archivo (Aroma lo tiene en uso). Se omite y se actualiza el resto;
+        // para actualizarla hay que lanzar el actualizador desde otra app.
+        int running=-1;for(size_t i=0;i<apps().size();++i)if(app_==apps()[i].id)running=int(i);
+        auto targets=installedApps(root_);bool skippedRunning=false;
+        if(newApp>=0){if(size_t(newApp)>=apps().size()){set(State::Failed,"Aplicacion invalida");return;}if(newApp==running){set(State::Failed,"La aplicacion en uso no se puede reemplazar desde si misma; actualizala desde otra app");return;}targets={{newApp,true,false}};}
+        else {const size_t before=targets.size();targets.erase(std::remove_if(targets.begin(),targets.end(),[&](const Installed &t){return t.app==running;}),targets.end());skippedRunning=targets.size()!=before;if(skippedRunning)log(root_,"app_en_uso_omitida="+app_);}
+        if(targets.empty()){set(State::Failed,skippedRunning?"Solo esta la aplicacion en uso; actualizala desde otra app":"No se encontraron apps en wiiu/apps; conserva las rutas de instalacion oficiales");return;}
         {std::lock_guard<std::mutex> lock(mutex_);status_.release=r;status_.done=0;status_.total=r.bytes;status_.message="Descargando "+r.version;}
         bool ok=transport_(r.url,archive,r.bytes,[&](uint64_t done,uint64_t total){std::lock_guard<std::mutex> lock(mutex_);status_.done=done;status_.total=total?total:r.bytes;return !cancel_;},error);
         if(ok){set(State::Installing,"Verificando e instalando...");ok=install(root_,archive,r,targets,[&](uint64_t done,uint64_t total){std::lock_guard<std::mutex> lock(mutex_);status_.done=done;status_.total=total;status_.message="Instalando archivo "+std::to_string(done+1)+" de "+std::to_string(total)+"...";return !cancel_;},error);}
         std::remove(archive.c_str());if(!ok){log(root_,"instalacion_fallida "+error);set(State::Failed,error);return;}
-        set(State::Complete,newApp<0?"Actualizacion completa. Cierra y vuelve a abrir RetroU.":"Aplicacion instalada. Disponible al volver al menu Wii U.");
+        set(State::Complete,newApp>=0?"Aplicacion instalada. Disponible al volver al menu Wii U.":skippedRunning?"Actualizacion completa. La app en uso no se actualizo: hazlo desde otra app.":"Actualizacion completa. Cierra y vuelve a abrir RetroU.");
     }catch(const std::exception &e){std::remove(archive.c_str());set(State::Failed,e.what());}});
 }
 void Service::applyApps(const std::vector<AppRequest> &selection){auto s=status().state;if(s==State::Checking||s==State::Downloading||s==State::Installing)return;if(worker_.joinable())worker_.join();cancel_=false;set(State::Downloading,"Preparando descarga...");
     worker_=std::thread([this,selection]{std::string error;try{
         Release r;if(!fetchRelease(r,error)){log(root_,"comprobacion_fallida "+error);set(State::Failed,error);return;}
         struct Item{int app;bool wuhb;const Asset *asset;};
-        std::vector<Item> items;uint64_t total=0;
+        std::vector<Item> items;uint64_t total=0;int running=-1;bool skippedRunning=false;
+        for(size_t i=0;i<apps().size();++i)if(app_==apps()[i].id)running=int(i);
         for(const auto &req:selection){if(req.app<0||size_t(req.app)>=apps().size()||r.apps.size()!=apps().size()){set(State::Failed,"Aplicacion invalida");return;}
+            if(req.app==running){skippedRunning=true;continue;} // UPDATE-SELF-1
             const auto &app=r.apps[req.app];
             if(req.wuhb){if(!app.wuhb.present){set(State::Failed,std::string("El release no publica ")+apps()[req.app].folder+".wuhb");return;}items.push_back({req.app,true,&app.wuhb});total+=app.wuhb.bytes;}
             if(req.rpx){if(!app.rpx.present){set(State::Failed,std::string("El release no publica ")+apps()[req.app].folder+".rpx");return;}items.push_back({req.app,false,&app.rpx});total+=app.rpx.bytes;}
         }
-        if(items.empty()){set(State::Failed,"No hay aplicaciones seleccionadas");return;}
+        if(skippedRunning)log(root_,"app_en_uso_omitida="+app_);
+        if(items.empty()){set(State::Failed,skippedRunning?"La aplicacion en uso no se puede actualizar desde si misma; hazlo desde otra app":"No hay aplicaciones seleccionadas");return;}
         if(newer(buildVersion,r.version)){set(State::Failed,"Se rechazo una version anterior");return;}
         {std::lock_guard<std::mutex> lock(mutex_);status_.release=r;status_.done=0;status_.total=total;}
         const std::string dir=root_+"/retrou/updates";if(!makeDataDirectory(dir)){set(State::Failed,"No se pudo crear carpeta de actualizaciones");return;}
@@ -284,7 +293,7 @@ void Service::applyApps(const std::vector<AppRequest> &selection){auto s=status(
             std::remove(path.c_str());if(!ok){log(root_,"instalacion_fallida "+error);set(State::Failed,error);return;}
             base+=asset.bytes;{std::lock_guard<std::mutex> lock(mutex_);status_.done=base;status_.total=total;}
         }
-        set(State::Complete,"Aplicaciones instaladas. Cierra y vuelve a abrir RetroU.");
+        set(State::Complete,skippedRunning?"Aplicaciones instaladas. La app en uso no se actualizo: hazlo desde otra app.":"Aplicaciones instaladas. Cierra y vuelve a abrir RetroU.");
     }catch(const std::exception &e){set(State::Failed,e.what());}});
 }
 }

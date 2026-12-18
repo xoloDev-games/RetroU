@@ -1,4 +1,10 @@
-# Siete apps — v0.10.0
+# Siete apps — v0.10.1
+
+v0.10.1: el actualizador omite la aplicación desde la que se ejecuta (Aroma
+mantiene en uso su archivo) y actualiza el resto; la UI la marca «en uso, se
+omite» y avisa. Así se actualiza lo demás desde una app y esa desde otra.
+
+### v0.10.0
 
 v0.10.0: volumen del juego hasta 180 % (satura a int16 y avisa del recorte),
 versión visible abajo a la derecha en Ajustes, búsqueda sin mayúsculas/tildes/
