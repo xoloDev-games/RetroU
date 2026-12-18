@@ -28,7 +28,7 @@ bool download(const std::string &url,const std::string &path,uint64_t limit,Prog
     curl_blob ca{const_cast<char*>(kUpdateCaBundle),sizeof(kUpdateCaBundle)-1,CURL_BLOB_NOCOPY};
     auto result=curl_easy_setopt(curl,CURLOPT_CAINFO_BLOB,&ca);
     curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
-    curl_easy_setopt(curl,CURLOPT_USERAGENT,"RetroU-Updater/0.8.0");
+    curl_easy_setopt(curl,CURLOPT_USERAGENT,("RetroU-Updater/"+std::string(buildVersion)).c_str());
     curl_easy_setopt(curl,CURLOPT_PROTOCOLS_STR,"https");
     curl_easy_setopt(curl,CURLOPT_REDIR_PROTOCOLS_STR,"https");
     curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,1L);
@@ -37,7 +37,10 @@ bool download(const std::string &url,const std::string &path,uint64_t limit,Prog
     curl_easy_setopt(curl,CURLOPT_SSL_VERIFYHOST,2L);
     curl_easy_setopt(curl,CURLOPT_FAILONERROR,1L);
     curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,10L);
-    curl_easy_setopt(curl,CURLOPT_TIMEOUT,900L);
+    // Sin limite de tiempo total: un ZIP de ~140 MiB por el Wi-Fi de Wii U
+    // puede superar los 15 minutos. Solo se corta si la velocidad sostenida
+    // es casi nula (30 s por debajo de 1 KiB/s).
+    curl_easy_setopt(curl,CURLOPT_TIMEOUT,0L);
     curl_easy_setopt(curl,CURLOPT_LOW_SPEED_LIMIT,1024L);
     curl_easy_setopt(curl,CURLOPT_LOW_SPEED_TIME,30L);
     curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);

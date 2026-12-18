@@ -539,3 +539,19 @@ publicar release hasta confirmación del usuario.
 
 Nota de mantenimiento: las librerías de `.cores` se reconstruyeron desde las
 fuentes fijadas de v0.9.0; los binarios de esta ronda no cambian de motores.
+
+
+## Actualizador v0.10.0 — 2026-12-17
+
+El usuario prueba el actualizador de v0.9.0 en Wii U y falla. `logs/system/update.log`:
+`instalacion_fallida Timeout was reached HTTP=200`, `actualizacion_restaurada`,
+`instalacion_fallida ZIP corrupto o sin espacio en la SD`.
+Diagnóstico local con el ZIP real v0.9.0: (1) `CURLOPT_TIMEOUT` de 900 s;
+(2) falso «ZIP corrupto» cuando `inflate` llena la salida de 32 KiB y agota la
+entrada en la misma llamada (Z_BUF_ERROR sin entrada). Reproducido y corregido.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| UPDATE-PKG-1 | Corregir extracción ZIP (Z_BUF_ERROR) y quitar el tiempo total de descarga | 🔧 v0.10.0-dev: extracción del ZIP real v0.9.0 verificada en host; pendiente Wii U |
+| UPDATE-ASSETS-1 | Publicar WUHB/RPX individuales junto al ZIP; SISTEMA ofrece actualizar todo (ZIP o archivo por archivo) y elegir apps, también no instaladas | 🔧 v0.10.0-dev: parseRelease, installFile, Service::applyApps, menú SISTEMA y selector; el empaquetador genera los 14 assets; pruebas host OK; pendiente Wii U y release |
+| UPDATE-UPGRADE | v0.9.0 no puede autoactualizarse por red (su binario lleva ambos defectos): requiere copia manual una vez de v0.10.0 | ⬜ informado al usuario |

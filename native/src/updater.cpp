@@ -89,8 +89,16 @@ bool extract(FILE *f,const Entry &e,const std::string &target,Progress progress,
         if(e.method==0){produced+=n;crc=crc32(crc,input.data(),n);ok=produced<=e.size&&std::fwrite(input.data(),1,n,out)==n;}
         else {z.next_in=input.data();z.avail_in=n;
             do {z.next_out=output.data();z.avail_out=output.size();result=inflate(&z,Z_NO_FLUSH);unsigned bytes=output.size()-z.avail_out;produced+=bytes;crc=crc32(crc,output.data(),bytes);
-                if(produced>e.size||std::fwrite(output.data(),1,bytes,out)!=bytes||(result!=Z_OK&&result!=Z_STREAM_END)){ok=false;break;}
-            }while(z.avail_in||z.avail_out==0);
+                if(produced>e.size||std::fwrite(output.data(),1,bytes,out)!=bytes){ok=false;break;}
+                if(result==Z_STREAM_END)break;
+                // Un bloque comprimido puede consumirse a la vez que llena justo
+                // la salida: la siguiente llamada devuelve Z_BUF_ERROR sin mas
+                // entrada, que solo significa "leer el bloque siguiente". No es
+                // un ZIP corrupto (pasaba con RetroNESU.wuhb real y bloqueaba
+                // toda instalacion desde el paquete completo).
+                if(result==Z_BUF_ERROR&&z.avail_in==0)break;
+                if(result!=Z_OK){ok=false;break;}
+            }while(z.avail_in);
             if(result==Z_STREAM_END&&(left||z.avail_in))ok=false;
         }
         if(progress&&!progress(produced,e.size)){error="Operacion cancelada";ok=false;}
@@ -110,14 +118,28 @@ bool newer(const std::string &remote,const std::string &local){std::array<unsign
 bool parseRelease(const std::string &text,Release &r,std::string &error){try {
     const auto root=json::Reader(text).read();if(root.at("draft").boolean()||root.at("prerelease").boolean())throw std::runtime_error("Se ignoro un pre-release");
     Release candidate;candidate.version=root.at("tag_name").str();std::array<unsigned,3> v{};if(!version(candidate.version,v))throw std::runtime_error("Version estable invalida");
+    candidate.apps.resize(apps().size());
     auto prefix=std::string("https://github.com/xoloDev-games/RetroU/releases/download/")+candidate.version+"/";
     const std::string name="RetroU-"+candidate.version+".zip";
-    const auto &assets=root.at("assets");if(assets.kind!=json::Value::Array)throw std::runtime_error("Lista de archivos invalida");bool found=false;
-    for(const auto &a:assets.array)if(a.at("name").str()==name){if(found)throw std::runtime_error("Archivo de release duplicado");found=true;
-        candidate.url=a.at("browser_download_url").str();if(candidate.url!=prefix+name)throw std::runtime_error("Origen de descarga invalido");
-        const auto digest=a.at("digest").str();if(digest.compare(0,7,"sha256:")||!digestValid(digest.substr(7)))throw std::runtime_error("Release sin SHA-256 valido");candidate.sha256=digest.substr(7);
+    const auto &assets=root.at("assets");if(assets.kind!=json::Value::Array)throw std::runtime_error("Lista de archivos invalida");bool found=false;std::set<std::string> names;
+    // Archivos individuales .wuhb/.rpx (ademas del ZIP completo). Cada uno debe
+    // venir del mismo release oficial, con SHA-256 y tamano publicados.
+    auto take=[&](const json::Value &a,Asset &out,const std::string &expected){
+        out.url=a.at("browser_download_url").str();if(out.url!=prefix+expected)throw std::runtime_error("Origen de descarga invalido");
+        const auto digest=a.at("digest").str();if(digest.compare(0,7,"sha256:")||!digestValid(digest.substr(7)))throw std::runtime_error("Release sin SHA-256 valido");out.sha256=digest.substr(7);
         auto number=a.at("size");if(number.kind!=json::Value::Number||number.text.empty()||number.text.find_first_not_of("0123456789")!=number.text.npos)throw std::runtime_error("Tamano invalido");
-        candidate.bytes=std::stoull(number.text);if(candidate.bytes<22||candidate.bytes>maxArchive)throw std::runtime_error("Tamano fuera de limites");
+        out.bytes=std::stoull(number.text);if(out.bytes<22||out.bytes>maxArchive)throw std::runtime_error("Tamano fuera de limites");
+        out.name=expected;out.present=true;
+    };
+    for(const auto &a:assets.array){
+        const auto assetName=a.at("name").str();if(!names.insert(assetName).second)throw std::runtime_error("Archivo de release duplicado");
+        if(assetName==name){found=true;candidate.url=a.at("browser_download_url").str();if(candidate.url!=prefix+name)throw std::runtime_error("Origen de descarga invalido");
+            const auto digest=a.at("digest").str();if(digest.compare(0,7,"sha256:")||!digestValid(digest.substr(7)))throw std::runtime_error("Release sin SHA-256 valido");candidate.sha256=digest.substr(7);
+            auto number=a.at("size");if(number.kind!=json::Value::Number||number.text.empty()||number.text.find_first_not_of("0123456789")!=number.text.npos)throw std::runtime_error("Tamano invalido");
+            candidate.bytes=std::stoull(number.text);if(candidate.bytes<22||candidate.bytes>maxArchive)throw std::runtime_error("Tamano fuera de limites");continue;}
+        for(size_t i=0;i<apps().size();++i){const auto &app=apps()[i];
+            if(assetName==std::string(app.folder)+".wuhb"){take(a,candidate.apps[i].wuhb,assetName);break;}
+            if(assetName==std::string(app.folder)+".rpx"){take(a,candidate.apps[i].rpx,assetName);break;}}
     }
     if(!found)throw std::runtime_error("Este release no incluye el ZIP de aplicaciones");r=std::move(candidate);return true;
 }catch(const std::exception &e){error=e.what();return false;}}
@@ -169,6 +191,43 @@ bool install(const std::string &root,const std::string &zip,const Release &r,con
     log(root,"instalada version="+r.version+" apps="+std::to_string(targets.size()));return true;
 }
 
+bool installFile(const std::string &root,const std::string &source,int app,bool wuhb,
+                 const std::string &sha256,const std::string &version,Progress progress,std::string &error){
+    if(app<0||size_t(app)>=apps().size()){error="Aplicacion invalida";return false;}
+    if(!recover(root,error))return false;
+    if(!digestValid(sha256)||hashFile(source)!=sha256){error="La descarga no coincide con SHA-256";return false;}
+    const auto &a=apps()[app];
+    const std::string relative=std::string("wiiu/apps/")+a.folder+"/"+a.folder+(wuhb?".wuhb":".rpx");
+    if(!allowed(relative)){error="Ruta no autorizada";return false;}
+    const std::string dest=root+"/"+relative;
+    if(exists(dest+".retrou-old")){error="Hay un respaldo pendiente de revisar";return false;}
+    const std::string staged=dest+".retrou-new";
+    struct stat info{};if(stat(source.c_str(),&info)!=0){error="No se pudo leer la descarga";return false;}
+    const uint64_t total=static_cast<uint64_t>(info.st_size);
+    std::ifstream input(source,std::ios::binary);if(!input){error="No se pudo abrir la descarga";return false;}
+    if(!makeDataDirectory(dest.substr(0,dest.find_last_of('/')))){error="No se pudo crear la carpeta de la aplicacion";return false;}
+    {
+        std::ofstream output(staged,std::ios::binary|std::ios::trunc);if(!output){error="No se pudo escribir en la SD";return false;}
+        std::array<char,65536> buffer{};uint64_t written=0;bool cancelled=false;
+        while(input){input.read(buffer.data(),buffer.size());const auto n=input.gcount();
+            if(n>0){output.write(buffer.data(),n);if(!output){error="No se pudo escribir en la SD";break;}written+=static_cast<uint64_t>(n);
+                if(progress&&!progress(written,total)){error="Operacion cancelada";cancelled=true;break;}}}
+        output.close();if(cancelled||!output||written!=total){if(error.empty())error="No se pudo escribir en la SD";std::remove(staged.c_str());return false;}
+    }
+    if(hashFile(staged)!=sha256){std::remove(staged.c_str());error="La copia en la SD no coincide con SHA-256";return false;}
+    RomSettings journal;journal.set("state","prepared");journal.set("count","1");
+    journal.set("0.path",relative);journal.set("0.original",exists(dest)?"1":"0");journal.set("0.sha256",sha256);
+    if(!journal.save(journalPath(root),&error)){std::remove(staged.c_str());return false;}
+    journal.set("state","committing");if(!journal.save(journalPath(root),&error)){std::string recovery;recover(root,recovery);return false;}
+    if((exists(dest)&&std::rename(dest.c_str(),(dest+".retrou-old").c_str()))||std::rename(staged.c_str(),dest.c_str())){
+        error="No se pudo reemplazar aplicacion; se restaurara el respaldo";std::string recovery;recover(root,recovery);return false;}
+    journal.set("state","committed");if(!journal.save(journalPath(root),&error)){std::string recovery;recover(root,recovery);return false;}
+    if(!recover(root,error))return false;
+    RomSettings versions;const std::string versionPath=root+"/retrou/config/installed-versions.conf";versions.load(versionPath);
+    versions.set(a.id,version);if(!versions.save(versionPath,&error))return false;
+    log(root,"instalada aplicacion="+std::string(a.id)+(wuhb?" wuhb":" rpx")+" version="+version);return true;
+}
+
 Service::Service(std::string root,std::string app,Download transport):root_(std::move(root)),app_(std::move(app)),transport_(std::move(transport)){}
 Service::~Service(){stop();}
 void Service::stop(){cancel_=true;if(worker_.joinable())worker_.join();}
@@ -197,9 +256,35 @@ void Service::apply(int newApp){auto s=status().state;if(s==State::Checking||s==
         if(newApp<0&&newer(buildVersion,r.version)){set(State::Failed,"Se rechazo una version anterior");return;}
         {std::lock_guard<std::mutex> lock(mutex_);status_.release=r;status_.done=0;status_.total=r.bytes;status_.message="Descargando "+r.version;}
         bool ok=transport_(r.url,archive,r.bytes,[&](uint64_t done,uint64_t total){std::lock_guard<std::mutex> lock(mutex_);status_.done=done;status_.total=total?total:r.bytes;return !cancel_;},error);
-        if(ok){set(State::Installing,"Verificando e instalando...");ok=install(root_,archive,r,targets,[&](uint64_t done,uint64_t total){std::lock_guard<std::mutex> lock(mutex_);status_.done=done;status_.total=total;return !cancel_;},error);}
+        if(ok){set(State::Installing,"Verificando e instalando...");ok=install(root_,archive,r,targets,[&](uint64_t done,uint64_t total){std::lock_guard<std::mutex> lock(mutex_);status_.done=done;status_.total=total;status_.message="Instalando archivo "+std::to_string(done+1)+" de "+std::to_string(total)+"...";return !cancel_;},error);}
         std::remove(archive.c_str());if(!ok){log(root_,"instalacion_fallida "+error);set(State::Failed,error);return;}
         set(State::Complete,newApp<0?"Actualizacion completa. Cierra y vuelve a abrir RetroU.":"Aplicacion instalada. Disponible al volver al menu Wii U.");
     }catch(const std::exception &e){std::remove(archive.c_str());set(State::Failed,e.what());}});
+}
+void Service::applyApps(const std::vector<AppRequest> &selection){auto s=status().state;if(s==State::Checking||s==State::Downloading||s==State::Installing)return;if(worker_.joinable())worker_.join();cancel_=false;set(State::Downloading,"Preparando descarga...");
+    worker_=std::thread([this,selection]{std::string error;try{
+        Release r;if(!fetchRelease(r,error)){log(root_,"comprobacion_fallida "+error);set(State::Failed,error);return;}
+        struct Item{int app;bool wuhb;const Asset *asset;};
+        std::vector<Item> items;uint64_t total=0;
+        for(const auto &req:selection){if(req.app<0||size_t(req.app)>=apps().size()||r.apps.size()!=apps().size()){set(State::Failed,"Aplicacion invalida");return;}
+            const auto &app=r.apps[req.app];
+            if(req.wuhb){if(!app.wuhb.present){set(State::Failed,std::string("El release no publica ")+apps()[req.app].folder+".wuhb");return;}items.push_back({req.app,true,&app.wuhb});total+=app.wuhb.bytes;}
+            if(req.rpx){if(!app.rpx.present){set(State::Failed,std::string("El release no publica ")+apps()[req.app].folder+".rpx");return;}items.push_back({req.app,false,&app.rpx});total+=app.rpx.bytes;}
+        }
+        if(items.empty()){set(State::Failed,"No hay aplicaciones seleccionadas");return;}
+        if(newer(buildVersion,r.version)){set(State::Failed,"Se rechazo una version anterior");return;}
+        {std::lock_guard<std::mutex> lock(mutex_);status_.release=r;status_.done=0;status_.total=total;}
+        const std::string dir=root_+"/retrou/updates";if(!makeDataDirectory(dir)){set(State::Failed,"No se pudo crear carpeta de actualizaciones");return;}
+        uint64_t base=0;size_t index=0;
+        for(const auto &item:items){++index;const auto &asset=*item.asset;const std::string name=asset.name;const std::string path=dir+"/"+name+".part";
+            if(cancel_){error="Operacion cancelada";std::remove(path.c_str());log(root_,"instalacion_fallida "+error);set(State::Failed,error);return;}
+            set(State::Downloading,"Descargando "+name+" ("+std::to_string(index)+"/"+std::to_string(items.size())+")...");
+            bool ok=transport_(asset.url,path,asset.bytes,[&](uint64_t done,uint64_t){std::lock_guard<std::mutex> lock(mutex_);status_.done=base+done;status_.total=total;return !cancel_;},error);
+            if(ok){set(State::Installing,"Instalando "+name+" ("+std::to_string(index)+"/"+std::to_string(items.size())+")...");ok=installFile(root_,path,item.app,item.wuhb,asset.sha256,r.version,[&](uint64_t,uint64_t){return !cancel_;},error);}
+            std::remove(path.c_str());if(!ok){log(root_,"instalacion_fallida "+error);set(State::Failed,error);return;}
+            base+=asset.bytes;{std::lock_guard<std::mutex> lock(mutex_);status_.done=base;status_.total=total;}
+        }
+        set(State::Complete,"Aplicaciones instaladas. Cierra y vuelve a abrir RetroU.");
+    }catch(const std::exception &e){set(State::Failed,e.what());}});
 }
 }

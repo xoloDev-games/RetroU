@@ -13,7 +13,16 @@ struct App { const char *id, *name, *folder; };
 const std::vector<App> &apps();
 struct Installed { int app; bool wuhb, rpx; };
 std::vector<Installed> installedApps(const std::string &root);
-struct Release { std::string version, url, sha256; uint64_t bytes = 0; };
+// Asset individual de un release (p. ej. RetroNESU.wuhb / RetroNESU.rpx).
+struct Asset { bool present = false; std::string name, url, sha256; uint64_t bytes = 0; };
+struct AppAssets { Asset wuhb, rpx; };
+struct Release {
+    std::string version, url, sha256;
+    uint64_t bytes = 0;
+    std::vector<AppAssets> apps; // mismo orden que apps()
+};
+// Aplicacion pedida para instalar/actualizar archivo por archivo.
+struct AppRequest { int app = -1; bool wuhb = false, rpx = false; };
 bool newer(const std::string &remote, const std::string &local);
 bool parseRelease(const std::string &json, Release &release, std::string &error);
 using Progress = std::function<bool(uint64_t, uint64_t)>;
@@ -22,6 +31,11 @@ bool download(const std::string &url, const std::string &path, uint64_t limit, P
 bool recover(const std::string &root, std::string &error);
 bool install(const std::string &root, const std::string &zip, const Release &release,
              const std::vector<Installed> &targets, Progress progress, std::string &error);
+// Instala un .wuhb/.rpx ya descargado y verificado por SHA-256 con el mismo
+// diario transaccional que install(); actualiza installed-versions.conf.
+bool installFile(const std::string &root, const std::string &source, int app, bool wuhb,
+                 const std::string &sha256, const std::string &version,
+                 Progress progress, std::string &error);
 enum class State { Idle, Checking, Available, Current, Downloading, Installing, Complete, Failed };
 struct Status { State state = State::Idle; Release release; std::string message; uint64_t done = 0, total = 0; };
 class Service {
@@ -30,6 +44,7 @@ public:
     ~Service();
     void check();
     void apply(int newApp = -1);
+    void applyApps(const std::vector<AppRequest> &selection);
     Status status() const;
     void dismiss();
     void stop();

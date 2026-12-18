@@ -1835,6 +1835,34 @@ int main()
     update::State updaterLastState = update::State::Idle;
     std::string updaterLocalVersion = update::buildVersion;
     bool updaterConfirm = false;
+    // SISTEMA: menú de acciones y selector de aplicaciones (archivo por archivo).
+    int updateChoice = 0;
+    bool updatePicking = false;
+    int updatePickRow = 0;
+    std::vector<char> updatePicks(update::apps().size(), 0);
+    const auto updaterInstalledFlags = [&](int app, bool &wuhb, bool &rpx) {
+        wuhb = rpx = false;
+        for (const auto &t : update::installedApps(library.sd_root))
+            if (t.app == app) { wuhb = t.wuhb; rpx = t.rpx; return; }
+    };
+    // 0 comprobar, 1 actualizar todo con el ZIP, 2 actualizar todo archivo por
+    // archivo, 3 elegir aplicaciones (incluye instalar las no instaladas).
+    const auto updaterActions = [&]() {
+        std::vector<int> out;
+        const auto s = updater.status().state;
+        if (s == update::State::Available) out = {1, 2, 3, 0};
+        else if (s == update::State::Current || s == update::State::Complete || s == update::State::Failed) out = {3, 0};
+        else out = {0};
+        return out;
+    };
+    const auto updaterActionLabel = [](int action) {
+        switch (action) {
+            case 1: return std::string("Actualizar todo - paquete ZIP completo");
+            case 2: return std::string("Actualizar todo - archivo por archivo");
+            case 3: return std::string("Elegir aplicaciones...");
+            default: return std::string("Buscar actualización");
+        }
+    };
     const auto refreshUpdaterLocalVersion = [&] {
         RomSettings versions;
         versions.load(library.sd_root + "/retrou/config/installed-versions.conf");
@@ -1845,6 +1873,8 @@ int main()
     const auto enterSystemSection = [&] {
         refreshUpdaterLocalVersion();
         updaterConfirm = false;
+        updateChoice = 0;
+        updatePicking = false;
         if (updater.status().state == update::State::Idle) updater.check();
     };
     bool searchActive = false;
@@ -3750,6 +3780,11 @@ core.setPortDevices(n64Devices, slotChannels);
                         updaterLastState = updateState;
                         if (updateState == update::State::Complete) refreshUpdaterLocalVersion();
                         if (updateState != update::State::Available) updaterConfirm = false;
+                        if (updateState == update::State::Checking || updateState == update::State::Downloading ||
+                            updateState == update::State::Installing || updateState == update::State::Complete) {
+                            updatePicking = false;
+                            updateChoice = 0;
+                        }
                     }
                 }
                 if (settingsSection == -1) {
@@ -3843,6 +3878,105 @@ core.setPortDevices(n64Devices, slotChannels);
                                     profileStatus.clear();
                                     mapRow = mapTop = mapCapture = 0;
                                     mapDevice = n64Devices[selectedControlPort] == 0 ? 0 : 1;
+                                }
+                            }
+                        }
+                    } else if (settingsSection == 6) {
+                        // Actualizador: menu de acciones, selector de apps y
+                        // confirmacion con doble A para las instalaciones.
+                        const auto st = updater.status();
+                        const bool busyNow = st.state == update::State::Checking ||
+                                             st.state == update::State::Downloading ||
+                                             st.state == update::State::Installing;
+                        const std::vector<int> actions = updaterActions();
+                        if (updatePicking) {
+                            const int rows = static_cast<int>(updatePicks.size());
+                            if (navTrigger & VPAD_BUTTON_B) {
+                                updatePicking = false;
+                            } else if (navTrigger & VPAD_BUTTON_UP) {
+                                updatePickRow = (updatePickRow + rows - 1) % rows;
+                            } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                                updatePickRow = (updatePickRow + 1) % rows;
+                            } else if (navTrigger & VPAD_BUTTON_A) {
+                                updatePicks[updatePickRow] = updatePicks[updatePickRow] ? 0 : 1;
+                            } else if (navTrigger & VPAD_BUTTON_X) {
+                                std::vector<update::AppRequest> selected;
+                                for (int i = 0; i < rows; ++i) if (updatePicks[i]) {
+                                    bool w = false, r = false;
+                                    updaterInstalledFlags(i, w, r);
+                                    if (!w && !r) w = true; // app nueva: WUHB (Aroma)
+                                    update::AppRequest request;
+                                    request.app = i; request.wuhb = w; request.rpx = r;
+                                    selected.push_back(request);
+                                }
+                                if (selected.empty()) {
+                                    bootLog("update_no_apps_selected");
+                                } else {
+                                    updatePicking = false;
+                                    updaterConfirm = false;
+                                    bootLog("update_apply_apps_started");
+                                    updater.applyApps(selected);
+                                }
+                            }
+                        } else if (busyNow) {
+                            if (navTrigger & VPAD_BUTTON_X) {
+                                updater.stop();
+                                bootLog("update_cancelled");
+                                updaterConfirm = false;
+                            }
+                        } else {
+                            const int actionCount = static_cast<int>(actions.size());
+                            if (updateChoice >= actionCount) updateChoice = 0;
+                            if (updateChoice < 0) updateChoice = 0;
+                            if (navTrigger & VPAD_BUTTON_B) {
+                                if (updaterConfirm) updaterConfirm = false;
+                                else settingsSection = -1;
+                            } else if (navTrigger & VPAD_BUTTON_UP) {
+                                updateChoice = (updateChoice + actionCount - 1) % actionCount;
+                                updaterConfirm = false;
+                            } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                                updateChoice = (updateChoice + 1) % actionCount;
+                                updaterConfirm = false;
+                            } else if (navTrigger & VPAD_BUTTON_A) {
+                                const int action = actions[updateChoice];
+                                if (action == 0) {
+                                    updaterConfirm = false;
+                                    updater.check();
+                                } else if (action == 3) {
+                                    updaterConfirm = false;
+                                    updatePicking = true;
+                                    updatePickRow = 0;
+                                    const auto installed = update::installedApps(library.sd_root);
+                                    for (int i = 0; i < static_cast<int>(updatePicks.size()); ++i) {
+                                        updatePicks[i] = 0;
+                                        for (const auto &t : installed)
+                                            if (t.app == i) updatePicks[i] = 1;
+                                    }
+                                } else if (!updaterConfirm) {
+                                    updaterConfirm = true;
+                                } else {
+                                    updaterConfirm = false;
+                                    if (action == 1) {
+                                        bootLog("update_apply_started");
+                                        updater.apply();
+                                    } else {
+                                        // Actualizar todo archivo por archivo: los formatos
+                                        // que cada app tenga ya instalados.
+                                        std::vector<update::AppRequest> all;
+                                        for (int i = 0; i < static_cast<int>(updatePicks.size()); ++i) {
+                                            bool w = false, r = false;
+                                            updaterInstalledFlags(i, w, r);
+                                            if (!w && !r) continue;
+                                            update::AppRequest request;
+                                            request.app = i; request.wuhb = w; request.rpx = r;
+                                            all.push_back(request);
+                                        }
+                                        if (all.empty()) bootLog("update_no_installed_apps");
+                                        else {
+                                            bootLog("update_apply_apps_started");
+                                            updater.applyApps(all);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -4905,8 +5039,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         text::drawText("Volumen por encima del 100 %: puede recortar el sonido",
                                        370.0f, 606.0f, 15, accent);
                 } else if (settingsSection == 6) {
-                    // SISTEMA: panel del actualizador estable. Toda la red y el
-                    // disco ocurren en el hilo del Service; aquí solo se pinta.
+                    // SISTEMA: actualizador estable. Red y disco en el hilo del
+                    // Service; aquí solo se pinta el estado, el menú y el selector.
                     const update::Status updateStatus = updater.status();
                     const bool updateBusy = updateStatus.state == update::State::Checking ||
                                             updateStatus.state == update::State::Downloading ||
@@ -4920,46 +5054,65 @@ core.setPortDevices(n64Devices, slotChannels);
                     else if (updateStatus.state == update::State::Complete) stateText = "Actualización completa";
                     else if (updateStatus.state == update::State::Failed) stateText = "Falló la actualización";
                     text::drawText(("Versión instalada: " + updaterLocalVersion).c_str(),
-                                   370.0f, 218.0f, 22, white);
+                                   370.0f, 214.0f, 22, white);
                     if (!updateStatus.release.version.empty())
                         text::drawText(("Versión disponible: " + updateStatus.release.version).c_str(),
-                                       370.0f, 258.0f, 22, white);
-                    drawRoundRect(356.0f, 292.0f, 884.0f, 44.0f, 8.0f, Color{245, 217, 127, 40});
-                    const std::string action =
-                        updateBusy ? stateText :
-                        updateStatus.state == update::State::Available
-                            ? (updaterConfirm ? "Pulsa A de nuevo para confirmar · B cancela"
-                                              : "Instalar " + updateStatus.release.version + " (A)")
-                            : "Buscar actualización (A)";
-                    text::drawText(action.substr(0, 70).c_str(), 370.0f, 300.0f, 22, white);
-                    if (updateBusy && updateStatus.total > 0) {
-                        const uint64_t done = std::min(updateStatus.done, updateStatus.total);
-                        drawRoundRect(370.0f, 372.0f, 700.0f, 16.0f, 8.0f, cardPanel);
-                        drawRoundRect(370.0f, 372.0f,
-                                      700.0f * static_cast<float>(done) / static_cast<float>(updateStatus.total),
-                                      16.0f, 8.0f, accent);
-                        const std::string detail = updateStatus.state == update::State::Installing
-                            ? "Archivo " + std::to_string(done) + " de " + std::to_string(updateStatus.total)
-                            : std::to_string(done * 100 / updateStatus.total) + " %  ·  " +
-                              std::to_string(done / 1048576) + " / " +
-                              std::to_string(updateStatus.total / 1048576) + " MiB";
-                        text::drawText(detail.c_str(), 370.0f, 400.0f, 18, muted);
-                    }
+                                       370.0f, 246.0f, 22, white);
                     text::drawText(("Estado: " + stateText).substr(0, 90).c_str(),
-                                   370.0f, 456.0f, 20, accent);
-                    if (!updateStatus.message.empty() && !updateBusy)
-                        text::drawText(updateStatus.message.substr(0, 95).c_str(), 370.0f, 496.0f, 16,
-                                       updateStatus.state == update::State::Failed ? accent : muted);
-                    text::drawText(updateBusy ? "X  CANCELAR"
-                                              : updaterConfirm ? "A  CONFIRMA    B  CANCELA"
-                                                               : "A  ACEPTAR    B  ATRÁS",
-                                   370.0f, 545.0f, 15, muted);
-                    text::drawText("Solo versiones estables; tus partidas y ajustes no cambian.",
-                                   370.0f, 585.0f, 15, muted);
+                                   370.0f, 284.0f, 19, accent);
+                    if (updatePicking) {
+                        const auto installed = update::installedApps(library.sd_root);
+                        for (int i = 0; i < static_cast<int>(updatePicks.size()); ++i) {
+                            const float y = 322.0f + i * 33.0f;
+                            const bool isInstalled = std::any_of(installed.begin(), installed.end(),
+                                [i](const update::Installed &t) { return t.app == i; });
+                            if (i == updatePickRow)
+                                drawRoundRect(356.0f, y - 6.0f, 884.0f, 31.0f, 8.0f, Color{245, 217, 127, 40});
+                            const std::string label = std::string(updatePicks[i] ? "[X] " : "[ ] ") +
+                                update::apps()[i].name + (isInstalled ? "   · instalada" : "   · no instalada");
+                            text::drawText(label.c_str(), 370.0f, y, 20, i == updatePickRow ? white : muted);
+                        }
+                    } else {
+                        const auto actions = updaterActions();
+                        if (updateChoice >= static_cast<int>(actions.size())) updateChoice = 0;
+                        if (!updateBusy) {
+                            for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
+                                const float y = 328.0f + i * 40.0f;
+                                if (i == updateChoice)
+                                    drawRoundRect(356.0f, y - 8.0f, 884.0f, 38.0f, 8.0f, Color{245, 217, 127, 40});
+                                text::drawText(updaterActionLabel(actions[i]).c_str(), 370.0f, y, 21,
+                                               i == updateChoice ? white : muted);
+                            }
+                        }
+                        if (updateBusy && updateStatus.total > 0) {
+                            const uint64_t done = std::min(updateStatus.done, updateStatus.total);
+                            drawRoundRect(370.0f, 340.0f, 700.0f, 16.0f, 8.0f, cardPanel);
+                            drawRoundRect(370.0f, 340.0f,
+                                          700.0f * static_cast<float>(done) / static_cast<float>(updateStatus.total),
+                                          16.0f, 8.0f, accent);
+                            if (updateStatus.state != update::State::Installing) {
+                                const std::string detail = std::to_string(done * 100 / updateStatus.total) + " %  ·  " +
+                                    std::to_string(done / 1048576) + " / " +
+                                    std::to_string(updateStatus.total / 1048576) + " MiB";
+                                text::drawText(detail.c_str(), 370.0f, 366.0f, 18, muted);
+                            }
+                        }
+                        if (!updateStatus.message.empty() && !updateBusy && updateStatus.state != update::State::Checking)
+                            text::drawText(updateStatus.message.substr(0, 95).c_str(), 370.0f, 520.0f, 16,
+                                           updateStatus.state == update::State::Failed ? accent : muted);
+                    }
+                    const char *updateHint = updateBusy ? "X  CANCELAR"
+                        : updatePicking ? "A  MARCAR    X  INSTALAR    B  VOLVER"
+                        : updaterConfirm ? "A  CONFIRMA    B  CANCELA" : "A  ACEPTAR    B  ATRÁS";
+                    text::drawText(updateHint, 370.0f, 548.0f, 15, muted);
+                    text::drawText(updatePicking ? "Las apps no instaladas se instalan en WUHB (Aroma)."
+                                                 : "Solo versiones estables; tus partidas y ajustes no cambian.",
+                                   370.0f, 584.0f, 15, muted);
                 } else {
                     text::drawText("Pendiente", 370.0f, 220.0f, 22, muted);
                 }
-                text::drawText(settingsSection == 6 ? "A  ACCIÓN    X  CANCELAR    B  ATRÁS"
+                text::drawText(settingsSection == 6 ? (updatePicking ? "A  MARCAR    X  INSTALAR    B  VOLVER"
+                                                                      : "A  ACCIÓN    X  CANCELAR    B  ATRÁS")
                                                     : "IZQ/DER  CAMBIAR    B  ATRÁS",
                                28.0f, 672.0f, 15, muted);
             }

@@ -1,7 +1,9 @@
 """Synthetic release ZIP fixtures for the host updater tests. No network."""
 from pathlib import Path
 import hashlib
+import struct
 import zipfile
+import zlib
 
 root = Path(__file__).resolve().parents[2]
 out = root / "native/build/updater-test-deps/fixtures"
@@ -80,6 +82,23 @@ corrupt_mid = write_zip("corrupt-mid.zip", [
 ])
 corrupt_entry_payload(corrupt_mid, NES_RPX)
 
+# UPDATE-PKG-1: un bloque deflate almacenado de 65 535 bytes. Al alimentar el
+# inflador en bloques de 32 KiB, el segundo bloque de entrada llena exactamente
+# la salida y agota la entrada; la siguiente llamada devuelve Z_BUF_ERROR sin
+# mas entrada. Antes se trataba como ZIP corrupto y bloqueaba el paquete real.
+BOUNDARY = bytes((i * 37 + 11) & 0xFF for i in range(65535))
+_name = NES_WUHB.encode()
+_body = bytes([0x01]) + struct.pack("<HH", len(BOUNDARY), len(BOUNDARY) ^ 0xFFFF) + BOUNDARY
+_crc = zlib.crc32(BOUNDARY) & 0xFFFFFFFF
+_local = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0, 8, 0, 0, _crc, len(_body),
+                     len(BOUNDARY), len(_name), 0) + _name + _body
+_central = struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, 0, 8, 0, 0, _crc,
+                       len(_body), len(BOUNDARY), len(_name), 0, 0, 0, 0, 0, 0) + _name
+_eocd = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 1, 1, len(_central), len(_local), 0)
+boundary = out / "boundary.zip"
+boundary.write_bytes(_local + _central + _eocd)
+(out / "boundary.bin").write_bytes(BOUNDARY)
+
 (out / "wuhb.bin").write_bytes(WUHB)
 (out / "rpx.bin").write_bytes(RPX)
 (out / "license.bin").write_bytes(LICENSES)
@@ -100,7 +119,10 @@ header = "\n".join([
     f'constexpr const char *kMethodSha256 = "{sha256(method)}";',
     f'constexpr const char *kBadCrcSha256 = "{sha256(bad_crc)}";',
     f'constexpr const char *kCorruptMidSha256 = "{sha256(corrupt_mid)}";',
+    f'constexpr const char *kBoundarySha256 = "{sha256(boundary)}";',
     f'constexpr const char *kNewSha256 = "{sha256(out / "new.bin")}";',
+    f'constexpr const char *kWuhbSha256 = "{sha256(out / "wuhb.bin")}";',
+    f'constexpr const char *kRpxSha256 = "{sha256(out / "rpx.bin")}";',
     "",
 ])
 (root / "native/build/updater-test-deps/updater_fixtures.h").write_text(header, encoding="utf8")

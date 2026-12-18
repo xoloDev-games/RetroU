@@ -341,6 +341,100 @@ int main(int argc, char **argv)
         }
     }
 
+    // ------------------------------ UPDATE-PKG-1: bloque deflate en el limite
+    {
+        // Un bloque que llena justo la salida al consumir la entrada devolvia
+        // Z_BUF_ERROR y se tomaba por ZIP corrupto: fallaba con el ZIP real.
+        const fs::path root = scenario("install-boundary");
+        const fs::path zip = fixtures / "boundary.zip";
+        update::Release release;
+        release.version = "v9.9.9";
+        release.sha256 = kBoundarySha256;
+        release.bytes = fs::file_size(zip);
+        std::string error;
+        assert(update::install(root.generic_string(), zip.generic_string(), release,
+                               {{0, true, false}}, {}, error));
+        assert(readAll(root / nesW) == readAll(fixtures / "boundary.bin"));
+        noLeftovers(root);
+    }
+
+    // ------------------------------- UPDATE-ASSETS: assets WUHB/RPX individuales
+    {
+        update::Release release;
+        std::string error;
+        const std::string tag = "v9.9.9";
+        const std::string prefix = "https://github.com/xoloDev-games/RetroU/releases/download/" + tag + "/";
+        const std::string zipAsset = "{\"name\": \"RetroU-" + tag + ".zip\", \"browser_download_url\": \"" + prefix +
+            "RetroU-" + tag + ".zip\", \"digest\": \"sha256:" + std::string(64, 'a') + "\", \"size\": 123456}";
+        auto wuhb = [&](const std::string &url, const std::string &digest, const std::string &size) {
+            return std::string("{\"name\": \"RetroNESU.wuhb\", \"browser_download_url\": \"") + url +
+                   "\", \"digest\": \"" + digest + "\", \"size\": " + size + "}";
+        };
+        const std::string rpx = "{\"name\": \"RetroNESU.rpx\", \"browser_download_url\": \"" + prefix +
+            "RetroNESU.rpx\", \"digest\": \"sha256:" + std::string(64, 'c') + "\", \"size\": 4321}";
+        auto releaseJson = [&](const std::string &extra) {
+            return std::string("{\"draft\": false, \"prerelease\": false, \"tag_name\": \"") + tag +
+                   "\", \"assets\": [" + zipAsset + extra + "]}";
+        };
+        const std::string goodWuhb = wuhb(prefix + "RetroNESU.wuhb", "sha256:" + std::string(64, 'b'), "5555");
+        assert(update::parseRelease(releaseJson(", " + goodWuhb + ", " + rpx), release, error) && error.empty());
+        assert(release.apps.size() == update::apps().size());
+        assert(release.apps[0].wuhb.present && release.apps[0].wuhb.name == "RetroNESU.wuhb" &&
+               release.apps[0].wuhb.sha256 == std::string(64, 'b') && release.apps[0].wuhb.bytes == 5555);
+        assert(release.apps[0].rpx.present && release.apps[0].rpx.bytes == 4321);
+        assert(!release.apps[1].wuhb.present && !release.apps[1].rpx.present);
+        // Un release anterior sin archivos individuales sigue siendo valido.
+        assert(update::parseRelease(releaseJson(""), release, error) && error.empty());
+        assert(!release.apps[0].wuhb.present && !release.apps[0].rpx.present);
+        // Origen, digest, tamano o nombre invalidos en un archivo individual.
+        assert(!update::parseRelease(releaseJson(", " + wuhb("https://evil.example/RetroNESU.wuhb",
+                "sha256:" + std::string(64, 'b'), "5555")), release, error));
+        assert(!update::parseRelease(releaseJson(", " + wuhb(prefix + "RetroNESU.wuhb", "md5:abc", "5555")), release, error));
+        assert(!update::parseRelease(releaseJson(", " + wuhb(prefix + "RetroNESU.wuhb",
+                "sha256:" + std::string(64, 'b'), "1")), release, error));
+        assert(!update::parseRelease(releaseJson(", " + goodWuhb + ", " + goodWuhb), release, error));
+    }
+
+    // ------------------------------- UPDATE-ASSETS: installFile() transaccional
+    {
+        const fs::path root = scenario("install-file");
+        nesRoot(root);
+        std::string error;
+        const fs::path wuhbSrc = fixtures / "wuhb.bin";
+        const fs::path rpxSrc = fixtures / "rpx.bin";
+        assert(update::installFile(root.generic_string(), wuhbSrc.generic_string(), 0, true,
+                                   kWuhbSha256, "v9.9.9", {}, error));
+        assert(readAll(root / nesW) == wuhbData);
+        assert(readAll(root / nesR) == oldData); // el otro formato no se toca
+        noLeftovers(root);
+        {
+            RomSettings versions;
+            assert(versions.load((root / "retrou/config/installed-versions.conf").generic_string()));
+            assert(versions.get("nes") == "v9.9.9");
+        }
+        // SHA-256 incorrecto: no se toca el archivo instalado.
+        assert(!update::installFile(root.generic_string(), rpxSrc.generic_string(), 0, false,
+                                    kWuhbSha256, "v9.9.9", {}, error));
+        assert(readAll(root / nesR) == oldData);
+        assert(update::installFile(root.generic_string(), rpxSrc.generic_string(), 0, false,
+                                   kRpxSha256, "v9.9.9", {}, error));
+        assert(readAll(root / nesR) == rpxData);
+        noLeftovers(root);
+        // Aplicacion no instalada: crea la carpeta y copia el archivo.
+        const fs::path snesNew = root / "wiiu/apps/RetroSNESU/RetroSNESU.wuhb";
+        assert(!fs::exists(snesNew));
+        assert(update::installFile(root.generic_string(), wuhbSrc.generic_string(), 1, true,
+                                   kWuhbSha256, "v9.9.9", {}, error));
+        assert(readAll(snesNew) == wuhbData);
+        noLeftovers(root);
+        // Cancelacion durante la copia: no deja restos.
+        assert(!update::installFile(root.generic_string(), wuhbSrc.generic_string(), 0, true,
+                                    kWuhbSha256, "v9.9.9",
+                                    [](uint64_t, uint64_t) { return false; }, error));
+        assert(!error.empty());
+        noLeftovers(root);
+    }
+
     // --------------------------------------------------------------- Service
     const std::string tag = "v9.9.9";
     const fs::path goodZip = fixtures / "good.zip";
@@ -422,6 +516,48 @@ int main(int argc, char **argv)
         noLeftovers(root);
         service.dismiss();
         assert(service.status().state == update::State::Idle);
+    }
+    {
+        // UPDATE-ASSETS: actualizar solo unas apps bajando sus archivos.
+        const std::string prefix = "https://github.com/xoloDev-games/RetroU/releases/download/" + tag + "/";
+        auto appAsset = [&](const std::string &name, const std::string &sha, uint64_t bytes) {
+            return "{\"name\": \"" + name + "\", \"browser_download_url\": \"" + prefix + name +
+                   "\", \"digest\": \"sha256:" + sha + "\", \"size\": " + std::to_string(bytes) + "}";
+        };
+        const std::string appJson = "{\"draft\": false, \"prerelease\": false, \"tag_name\": \"" + tag +
+            "\", \"assets\": [" +
+            appAsset("RetroU-" + tag + ".zip", kGoodSha256, fs::file_size(goodZip)) + ", " +
+            appAsset("RetroNESU.wuhb", kWuhbSha256, fs::file_size(fixtures / "wuhb.bin")) + ", " +
+            appAsset("RetroNESU.rpx", kRpxSha256, fs::file_size(fixtures / "rpx.bin")) + ", " +
+            appAsset("RetroSNESU.wuhb", kWuhbSha256, fs::file_size(fixtures / "wuhb.bin")) + "]}";
+        update::Download fakeApps = [&](const std::string &url, const std::string &path, uint64_t,
+                                        update::Progress progress, std::string &error) {
+            if (url.find("/releases/latest") != std::string::npos) { writeAll(path, appJson); return true; }
+            const fs::path src = url.size() >= 5 && url.compare(url.size() - 5, 5, ".wuhb") == 0 ? fixtures / "wuhb.bin" :
+                                 url.size() >= 4 && url.compare(url.size() - 4, 4, ".rpx") == 0 ? fixtures / "rpx.bin" : goodZip;
+            fs::copy_file(src, path, fs::copy_options::overwrite_existing);
+            const uint64_t bytes = fs::file_size(src);
+            if (progress && !progress(bytes / 2, bytes)) { error = "cancelada"; return false; }
+            return !progress || progress(bytes, bytes);
+        };
+        const fs::path root = scenario("service-apply-apps");
+        nesRoot(root);
+        update::Service service(root.generic_string(), "nes", fakeApps);
+        service.check();
+        assert(waitDone(service) == update::State::Available);
+        // NES actualiza WUHB+RPX; SNES (no instalada) solo recibe el WUHB.
+        service.applyApps({{0, true, true}, {1, true, false}});
+        assert(waitDone(service) == update::State::Complete);
+        assert(readAll(root / nesW) == wuhbData);
+        assert(readAll(root / nesR) == rpxData);
+        assert(readAll(root / "wiiu/apps/RetroSNESU/RetroSNESU.wuhb") == wuhbData);
+        assert(!fs::exists(root / "wiiu/apps/RetroSNESU/RetroSNESU.rpx"));
+        noLeftovers(root);
+        // El release sin assets individuales explica el motivo.
+        update::Service oldService(root.generic_string(), "nes", fakeOk);
+        oldService.applyApps({{0, true, true}});
+        assert(waitDone(oldService) == update::State::Failed);
+        assert(oldService.status().message.find("no publica") != std::string::npos);
     }
     {
         // Cancelación real con el hilo en marcha; el servicio queda reutilizable.

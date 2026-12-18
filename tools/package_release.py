@@ -223,6 +223,17 @@ def main() -> None:
                 raise SystemExit(f"ZIP checksum validation failed: {path}")
         checksums.append(f"{digest(path.read_bytes())}  {path.name}\n")
         print(f"{path.name}: {path.stat().st_size} bytes")
+    # Actualizador archivo por archivo: cada WUHB/RPX se publica tambien como
+    # asset individual del release, con el mismo nombre que en wiiu/apps.
+    asset_files = []
+    for system, app in APPS.items():
+        for extension in ("wuhb", "rpx"):
+            data = (ROOT / f"dist/wiiu/apps/{app}/{app}.{extension}").read_bytes()
+            target = output / f"{app}.{extension}"
+            target.write_bytes(data)
+            asset_files.append(target)
+            checksums.append(f"{digest(data)}  {target.name}\n")
+            print(f"{target.name}: {len(data)} bytes")
     (output / "SHA256SUMS.txt").write_text("".join(checksums), encoding="utf-8")
     (output / "build-manifest.json").write_bytes(manifest_data)
     print(f"Source commit: {revision}")
