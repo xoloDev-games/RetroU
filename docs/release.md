@@ -1,4 +1,25 @@
-# RetroU v0.9.0 — reinicio, actualizador y GB/GBC
+# RetroU v0.10.0 — volumen, títulos, mandos y actualizador
+
+Descomprime `RetroU-v0.10.0.zip` en la raíz de la SD y combina `wiiu/` y
+`retrou/` con tus datos. Incluye siete WUHB y siete RPX (también publicados
+como archivos individuales), C-BIOS libre para MSX, créditos, licencias y
+fuentes.
+
+Volumen del juego hasta 180 % con saturación y aviso, versión visible en
+Ajustes, búsqueda sin tildes ni signos, alias de metadata y preferencia
+regional para portadas, X/B en el orden de mandos e ilustraciones por tipo de
+mando. El actualizador corrige el falso «ZIP corrupto» y el timeout de
+descarga, y ofrece actualizar todo (ZIP o archivo por archivo) o elegir
+aplicaciones, también no instaladas.
+
+**Desde v0.9.0 la primera actualización se copia a la SD a mano**: el
+actualizador de v0.9.0 es anterior a las correcciones. Compilar con
+`bash native/build-retrou.sh` y empaquetar con
+`python tools/package_release.py --version v0.10.0 --stable`.
+[Novedades](release-notes-v0.10.0.md) · [Validación](hardware-release-v0.10.0.md)
+· [Actualizador](updater.md) · [Vídeo/CRT](video-filters.md) · [Migración N64](n64-data-migration-plan.md).
+
+# RetroU v0.9.0 — reinicio, actualizador y GB/GBC (histórico)
 
 Descomprime `RetroU-v0.9.0.zip` en la raíz de la SD y combina `wiiu/` y
 `retrou/` con tus datos, o actualiza desde la consola con Ajustes → SISTEMA.

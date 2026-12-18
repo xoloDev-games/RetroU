@@ -1,4 +1,16 @@
-# Siete apps — v0.9.0
+# Siete apps — v0.10.0
+
+v0.10.0: volumen del juego hasta 180 % (satura a int16 y avisa del recorte),
+versión visible abajo a la derecha en Ajustes, búsqueda sin mayúsculas/tildes/
+signos en todas las apps, alias de metadata y preferencia regional ampliada
+para portadas, X confirma el orden de mandos y B lo cancela, e ilustraciones
+por tipo de mando en Controles. El actualizador corrige el falso «ZIP
+corrupto» y el timeout de descarga, y ofrece actualizar todo (ZIP o archivo
+por archivo) o elegir aplicaciones, incluidas las no instaladas. Los releases
+publican los 14 WUHB/RPX individuales. Guías: `../docs/updater.md`,
+`../docs/hardware-release-v0.10.0.md` y `../docs/v0.8.x-validation.md`.
+
+# Siete apps — v0.9.0 (histórico)
 
 v0.9.0: el menú rápido ofrece «Reiniciar» antes de «Salir del juego» en las
 siete apps (libretro recarga la ROM; N64 detiene y relanza el motor). Ajustes →
