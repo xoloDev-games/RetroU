@@ -21,6 +21,11 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-module-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_transport_test.cpp native\src\netplay.cpp /Fo:native\build\ /Fe:native\build\netplay-transport-test.exe > native\build\netplay-transport-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-transport-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
 cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_delay_test.cpp native\src\netplay_delay.cpp /Fo:native\build\ /Fe:native\build\netplay-delay-test.exe > native\build\netplay-delay-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-delay-test.exe

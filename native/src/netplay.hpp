@@ -67,6 +67,13 @@ bool netplay_init(const netplay_config *config);
 void netplay_cleanup(void);
 
 /*
+ * Avanzar el transporte sin bloquear (aceptar, conectar, leer, escribir).
+ *
+ * Debe llamarse periodicamente mientras haya una sesion activa.
+ */
+void netplay_update(void);
+
+/*
  * Enviar datos a un par.
  *
  * peer: identificador del par (NETPLAY_PEER_HOST o NETPLAY_PEER_GUEST).
