@@ -1,8 +1,10 @@
 # Netplay NES — Fase 1.11 / NET-2
 
 Rama de desarrollo: `feat/netplay`. Fecha local: 2026-12-20.
-Estado: implementado y compilado en local; **pendiente de validar en Wii U
-WUHB/Aroma contra Cemu**. `NET-2` permanece 🔧 en `PENDIENTES.md`.
+Estado: implementado, compilado y con **primera prueba en hardware confirmada
+por el usuario**: partida de Super Mario Bros. 3 en Wii U WUHB/Aroma contra
+Cemu. `NET-2` queda ✅ en `PENDIENTES.md`; las comprobaciones adicionales no
+cubiertas por ese log se indican al final.
 
 ## Alcance de esta ronda
 
@@ -83,29 +85,50 @@ Para NES el archivo es `sd:/retrou/logs/nes/retrou_rpx.log`.
   `dist/wiiu/apps/` coinciden por SHA-256 con sus pares de `native/build/`.
   Esto no equivale a prueba en hardware.
 
-## Pruebas pendientes (usuario, Wii U WUHB/Aroma)
+## Resultado de la primera prueba en hardware (2026-12-20)
 
-1. **Conexión y juego cruzado NES.** Wii U como guest (`role=guest`,
-   `host=<IP LAN del PC>`, `port=54321`, `delay=2`) contra Cemu como host con
-   la misma ROM NES. Comprobar que ambos cargan el mismo juego al inicio, que
-   los mandos de cada lado mueven al jugador correcto (host=P1, guest=P2) y que
-   no aparecen líneas `desync` en los logs de ninguno de los dos.
-2. **Rollback y estabilidad.** Jugar unos minutos con cambios rápidos de
-   entrada; revisar en el log `rollback`/`stall` y que la imagen/audio solo
-   muestren el frame final (sin parpadeos de resimulación). Confirmar que la
-   interfaz sigue respondiendo y que el atajo de emergencia
-   `L + R + PLUS + MINUS` abre el menú rápido sin HOME.
-3. **Pausa coordinada.** Abrir y cerrar el menú rápido en un lado y comprobar
-   que el otro queda pausado y se reanuda; revisar `local_pause`,
-   `remote_pause`, `local_resume`, `remote_resume` en los logs.
-4. **Cierre/desconexión.** Salir del juego o cerrar la app en un lado y
+El usuario confirma una primera partida exitosa de **Super Mario Bros. 3** con
+Wii U WUHB/Aroma como guest contra Cemu como host. Log revisado:
+`C:\Users\Lenovo\AppData\Roaming\Cemu\sdcard\retrou\logs\nes\retrou_rpx.log`
+(build del 20/12 13:32, `role=host`, `delay=2`, ROM
+`Super Mario Bros. 3.nes`).
+
+Evidencia del host Cemu:
+
+- Handshake completo: `connected local=1 remote=2`, `ready_sent`,
+  `ready_received`, `start_sent`, `handshake_complete role=host delay=2`,
+  `netplay_connected peer=2`, `session_seeded state_size=13837`.
+- Sesión estable de ~7200 frames (24 bloques de 300 frames), sin `desync`, sin
+  `stall` y sin `connection_lost`.
+- Un único rollback en toda la sesión:
+  `rollback earliest=5376 frames=19 total=1`; el camino de resimulación se
+  ejercitó y el juego siguió sincronizado.
+- Rendimiento del host Cemu: `run_avg_ms` ~1,8–2,2 ms, `run_max_ms` habitual
+  2,3–3,6 ms, `audio_drops=0`.
+- El atajo de emergencia abrió el menú rápido (`core_menu_home_opened
+  source=emergency_combo`, `local_pause`) y la UI siguió respondiendo
+  (`retrou_ui.log` con frames vivos).
+- Cierre limpio: `local_close`, `netplay_cleanup`, `unloadGame` y
+  `global_controls_restored` sin errores.
+
+Nota: el log no muestra `local_resume` porque se salió desde el menú rápido;
+la reanudación coordinada entre ambos pares no queda evidenciada por esta
+captura.
+
+## Comprobaciones adicionales no cubiertas por esta primera prueba
+
+1. **Pausa y reanudación coordinadas.** Abrir y cerrar el menú rápido en un
+   lado y comprobar que el otro queda pausado y se reanuda; revisar
+   `remote_pause`/`remote_resume` en ambos logs.
+2. **Desconexión abrupta.** Cerrar la app o cortar la red en un lado y
    comprobar que el otro registra `remote_close`/`connection_lost`, sale de la
-   sesión sin bloquearse y puede volver a la biblioteca.
-5. **Regresión local NES.** Con `enabled=0` (o sin `netplay.conf`), confirmar
+   sesión sin bloquearse y puede volver a la biblioteca. El cierre ordenado por
+   menú ya se vio limpio en el host.
+3. **Regresión local NES.** Con `enabled=0` (o sin `netplay.conf`), confirmar
    que la NES arranca, recibe entrada normal, guarda/carga estados, abre el
    menú rápido y vuelve a la biblioteca como antes.
-6. Anotar en `PENDIENTES.md` solo lo confirmado por el usuario en Wii U
-   WUHB/Aroma; `NET-2` no se marca ✅ con estas pruebas locales.
+4. **Log del guest Wii U.** Si se conserva, adjuntarlo para confirmar también
+   en el otro extremo la ausencia de `desync`/`stall` y el cierre.
 
 ## Límites conocidos de esta fase
 

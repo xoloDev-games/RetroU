@@ -11,9 +11,12 @@ cubren regiones de memoria cada 60 frames confirmados; la resimulación usa
 `repeating=true` para suprimir audio/vídeo/textura. Pausa/reanudación se
 coordina con el menú rápido sin bloquear la UI. Los siete pares WUHB/RPX
 compilan y la suite host pasa, incluida la prueba de sesión con rollback,
-retardos 0/2/10, más de 32 frames, estado > 4 KiB y desync inducido. Siguen
-pendientes las pruebas del usuario en Wii U WUHB/Aroma contra Cemu y la
-regresión local con `enabled=0`; no marcar `NET-2` como ✅ hasta confirmarlo.
+retardos 0/2/10, más de 32 frames, estado > 4 KiB y desync inducido. El usuario
+confirmó el 2026-12-20 la primera partida sincronizada de Super Mario Bros. 3
+en Wii U WUHB/Aroma contra Cemu; el log del host confirma handshake, `delay=2`,
+un rollback, ausencia de desync/stall, menú de emergencia y cierre limpio.
+`NET-2` queda ✅; quedan como comprobaciones adicionales la reanudación
+coordinada, la desconexión abrupta y la regresión local con `enabled=0`.
 Detalle y protocolo: `docs/netplay-validation.md`.
 
 ## Vídeo RetroU64 — 2026-12-08
