@@ -25,6 +25,16 @@ cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_delay_test.cpp na
 if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-delay-test.exe
 if not "%errorlevel%"=="0" exit /b 1
+
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_desync_test.cpp native\src\netplay_desync.cpp /Fo:native\build\ /Fe:native\build\netplay-desync-test.exe > native\build\netplay-desync-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-desync-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_desync_test.cpp native\src\netplay_desync.cpp /Fo:native\build\ /Fe:native\build\netplay-desync-test.exe > native\build\netplay-desync-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-desync-test.exe
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data
