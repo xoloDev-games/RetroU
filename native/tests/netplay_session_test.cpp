@@ -1,0 +1,546 @@
+/*
+ * netplay_session_test.cpp - Fase 1.11 pruebas de la sesion de rollback
+ *
+ * Lanza dos procesos (host y guest) sobre 127.0.0.1 con un core falso
+ * deterministico de estado mayor que 4 KiB (> 4096 bytes). Valida:
+ *   - handshake READY/START y sesion PLAYING
+ *   - retardo de entrada 0, 2 y 10 frames aplicado en ambos pares
+ *   - mas de 32 frames (reciclado del buffer circular)
+ *   - rollback cuando la entrada remota real difiere de la predicha
+ *   - supresion marcada con repeating=true durante la resimulacion
+ *   - deteccion de desync mediante hashes periodicos en frame exacto
+ *   - hashes sincronizados en frames confirmados sin desviaciones
+ *
+ * Compilacion (MSVC, host):
+ *   cl /O2 /std:c++17 /EHsc /W4 /I native\src
+ *       native\tests\netplay_session_test.cpp
+ *       native\src\netplay.cpp
+ *       native\src\netplay_format.cpp
+ *       native\src\netplay_buffer.cpp
+ *       native\src\netplay_session.cpp
+ *       native\src\netplay_delay.cpp
+ *       native\src\netplay_desync.cpp
+ *       /Fo:native\build\ /Fe:native\build\netplay-session-test.exe
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+#include "netplay_session.hpp"
+#include "netplay_delay.hpp"
+#include "netplay_desync.hpp"
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
+#define FAKE_STATE_SIZE 6000u
+#define RECORD_MAX 1024u
+#define CHECK_HASH_FRAME 120u
+#define DEFAULT_TOTAL_FRAMES 140u
+
+enum FakeScenario {
+    SCENARIO_NORMAL = 0,
+    SCENARIO_ROLLBACK,
+    SCENARIO_DESYNC
+};
+
+static netplay_peer_id g_role = NETPLAY_PEER_NONE;
+static FakeScenario g_scenario = SCENARIO_NORMAL;
+static uint8_t g_state[FAKE_STATE_SIZE];
+static netplay_input g_pending_local;
+static netplay_input g_pending_remote;
+static bool g_pending_repeating = false;
+static bool g_saw_repeating = false;
+static uint32_t g_capture_counter = 0;
+static uint16_t g_record_local[RECORD_MAX];
+static uint16_t g_record_remote[RECORD_MAX];
+static bool g_record_valid[RECORD_MAX];
+static bool g_log_desync = false;
+static bool g_log_handshake = false;
+static bool g_log_rollback = false;
+static bool g_log_stall = false;
+
+static unsigned long now_ms(void)
+{
+#ifdef _WIN32
+    return GetTickCount();
+#else
+    return 0;
+#endif
+}
+
+static void sleep_ms(unsigned long ms)
+{
+#ifdef _WIN32
+    Sleep(ms);
+#else
+    (void)ms;
+#endif
+}
+
+static uint32_t read_le32(const uint8_t *data)
+{
+    return (uint32_t)data[0] |
+           ((uint32_t)data[1] << 8) |
+           ((uint32_t)data[2] << 16) |
+           ((uint32_t)data[3] << 24);
+}
+
+static void write_le32(uint8_t *data, uint32_t value)
+{
+    data[0] = (uint8_t)(value & 0xFFu);
+    data[1] = (uint8_t)((value >> 8) & 0xFFu);
+    data[2] = (uint8_t)((value >> 16) & 0xFFu);
+    data[3] = (uint8_t)((value >> 24) & 0xFFu);
+}
+
+static uint16_t schedule_input(netplay_peer_id role, uint32_t frame)
+{
+    if (role == NETPLAY_PEER_HOST) {
+        uint16_t value = 0;
+        if (frame & 1u) value |= 0x0001u;
+        if (frame & 2u) value |= 0x0002u;
+        if (frame % 5u == 0u) value |= 0x0010u;
+        return value;
+    }
+    uint16_t value = 0;
+    if (frame & 1u) value |= 0x0004u;
+    if ((frame + 1u) & 2u) value |= 0x0008u;
+    if (frame % 3u == 0u) value |= 0x0020u;
+    return value;
+}
+
+static uint16_t expected_applied(netplay_peer_id role, int delay, uint32_t frame)
+{
+    if (delay < 0) delay = 0;
+    if ((int)frame < delay) {
+        return 0;
+    }
+    return schedule_input(role, frame - (uint32_t)delay);
+}
+
+static netplay_input fake_get_input(void)
+{
+    netplay_input input;
+    memset(&input, 0, sizeof(input));
+    input.port = 0;
+    input.device = 1;
+    input.buttons = schedule_input(g_role, g_capture_counter);
+    g_capture_counter++;
+    return input;
+}
+
+static void fake_set_input(const netplay_input *local, const netplay_input *remote,
+                           bool repeating)
+{
+    if (local) g_pending_local = *local;
+    if (remote) g_pending_remote = *remote;
+    g_pending_repeating = repeating;
+    if (repeating) g_saw_repeating = true;
+}
+
+static void fake_core_run(void)
+{
+    const uint32_t frame = read_le32(g_state);
+    if (frame < RECORD_MAX) {
+        g_record_local[frame] = g_pending_local.buttons;
+        g_record_remote[frame] = g_pending_remote.buttons;
+        g_record_valid[frame] = true;
+    }
+    if (g_scenario == SCENARIO_DESYNC && g_role == NETPLAY_PEER_GUEST &&
+        frame == 100u) {
+        g_state[5000] ^= 0x5Au;
+    }
+
+    write_le32(g_state, frame + 1u);
+    uint32_t acc = read_le32(g_state + 4);
+    acc = acc * 1664525u + 1013904223u;
+    const uint16_t p1 = g_role == NETPLAY_PEER_HOST ? g_pending_local.buttons
+                                                    : g_pending_remote.buttons;
+    const uint16_t p2 = g_role == NETPLAY_PEER_HOST ? g_pending_remote.buttons
+                                                    : g_pending_local.buttons;
+    acc ^= (uint32_t)p1 | ((uint32_t)p2 << 16);
+    write_le32(g_state + 4, acc);
+    g_state[8] = (uint8_t)(g_state[8] + (uint8_t)(acc >> 24) + 1u);
+    (void)g_pending_repeating;
+}
+
+static void fake_core_reset(void)
+{
+    memset(g_state, 0, sizeof(g_state));
+}
+
+static size_t fake_core_serialize_size(void)
+{
+    return FAKE_STATE_SIZE;
+}
+
+static bool fake_core_serialize(void *out, size_t size)
+{
+    if (!out || size != FAKE_STATE_SIZE) {
+        return false;
+    }
+    memcpy(out, g_state, FAKE_STATE_SIZE);
+    return true;
+}
+
+static bool fake_core_unserialize(const void *in, size_t size)
+{
+    if (!in || size != FAKE_STATE_SIZE) {
+        return false;
+    }
+    memcpy(g_state, in, FAKE_STATE_SIZE);
+    return true;
+}
+
+static uint32_t fake_core_state_hash(void)
+{
+    return netplay_desync_calculate_state_hash(g_state, FAKE_STATE_SIZE);
+}
+
+static void test_logger(const char *message)
+{
+    if (!message) return;
+    if (getenv("NETPLAY_TEST_LOG")) {
+        fprintf(stderr, "[%s] %s\n", g_role == NETPLAY_PEER_HOST ? "host" : "guest", message);
+    }
+    if (strstr(message, "desync frame=")) g_log_desync = true;
+    if (strstr(message, "handshake_complete")) g_log_handshake = true;
+    if (strstr(message, "rollback earliest=")) g_log_rollback = true;
+    if (strstr(message, "stall frame=")) g_log_stall = true;
+}
+
+static FakeScenario parse_scenario(const char *name)
+{
+    if (name && strcmp(name, "rollback") == 0) return SCENARIO_ROLLBACK;
+    if (name && strcmp(name, "desync") == 0) return SCENARIO_DESYNC;
+    return SCENARIO_NORMAL;
+}
+
+static int run_peer(netplay_peer_id role, int port, int delay,
+                    FakeScenario scenario, int total_frames)
+{
+    g_role = role;
+    g_scenario = scenario;
+    g_pending_local = netplay_input{};
+    g_pending_remote = netplay_input{};
+    g_pending_repeating = false;
+    g_saw_repeating = false;
+    g_capture_counter = 0;
+    g_log_desync = g_log_handshake = g_log_rollback = g_log_stall = false;
+    memset(g_record_local, 0, sizeof(g_record_local));
+    memset(g_record_remote, 0, sizeof(g_record_remote));
+    memset(g_record_valid, 0, sizeof(g_record_valid));
+    memset(g_state, 0, sizeof(g_state));
+    for (uint32_t i = 0; i < FAKE_STATE_SIZE; ++i) {
+        g_state[i] = (uint8_t)((i * 37u + 11u) & 0xFFu);
+    }
+    write_le32(g_state, 0);
+    write_le32(g_state + 4, 0x12345678u);
+
+    netplay_config config;
+    memset(&config, 0, sizeof(config));
+    config.peer_id = role;
+    config.host_ip = "127.0.0.1";
+    config.host_port = port;
+    config.input_delay = delay;
+
+    if (!netplay_init(&config)) {
+        fprintf(stderr, "netplay_init fallo\n");
+        return 1;
+    }
+
+    netplay_session session;
+    if (!netplay_session_init(&session, &config)) {
+        fprintf(stderr, "netplay_session_init fallo\n");
+        netplay_cleanup();
+        return 1;
+    }
+    netplay_session_set_logger(&session, test_logger);
+
+    netplay_session_callbacks callbacks;
+    memset(&callbacks, 0, sizeof(callbacks));
+    callbacks.core_run = fake_core_run;
+    callbacks.core_reset = fake_core_reset;
+    callbacks.core_serialize_size = fake_core_serialize_size;
+    callbacks.core_serialize = fake_core_serialize;
+    callbacks.core_unserialize = fake_core_unserialize;
+    callbacks.core_state_hash = fake_core_state_hash;
+    callbacks.get_input = fake_get_input;
+    callbacks.set_input = fake_set_input;
+
+    const unsigned long start = now_ms();
+    bool failed = false;
+    while (now_ms() - start < 15000u) {
+        if (netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+            session.frame_count >= total_frames + 12 &&
+            session.confirmed_count >= (uint32_t)total_frames) {
+            break;
+        }
+        const bool slow_guest = scenario == SCENARIO_ROLLBACK &&
+                                role == NETPLAY_PEER_GUEST &&
+                                netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+                                session.frame_count < 20;
+        if (slow_guest) {
+            sleep_ms(25);
+        }
+        if (!netplay_session_frame(&session, &callbacks)) {
+            failed = true;
+            fprintf(stderr, "netplay_session_frame devolvio false\n");
+            break;
+        }
+        sleep_ms(2);
+    }
+    if (failed) {
+        netplay_session_cleanup(&session);
+        netplay_cleanup();
+        return 1;
+    }
+
+    /* Dar margen al par para terminar su bucle antes de cerrar la sesion. */
+    sleep_ms(300);
+    const uint32_t hash_slot = CHECK_HASH_FRAME % NETPLAY_SESSION_HASH_SLOTS;
+    const unsigned long hash_wait = now_ms();
+    while (now_ms() - hash_wait < 2000u) {
+        if (session.hash_compared[hash_slot] &&
+            session.hash_local_frames[hash_slot] == CHECK_HASH_FRAME &&
+            session.hash_remote_frames[hash_slot] == CHECK_HASH_FRAME) {
+            break;
+        }
+        netplay_session_poll(&session);
+        sleep_ms(2);
+    }
+
+    bool ok = true;
+    if (session.frame_count < total_frames) {
+        fprintf(stderr, "frame_count insuficiente: %d\n", session.frame_count);
+        ok = false;
+    }
+    if (session.confirmed_count < (uint32_t)total_frames) {
+        fprintf(stderr, "confirmed_count insuficiente: %u\n",
+                (unsigned)session.confirmed_count);
+        ok = false;
+    }
+    if (!g_log_handshake) {
+        fprintf(stderr, "handshake no registrado\n");
+        ok = false;
+    }
+    if (!session.hash_compared[hash_slot] ||
+        session.hash_local_frames[hash_slot] != CHECK_HASH_FRAME ||
+        session.hash_remote_frames[hash_slot] != CHECK_HASH_FRAME) {
+        fprintf(stderr, "hash no comparado en frame %u (slot=%u local=%d remoto=%d)\n",
+                CHECK_HASH_FRAME, (unsigned)hash_slot,
+                session.hash_local_valid[hash_slot] ? 1 : 0,
+                session.hash_remote_valid[hash_slot] ? 1 : 0);
+        ok = false;
+    } else {
+        const bool mismatch = netplay_desync_check(session.hash_local_values[hash_slot],
+                                                   session.hash_remote_values[hash_slot]);
+        if (scenario == SCENARIO_DESYNC) {
+            if (!mismatch || session.desyncs <= 0 || !g_log_desync) {
+                fprintf(stderr, "desync esperado no detectado (desyncs=%d)\n",
+                        session.desyncs);
+                ok = false;
+            }
+        } else if (mismatch || session.desyncs != 0 || g_log_desync) {
+            fprintf(stderr, "desync inesperado (desyncs=%d)\n", session.desyncs);
+            ok = false;
+        }
+    }
+
+    const uint32_t check_frames = session.confirmed_count < (uint32_t)total_frames
+                                      ? (uint32_t)session.confirmed_count
+                                      : (uint32_t)total_frames;
+    const netplay_peer_id other = role == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST
+                                                           : NETPLAY_PEER_HOST;
+    for (uint32_t frame = 0; frame < check_frames; ++frame) {
+        if (!g_record_valid[frame]) {
+            fprintf(stderr, "frame %u no simulado\n", (unsigned)frame);
+            ok = false;
+            break;
+        }
+        const uint16_t want_local = expected_applied(role, delay, frame);
+        const uint16_t want_remote = expected_applied(other, delay, frame);
+        if (g_record_local[frame] != want_local ||
+            g_record_remote[frame] != want_remote) {
+            fprintf(stderr,
+                    "entradas incorrectas frame %u: local=%04x esperado=%04x remoto=%04x esperado=%04x\n",
+                    (unsigned)frame, g_record_local[frame], want_local,
+                    g_record_remote[frame], want_remote);
+            ok = false;
+            break;
+        }
+    }
+
+    if (read_le32(g_state) != (uint32_t)session.frame_count) {
+        fprintf(stderr, "contador del core desalineado: %u vs %d\n",
+                (unsigned)read_le32(g_state), session.frame_count);
+        ok = false;
+    }
+    if (scenario == SCENARIO_ROLLBACK && role == NETPLAY_PEER_HOST) {
+        if (session.rollbacks <= 0 || !g_saw_repeating || !g_log_rollback) {
+            fprintf(stderr, "rollback no ejercitado (rollbacks=%d repeating=%d)\n",
+                    session.rollbacks, g_saw_repeating ? 1 : 0);
+            ok = false;
+        }
+    }
+
+    const int rollbacks = session.rollbacks;
+    const int stalls = session.stalls;
+    const int desyncs = session.desyncs;
+    netplay_session_close(&session);
+    sleep_ms(20);
+    netplay_session_poll(&session);
+    netplay_session_cleanup(&session);
+    netplay_cleanup();
+
+    if (!ok) {
+        return 1;
+    }
+    printf("  %s delay=%d frames=%d rollbacks=%d stalls=%d desyncs=%d OK\n",
+           role == NETPLAY_PEER_HOST ? "host" : "guest",
+           delay, total_frames, rollbacks, stalls, desyncs);
+    return 0;
+}
+
+#ifdef _WIN32
+static int wait_child(intptr_t handle)
+{
+    int status = -1;
+    if (_cwait(&status, handle, 0) == -1) {
+        return -1;
+    }
+    return status;
+}
+#endif
+
+static bool unit_checks(void)
+{
+    netplay_session session;
+    netplay_config config;
+    memset(&config, 0, sizeof(config));
+    config.peer_id = NETPLAY_PEER_HOST;
+    config.host_ip = "127.0.0.1";
+    config.host_port = 54321;
+    config.input_delay = 20;
+
+    if (!netplay_session_init(&session, &config)) return false;
+    const bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_CONNECTING &&
+                    session.local_peer == NETPLAY_PEER_HOST &&
+                    session.remote_peer == NETPLAY_PEER_GUEST &&
+                    session.input_delay == NETPLAY_MAX_DELAY &&
+                    !netplay_session_is_repeating(&session);
+    netplay_session_cleanup(&session);
+    if (!ok) return false;
+
+    memset(&config, 0, sizeof(config));
+    config.peer_id = NETPLAY_PEER_GUEST;
+    config.input_delay = -5;
+    if (!netplay_session_init(&session, &config)) return false;
+    const bool ok2 = session.local_peer == NETPLAY_PEER_GUEST &&
+                     session.remote_peer == NETPLAY_PEER_HOST &&
+                     session.input_delay == NETPLAY_MIN_DELAY;
+    netplay_session_cleanup(&session);
+    if (!ok2) return false;
+
+    if (netplay_session_init(NULL, &config)) return false;
+    if (netplay_session_init(&session, NULL)) return false;
+    netplay_session_cleanup(NULL);
+    return netplay_session_get_state(NULL) == NETPLAY_SESSION_OFF;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc >= 6 &&
+        (strcmp(argv[1], "host") == 0 || strcmp(argv[1], "guest") == 0)) {
+        const netplay_peer_id role = strcmp(argv[1], "host") == 0
+                                         ? NETPLAY_PEER_HOST
+                                         : NETPLAY_PEER_GUEST;
+        const int port = atoi(argv[2]);
+        const int delay = atoi(argv[3]);
+        const FakeScenario scenario = parse_scenario(argv[4]);
+        const int total = atoi(argv[5]);
+        return run_peer(role, port, delay, scenario, total);
+    }
+
+    printf("Fase 1.11 - Pruebas de la sesion de rollback\n");
+    printf("============================================\n\n");
+
+    if (!unit_checks()) {
+        fprintf(stderr, "Fallo en comprobaciones unitarias de la sesion\n");
+        return 1;
+    }
+    printf("  comprobaciones unitarias... OK\n");
+
+#ifdef _WIN32
+    char self[MAX_PATH];
+    const DWORD self_len = GetModuleFileNameA(NULL, self, MAX_PATH);
+    if (self_len == 0 || self_len >= MAX_PATH) {
+        fprintf(stderr, "No se pudo obtener la ruta del ejecutable\n");
+        return 1;
+    }
+
+    struct ScenarioRun {
+        const char *name;
+        int delay;
+        const char *scenario;
+    };
+    const ScenarioRun runs[] = {
+        {"normal delay=0", 0, "normal"},
+        {"normal delay=2", 2, "normal"},
+        {"normal delay=10", 10, "normal"},
+        {"rollback remoto tardio", 2, "rollback"},
+        {"desync inducido", 2, "desync"}
+    };
+
+    const int base_port = 46000 + (int)(GetTickCount() % 10000u);
+    for (int i = 0; i < (int)(sizeof(runs) / sizeof(runs[0])); ++i) {
+        const int port = base_port + i * 3;
+        char port_text[16], delay_text[16], total_text[16];
+        snprintf(port_text, sizeof(port_text), "%d", port);
+        snprintf(delay_text, sizeof(delay_text), "%d", runs[i].delay);
+        snprintf(total_text, sizeof(total_text), "%d", DEFAULT_TOTAL_FRAMES);
+
+        printf("Escenario: %s\n", runs[i].name);
+        intptr_t host = _spawnl(_P_NOWAIT, self, self, "host", port_text,
+                                delay_text, runs[i].scenario, total_text,
+                                (char *)NULL);
+        if (host == -1) {
+            fprintf(stderr, "No se pudo lanzar el host\n");
+            return 1;
+        }
+        sleep_ms(150);
+        intptr_t guest = _spawnl(_P_NOWAIT, self, self, "guest", port_text,
+                                 delay_text, runs[i].scenario, total_text,
+                                 (char *)NULL);
+        if (guest == -1) {
+            fprintf(stderr, "No se pudo lanzar el guest\n");
+            return 1;
+        }
+        const int guest_status = wait_child(guest);
+        const int host_status = wait_child(host);
+        if (guest_status != 0 || host_status != 0) {
+            fprintf(stderr, "Fallo %s: host=%d guest=%d\n",
+                    runs[i].name, host_status, guest_status);
+            return 1;
+        }
+    }
+
+    printf("\nTodas las pruebas pasaron.\n");
+    return 0;
+#else
+    (void)argv;
+    printf("Esta prueba de loopback requiere Windows (spawn de procesos).\n");
+    return 0;
+#endif
+}

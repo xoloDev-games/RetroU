@@ -154,3 +154,122 @@ size_t netplay_payload_write(uint8_t *data, const netplay_header *header, const 
 
     return header_len + payload_len;
 }
+
+size_t netplay_message_write(uint8_t *out, size_t out_cap, netplay_msg_type type,
+                             const uint8_t *payload, size_t payload_len)
+{
+    if (!out || !netplay_type_is_valid(type) || payload_len > NETPLAY_MAX_PAYLOAD ||
+        out_cap < NETPLAY_HEADER_SIZE + payload_len) {
+        return 0;
+    }
+    if (payload_len > 0 && !payload) {
+        return 0;
+    }
+
+    netplay_header header;
+    header.magic[0] = 'N';
+    header.magic[1] = 'P';
+    header.version = NETPLAY_PROTOCOL_VERSION;
+    header.type = static_cast<uint8_t>(type);
+    header.length = static_cast<uint16_t>(payload_len);
+
+    if (netplay_header_write(out, &header) != NETPLAY_HEADER_SIZE) {
+        return 0;
+    }
+    if (payload_len > 0) {
+        memcpy(out + NETPLAY_HEADER_SIZE, payload, payload_len);
+    }
+    return NETPLAY_HEADER_SIZE + payload_len;
+}
+
+bool netplay_message_read(const uint8_t *data, size_t len, netplay_header *header,
+                          const uint8_t **payload, size_t *payload_len)
+{
+    if (!data || !header) {
+        return false;
+    }
+    if (!netplay_header_read(data, len, header)) {
+        return false;
+    }
+    if (!netplay_header_is_valid(header)) {
+        return false;
+    }
+    const size_t total = NETPLAY_HEADER_SIZE + static_cast<size_t>(header->length);
+    if (len < total) {
+        return false;
+    }
+    if (payload) {
+        *payload = header->length ? data + NETPLAY_HEADER_SIZE : NULL;
+    }
+    if (payload_len) {
+        *payload_len = header->length;
+    }
+    return true;
+}
+
+size_t netplay_input_payload_write(uint8_t *out, uint32_t frame, uint8_t port,
+                                   uint8_t device, uint16_t buttons)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(frame & 0xFFu);
+    out[1] = static_cast<uint8_t>((frame >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((frame >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((frame >> 24) & 0xFFu);
+    out[4] = port;
+    out[5] = device;
+    out[6] = static_cast<uint8_t>(buttons & 0xFFu);
+    out[7] = static_cast<uint8_t>((buttons >> 8) & 0xFFu);
+    return NETPLAY_INPUT_PAYLOAD_SIZE;
+}
+
+bool netplay_input_payload_read(const uint8_t *payload, size_t len, uint32_t *frame,
+                                uint8_t *port, uint8_t *device, uint16_t *buttons)
+{
+    if (!payload || len < NETPLAY_INPUT_PAYLOAD_SIZE || !frame || !port || !device || !buttons) {
+        return false;
+    }
+    *frame = static_cast<uint32_t>(payload[0]) |
+             (static_cast<uint32_t>(payload[1]) << 8) |
+             (static_cast<uint32_t>(payload[2]) << 16) |
+             (static_cast<uint32_t>(payload[3]) << 24);
+    *port = payload[4];
+    *device = payload[5];
+    *buttons = static_cast<uint16_t>(payload[6]) |
+               static_cast<uint16_t>(static_cast<uint16_t>(payload[7]) << 8);
+    return true;
+}
+
+size_t netplay_hash_payload_write(uint8_t *out, uint32_t frame, uint32_t hash)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(frame & 0xFFu);
+    out[1] = static_cast<uint8_t>((frame >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((frame >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((frame >> 24) & 0xFFu);
+    out[4] = static_cast<uint8_t>(hash & 0xFFu);
+    out[5] = static_cast<uint8_t>((hash >> 8) & 0xFFu);
+    out[6] = static_cast<uint8_t>((hash >> 16) & 0xFFu);
+    out[7] = static_cast<uint8_t>((hash >> 24) & 0xFFu);
+    return NETPLAY_HASH_PAYLOAD_SIZE;
+}
+
+bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
+                               uint32_t *frame, uint32_t *hash)
+{
+    if (!payload || len < NETPLAY_HASH_PAYLOAD_SIZE || !frame || !hash) {
+        return false;
+    }
+    *frame = static_cast<uint32_t>(payload[0]) |
+             (static_cast<uint32_t>(payload[1]) << 8) |
+             (static_cast<uint32_t>(payload[2]) << 16) |
+             (static_cast<uint32_t>(payload[3]) << 24);
+    *hash = static_cast<uint32_t>(payload[4]) |
+            (static_cast<uint32_t>(payload[5]) << 8) |
+            (static_cast<uint32_t>(payload[6]) << 16) |
+            (static_cast<uint32_t>(payload[7]) << 24);
+    return true;
+}

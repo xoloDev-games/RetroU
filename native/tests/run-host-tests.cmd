@@ -16,7 +16,7 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-buffer-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
-cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_module_test.cpp native\src\netplay.cpp native\src\netplay_format.cpp native\src\netplay_buffer.cpp native\src\netplay_session.cpp /Fo:native\build\ /Fe:native\build\netplay-module-test.exe > native\build\netplay-module-test-build.log 2>&1
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_module_test.cpp native\src\netplay.cpp native\src\netplay_format.cpp native\src\netplay_buffer.cpp native\src\netplay_session.cpp native\src\netplay_desync.cpp /Fo:native\build\ /Fe:native\build\netplay-module-test.exe > native\build\netplay-module-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-module-test.exe
 if not "%errorlevel%"=="0" exit /b 1
@@ -44,6 +44,11 @@ if not "%errorlevel%"=="0" exit /b 1
 cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_simulator_test.cpp native\src\netplay_simulator.cpp /Fo:native\build\ /Fe:native\build\netplay-simulator-test.exe > native\build\netplay-simulator-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-simulator-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_session_test.cpp native\src\netplay.cpp native\src\netplay_format.cpp native\src\netplay_buffer.cpp native\src\netplay_session.cpp native\src\netplay_delay.cpp native\src\netplay_desync.cpp /Fo:native\build\ /Fe:native\build\netplay-session-test.exe > native\build\netplay-session-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-session-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1

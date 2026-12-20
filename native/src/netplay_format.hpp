@@ -152,4 +152,40 @@ size_t netplay_payload_read(const uint8_t *data, size_t len, uint8_t *payload, s
  */
 size_t netplay_payload_write(uint8_t *data, const netplay_header *header, const uint8_t *payload, size_t payload_len);
 
+/* Longitud del payload de entrada: frame (u32), puerto, dispositivo y botones (u16). */
+#define NETPLAY_INPUT_PAYLOAD_SIZE 8
+
+/* Longitud del payload de hash de estado: frame (u32) y hash (u32). */
+#define NETPLAY_HASH_PAYLOAD_SIZE 8
+
+/*
+ * Escribir un mensaje completo (encabezado + payload) byte a byte.
+ * Devuelve la longitud total o 0 si hay error.
+ */
+size_t netplay_message_write(uint8_t *out, size_t out_cap, netplay_msg_type type,
+                             const uint8_t *payload, size_t payload_len);
+
+/*
+ * Validar y separar un mensaje completo. No copia el payload.
+ * Devuelve true solo si el encabezado, version, tipo y longitud son validos.
+ */
+bool netplay_message_read(const uint8_t *data, size_t len, netplay_header *header,
+                          const uint8_t **payload, size_t *payload_len);
+
+/*
+ * Codificar/decodificar una entrada de jugador asociada a un frame.
+ * Todos los enteros se escriben en little-endian byte a byte.
+ */
+size_t netplay_input_payload_write(uint8_t *out, uint32_t frame, uint8_t port,
+                                   uint8_t device, uint16_t buttons);
+bool netplay_input_payload_read(const uint8_t *payload, size_t len, uint32_t *frame,
+                                uint8_t *port, uint8_t *device, uint16_t *buttons);
+
+/*
+ * Codificar/decodificar un hash de estado asociado a un frame.
+ */
+size_t netplay_hash_payload_write(uint8_t *out, uint32_t frame, uint32_t hash);
+bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
+                               uint32_t *frame, uint32_t *hash);
+
 #endif /* NETPLAY_FORMAT_HPP */

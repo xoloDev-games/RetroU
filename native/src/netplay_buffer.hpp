@@ -77,6 +77,13 @@ netplay_buf_status netplay_buffer_push(netplay_buffer *buf,
                                         size_t state_size);
 
 /*
+ * Retirar la entrada mas antigua para reciclar el buffer.
+ *
+ * Devuelve NETPLAY_BUF_OK, NETPLAY_BUF_EMPTY o NETPLAY_BUF_ERROR.
+ */
+netplay_buf_status netplay_buffer_pop(netplay_buffer *buf);
+
+/*
  * Tomar una entrada del buffer.
  *
  * buf: puntero al buffer.

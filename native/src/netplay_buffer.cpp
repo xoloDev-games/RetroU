@@ -2,17 +2,13 @@
  * netplay_buffer.cpp - Fase 1.4 implementacion del buffer circular
  *
  * Estados guardados y entradas por frame, con marca de confirmado
- * o especulativo. Tamano segun R_max.
+ * o especulativo. Cada estado se reserva segun su tamano real para no
+ * limitar serializaciones mayores de 4 KiB (por ejemplo FCEUMM NES).
  */
 
 #include "netplay_buffer.hpp"
 #include <string.h>
 #include <stdlib.h>
-
-/*
- * Tamano maximo de un estado en bytes.
- */
-#define NETPLAY_MAX_STATE_SIZE 4096
 
 /*
  * Inicializar el buffer circular.
@@ -28,13 +24,6 @@ netplay_buf_status netplay_buffer_init(netplay_buffer *buf)
     buf->tail = 0;
     buf->count = 0;
 
-    /* Asignar memoria para cada estado */
-    for (uint32_t i = 0; i < NETPLAY_BUFFER_SIZE; i++) {
-        buf->states[i] = (uint8_t *)malloc(NETPLAY_MAX_STATE_SIZE);
-        buf->state_sizes[i] = 0;
-        buf->confirmed[i] = false;
-    }
-
     return NETPLAY_BUF_OK;
 }
 
@@ -47,7 +36,6 @@ void netplay_buffer_cleanup(netplay_buffer *buf)
         return;
     }
 
-    /* Liberar memoria de cada estado */
     for (uint32_t i = 0; i < NETPLAY_BUFFER_SIZE; i++) {
         free(buf->states[i]);
         buf->states[i] = NULL;
@@ -68,7 +56,7 @@ netplay_buf_status netplay_buffer_push(netplay_buffer *buf,
                                         const uint8_t *state,
                                         size_t state_size)
 {
-    if (!buf || !input || !state) {
+    if (!buf || !input || (state_size > 0 && !state)) {
         return NETPLAY_BUF_ERROR;
     }
 
@@ -76,21 +64,46 @@ netplay_buf_status netplay_buffer_push(netplay_buffer *buf,
         return NETPLAY_BUF_FULL;
     }
 
-    /* Agregar entrada */
-    buf->inputs[buf->head] = *input;
-
-    /* Copiar estado */
-    if (state_size > 0 && buf->states[buf->head]) {
-        if (state_size > NETPLAY_MAX_STATE_SIZE) {
+    uint8_t *copy = NULL;
+    if (state_size > 0) {
+        copy = (uint8_t *)malloc(state_size);
+        if (!copy) {
             return NETPLAY_BUF_ERROR;
         }
-        memcpy(buf->states[buf->head], state, state_size);
-        buf->state_sizes[buf->head] = state_size;
+        memcpy(copy, state, state_size);
     }
+
+    buf->inputs[buf->head] = *input;
+    free(buf->states[buf->head]);
+    buf->states[buf->head] = copy;
+    buf->state_sizes[buf->head] = state_size;
+    buf->confirmed[buf->head] = false;
 
     buf->head = (buf->head + 1) % NETPLAY_BUFFER_SIZE;
     buf->count++;
 
+    return NETPLAY_BUF_OK;
+}
+
+/*
+ * Retirar la entrada mas antigua para reciclar su espacio.
+ */
+netplay_buf_status netplay_buffer_pop(netplay_buffer *buf)
+{
+    if (!buf) {
+        return NETPLAY_BUF_ERROR;
+    }
+    if (buf->count == 0) {
+        return NETPLAY_BUF_EMPTY;
+    }
+
+    free(buf->states[buf->tail]);
+    buf->states[buf->tail] = NULL;
+    buf->state_sizes[buf->tail] = 0;
+    buf->confirmed[buf->tail] = false;
+
+    buf->tail = (buf->tail + 1) % NETPLAY_BUFFER_SIZE;
+    buf->count--;
     return NETPLAY_BUF_OK;
 }
 
@@ -122,13 +135,11 @@ size_t netplay_buffer_get_state(const netplay_buffer *buf, uint32_t index,
 
     uint32_t actual_index = (buf->tail + index) % NETPLAY_BUFFER_SIZE;
     size_t s_size = buf->state_sizes[actual_index];
-
-    if (s_size > max_size || s_size == 0) {
+    if (!buf->states[actual_index] || s_size == 0 || s_size > max_size) {
         return 0;
     }
 
     memcpy(state, buf->states[actual_index], s_size);
-
     return s_size;
 }
 
@@ -155,7 +166,7 @@ size_t netplay_buffer_rollback(netplay_buffer *buf, uint32_t index)
     }
 
     uint32_t actual_index = (buf->tail + index) % NETPLAY_BUFFER_SIZE;
-    return buf->state_sizes[actual_index];
+    return buf->states[actual_index] ? buf->state_sizes[actual_index] : 0;
 }
 
 /*
@@ -204,7 +215,7 @@ size_t netplay_buffer_get_state_size(const netplay_buffer *buf, uint32_t index)
     }
 
     uint32_t actual_index = (buf->tail + index) % NETPLAY_BUFFER_SIZE;
-    return buf->state_sizes[actual_index];
+    return buf->states[actual_index] ? buf->state_sizes[actual_index] : 0;
 }
 
 /*
@@ -213,18 +224,23 @@ size_t netplay_buffer_get_state_size(const netplay_buffer *buf, uint32_t index)
 bool netplay_buffer_update_state(netplay_buffer *buf, uint32_t index,
                                   const uint8_t *state, size_t state_size)
 {
-    if (!buf || !state || index >= buf->count) {
+    if (!buf || (state_size > 0 && !state) || index >= buf->count) {
         return false;
     }
 
     uint32_t actual_index = (buf->tail + index) % NETPLAY_BUFFER_SIZE;
 
-    if (state_size > NETPLAY_MAX_STATE_SIZE || !buf->states[actual_index]) {
-        return false;
+    uint8_t *copy = NULL;
+    if (state_size > 0) {
+        copy = (uint8_t *)malloc(state_size);
+        if (!copy) {
+            return false;
+        }
+        memcpy(copy, state, state_size);
     }
 
-    memcpy(buf->states[actual_index], state, state_size);
+    free(buf->states[actual_index]);
+    buf->states[actual_index] = copy;
     buf->state_sizes[actual_index] = state_size;
-
     return true;
 }
