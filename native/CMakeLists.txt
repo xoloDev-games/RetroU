@@ -368,6 +368,23 @@ function(add_static_retrou target system label app_name core)
 endfunction()
 
 add_static_retrou(retrou_nes nes "NES" "RetroNES U" "${FCEUMM_CORE}")
+
+# Netplay module for NES - Phase 1.10
+set(NES_NETPLAY_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_format.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_format.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_buffer.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_buffer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_session.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_session.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_delay.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_delay.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_desync.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_desync.cpp"
+)
+target_sources(retrou_nes PRIVATE ${NES_NETPLAY_SOURCES})
 add_static_retrou(retrou_snes snes "SNES" "RetroSNES U" "${SNES9X_CORE}")
 add_static_retrou(retrou_gba gba "GBA" "RetroGBA U" "${MGBA_CORE}")
 

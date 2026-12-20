@@ -34,14 +34,6 @@ static netplay_desync_state last_state = {0, 0, 0};
 static bool state_registered = false;
 
 /*
- * Verificar si hay estado registrado.
- */
-static bool has_registered_state(void)
-{
-    return state_registered;
-}
-
-/*
  * Calcular el hash de estado actual.
  */
 uint32_t netplay_desync_calculate_state_hash(const void *state, size_t size)
