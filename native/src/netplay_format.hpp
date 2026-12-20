@@ -144,11 +144,12 @@ size_t netplay_payload_read(const uint8_t *data, size_t len, uint8_t *payload, s
  * Escribir un payload a un buffer de datos.
  *
  * data: puntero al buffer de datos.
+ * header: puntero al encabezado a escribir.
  * payload: puntero al payload a escribir.
  * payload_len: longitud del payload en bytes.
  *
  * Devuelve la longitud total del mensaje (header + payload), o 0 si hay un error.
  */
-size_t netplay_payload_write(uint8_t *data, const uint8_t *payload, size_t payload_len);
+size_t netplay_payload_write(uint8_t *data, const netplay_header *header, const uint8_t *payload, size_t payload_len);
 
 #endif /* NETPLAY_FORMAT_HPP */

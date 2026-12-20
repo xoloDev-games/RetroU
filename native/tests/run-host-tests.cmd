@@ -4,6 +4,22 @@ cd /d "%~dp0\..\.."
 if not exist native\build mkdir native\build
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" > native\build\test-vs-env.log
 if not "%errorlevel%"=="0" exit /b 1
+
+rem Netplay tests: Fase 1.2-1.4 - formato, buffer y modulo
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_format_test.cpp native\src\netplay_format.cpp native\src\netplay.cpp /Fo:native\build\ /Fe:native\build\netplay-format-test.exe > native\build\netplay-format-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-format-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_buffer_test.cpp native\src\netplay_buffer.cpp native\src\netplay_format.cpp native\src\netplay.cpp /Fo:native\build\ /Fe:native\build\netplay-buffer-test.exe > native\build\netplay-buffer-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-buffer-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
+cl /O2 /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_module_test.cpp native\src\netplay.cpp native\src\netplay_format.cpp native\src\netplay_buffer.cpp native\src\netplay_session.cpp /Fo:native\build\ /Fe:native\build\netplay-module-test.exe > native\build\netplay-module-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-module-test.exe
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data

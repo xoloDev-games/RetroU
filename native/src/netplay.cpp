@@ -129,7 +129,7 @@ void netplay_set_state(netplay_state state)
         return;
     }
 
-    netplay.input_delay = delay;
+    netplay.state = state;
 }
 
 /*

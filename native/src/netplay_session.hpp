@@ -1,10 +1,14 @@
 /*
- * netplay_session.hpp - Fase 1.5 bucle de sesion
+ * netplay_session.hpp - Fase 1.6 bucle de sesion con supresión de audio/vídeo
  *
  * En cada frame: leer entrada local, enviarla, tomar la entrada remota
  * (o predecir repitiendo la ultima), avanzar el core y guardar el estado.
  * Al llegar entrada real, compararla con la predicha y hacer rollback
  * si difiere.
+ *
+ * Supresión de audio y vídeo en resimulación: cuando se repiten frames
+ * (rollback), la marca "repeating" se activa para descartar el audio,
+ * el vídeo y la vibración. Solo el frame presente se muestra.
  */
 
 #ifndef RETROU_NETPLAY_SESSION_HPP
@@ -44,6 +48,7 @@ typedef struct {
     netplay_input last_input;
     bool input_confirmed;
     int frame_count;
+    int last_input_frame;
     int input_delay;
     bool repeating;
 } netplay_session;

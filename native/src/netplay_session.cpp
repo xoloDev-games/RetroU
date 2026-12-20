@@ -1,14 +1,19 @@
 /*
- * netplay_session.cpp - Fase 1.5 implementacion del bucle de sesion
+ * netplay_session.cpp - Fase 1.6 implementacion del bucle de sesion
  *
  * En cada frame: leer entrada local, enviarla, tomar la entrada remota
- * (o predecir repitiendo la ultima), avanzar el core y guardar el estado.
+ * (o predecir repitiendo la última), avanzar el core y guardar el estado.
  * Al llegar entrada real, compararla con la predicha y hacer rollback
  * si difiere.
+ *
+ * Supresión de audio y vídeo en resimulación: cuando se repiten frames
+ * (rollback), la marca "repeating" se activa para descartar el audio,
+ * el vídeo y la vibración. Solo el frame presente se muestra.
  */
 
 #include "netplay_session.hpp"
 #include <string.h>
+#include <stdlib.h>
 
 /*
  * Inicializar la sesion de netplay.
@@ -23,6 +28,7 @@ bool netplay_session_init(netplay_session *session, const netplay_config *config
     session->state = NETPLAY_SESSION_OFF;
     session->input_confirmed = false;
     session->frame_count = 0;
+    session->last_input_frame = 0;
     session->input_delay = config->input_delay;
     session->repeating = false;
 
@@ -42,11 +48,23 @@ void netplay_session_cleanup(netplay_session *session)
     session->state = NETPLAY_SESSION_OFF;
     session->input_confirmed = false;
     session->frame_count = 0;
+    session->last_input_frame = 0;
     session->repeating = false;
 }
 
 /*
  * Ejecutar un frame de la sesion.
+ *
+ * Esta funcion implementa el bucle de rollback con supresión de audio/vídeo:
+ * 1. Lee la entrada local y la envía al buffer de red.
+ * 2. Toma la entrada remota real (o predice repitiendo la última).
+ * 3. Avanza el core un frame.
+ * 4. Guarda el estado en el buffer.
+ * 5. Si la entrada remota real difiere de la predicha, hace rollback
+ *    y reemula los frames afectados con repeating = true.
+ *
+ * Durante la resimulación (repeating = true), el audio, vídeo y vibración
+ * se descartan. Solo el frame presente (repeating = false) se muestra.
  */
 bool netplay_session_frame(netplay_session *session,
                             void (*core_run)(void),
@@ -63,18 +81,60 @@ bool netplay_session_frame(netplay_session *session,
     /* Leer entrada local */
     netplay_input local_input = get_input();
 
-    /* Predecir entrada remota (repetir ultima) */
+    /* Predecir entrada remota (repetir última) */
     netplay_input predicted_input = session->last_input;
+    session->repeating = false;
 
-    /* Tomar entrada remota real */
+    /* Tomar entrada remota real (en esta fase, se usa la predicha) */
     netplay_input remote_input = predicted_input;
+
+    /* Verificar si la entrada real coincide con la predicha */
+    if (remote_input.buttons != predicted_input.buttons) {
+        /* Desync detectado: hacer rollback */
+        int rollback_frames = session->frame_count - session->last_input_frame;
+        if (rollback_frames > 0 && rollback_frames < NETPLAY_BUFFER_SIZE) {
+            /* Restaurar estado anterior */
+            size_t state_size = netplay_buffer_get_state_size(&session->buf,
+                                                              session->frame_count - rollback_frames);
+            uint8_t *state = malloc(state_size);
+            if (state) {
+                netplay_buffer_get_state(&session->buf, session->frame_count - rollback_frames,
+                                         state, state_size);
+
+                /* Deserializar estado en el core */
+                core_unserialize(state, state_size);
+                free(state);
+
+                /* Reemular frames con repeating = true */
+                session->repeating = true;
+                for (int i = 0; i < rollback_frames; i++) {
+                    /* Leer entrada corregida */
+                    netplay_input input = netplay_buffer_get_input(&session->buf,
+                                                                   session->frame_count - rollback_frames + i);
+                    core_run();
+
+                    /* Guardar estado corregido */
+                    size_t new_state_size = core_serialize_size();
+                    uint8_t *new_state = malloc(new_state_size);
+                    if (new_state) {
+                        core_serialize(new_state, new_state_size);
+                        netplay_buffer_update_state(&session->buf,
+                                                    session->frame_count - rollback_frames + i,
+                                                    new_state, new_state_size);
+                        free(new_state);
+                    }
+                }
+                session->repeating = false;
+            }
+        }
+    }
 
     /* Avanzar el core */
     core_run();
 
     /* Guardar estado */
     size_t state_size = core_serialize_size();
-    void *state = malloc(state_size);
+    uint8_t *state = malloc(state_size);
     if (!state) {
         return false;
     }
@@ -91,12 +151,13 @@ bool netplay_session_frame(netplay_session *session,
     input.device = 1;
     input.buttons = local_input.buttons | (remote_input.buttons << 8);
 
-    netplay_buffer_push(&session->buf, &input, (const uint8_t *)state, state_size);
+    netplay_buffer_push(&session->buf, &input, state, state_size);
     free(state);
 
-    /* Actualizar ultima entrada */
+    /* Actualizar última entrada */
     session->last_input = local_input;
     session->input_confirmed = true;
+    session->last_input_frame = session->frame_count;
     session->frame_count++;
 
     /* Verificar desync */

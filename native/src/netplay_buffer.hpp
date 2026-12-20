@@ -135,4 +135,27 @@ bool netplay_buffer_is_full(const netplay_buffer *buf);
  */
 bool netplay_buffer_is_empty(const netplay_buffer *buf);
 
+/*
+ * Obtener el tamano de un estado en el buffer.
+ *
+ * buf: puntero al buffer.
+ * index: indice del estado.
+ *
+ * Devuelve el tamano del estado, o 0 si el indice es invalido.
+ */
+size_t netplay_buffer_get_state_size(const netplay_buffer *buf, uint32_t index);
+
+/*
+ * Actualizar un estado en el buffer.
+ *
+ * buf: puntero al buffer.
+ * index: indice del estado a actualizar.
+ * state: puntero al nuevo estado.
+ * state_size: tamano del nuevo estado en bytes.
+ *
+ * Devuelve true si se actualizo correctamente, false en caso contrario.
+ */
+bool netplay_buffer_update_state(netplay_buffer *buf, uint32_t index,
+                                  const uint8_t *state, size_t state_size);
+
 #endif /* RETROU_NETPLAY_BUFFER_HPP */

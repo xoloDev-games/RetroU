@@ -47,7 +47,7 @@ bool netplay_header_is_valid(const netplay_header *header)
  */
 bool netplay_type_is_valid(netplay_msg_type type)
 {
-    if (type < NETPLAY_MSG_NONE || type >= NETPLAY_MSG_COUNT) {
+    if (type <= NETPLAY_MSG_NONE || type >= NETPLAY_MSG_COUNT) {
         return false;
     }
 

@@ -18,9 +18,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* libretro header */
-#include "libretro.h"
-
 /* netplay header */
 #include "netplay.hpp"
 
