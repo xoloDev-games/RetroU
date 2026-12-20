@@ -199,7 +199,7 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 | REG-ATARI | Regresión de NES/SNES/GBA/N64/MSX/FBNeo | ✅ 2026-12-03; usuario confirma la ronda; reinicio explícito N64 se trata por separado en N64-19 |
 | PS1-1..8 | Proyecto PS1 | ❌ Retirado por el usuario 2026-12-03; no se implementa ni se distribuye |
 | NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
-| NET-2 | Sincronizar partida NES con rollback, retardo, handshake y detección de desync sobre el transporte TCP | 🔧 2026-12-20; módulos conectados y probados en host; pendiente validar Wii U WUHB/Aroma contra Cemu y regresión local |
+| NET-2 | Sincronizar partida NES con rollback, retardo, handshake y detección de desync sobre el transporte TCP | 🔧 2026-12-20; sesión rollback, hooks RplCore y app GX2 NES/SNES integrados; siete pares compilados y suite host OK; pendiente validar Wii U WUHB/Aroma contra Cemu y regresión local |
 | GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
 | SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
 | DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |

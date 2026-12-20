@@ -1,5 +1,21 @@
 # AGENTS.md — RetroU
 
+## Netplay NES (NET-2) — 2026-12-20
+
+Rama `feat/netplay`, sin merge ni publicación. Solo NES es objetivo de prueba.
+`netplay_session`, `netplay_buffer`, `netplay_delay`, `netplay_desync`,
+`netplay_format` y el transporte TCP se conectan en `RplCore` y en la app GX2
+NES/SNES: el host inyecta su entrada local en el puerto 0 y el guest en el 1;
+el retardo se envía por adelantado para el frame `t+D`; los hashes de desync
+cubren regiones de memoria cada 60 frames confirmados; la resimulación usa
+`repeating=true` para suprimir audio/vídeo/textura. Pausa/reanudación se
+coordina con el menú rápido sin bloquear la UI. Los siete pares WUHB/RPX
+compilan y la suite host pasa, incluida la prueba de sesión con rollback,
+retardos 0/2/10, más de 32 frames, estado > 4 KiB y desync inducido. Siguen
+pendientes las pruebas del usuario en Wii U WUHB/Aroma contra Cemu y la
+regresión local con `enabled=0`; no marcar `NET-2` como ✅ hasta confirmarlo.
+Detalle y protocolo: `docs/netplay-validation.md`.
+
 ## Vídeo RetroU64 — 2026-12-08
 
 El usuario confirmó en Wii U/Aroma la descarga de perfiles y los efectos
