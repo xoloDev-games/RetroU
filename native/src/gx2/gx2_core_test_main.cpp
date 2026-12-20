@@ -14,6 +14,7 @@
 #include "rpl_core.hpp"
 #ifdef RETROU_NETPLAY
 #include "netplay.hpp"
+#include "netplay_session.hpp"
 #endif
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
@@ -138,6 +139,64 @@ static void startAppLogs(const std::string &mount)
     if (out) out << pendingBootLog;
     pendingBootLog.clear();
 }
+
+#ifdef RETROU_NETPLAY
+static retrou::RplCore *g_netplayCore = nullptr;
+
+static void netplayCoreRunCb()
+{
+    if (g_netplayCore) g_netplayCore->runFrame();
+}
+
+static void netplayCoreResetCb()
+{
+    if (g_netplayCore) g_netplayCore->resetGame();
+}
+
+static size_t netplaySerializeSizeCb()
+{
+    return g_netplayCore ? g_netplayCore->netplaySerializeSize() : 0;
+}
+
+static bool netplaySerializeCb(void *data, size_t size)
+{
+    return g_netplayCore && g_netplayCore->netplaySerialize(data, size);
+}
+
+static bool netplayUnserializeCb(const void *data, size_t size)
+{
+    return g_netplayCore && g_netplayCore->netplayUnserialize(data, size);
+}
+
+static uint32_t netplayStateHashCb()
+{
+    return g_netplayCore ? g_netplayCore->netplayStateHash() : 0;
+}
+
+static netplay_input netplayGetInputCb()
+{
+    if (!g_netplayCore) {
+        netplay_input input;
+        memset(&input, 0, sizeof(input));
+        input.device = 1;
+        return input;
+    }
+    return g_netplayCore->captureNetplayInput();
+}
+
+static void netplaySetInputCb(const netplay_input *local, const netplay_input *remote,
+                              bool repeating)
+{
+    if (g_netplayCore) g_netplayCore->setNetplayInput(local, remote, repeating);
+}
+
+static void netplaySessionLogCb(const char *message)
+{
+    if (message) {
+        bootLog((std::string("netplay_session ") + message).c_str());
+    }
+}
+#endif
 
 static bool saveFrameThumbnail(const FrontendCore &core, const std::string &path)
 {
@@ -2688,7 +2747,19 @@ core.setPortDevices(n64Devices, slotChannels);
     loadNetplayConfig(library.sd_root, netplayConfig);
     bool netplayActive = false;
     bool netplayWasConnected = false;
+    bool netplaySessionActive = false;
+    bool netplaySessionPaused = false;
     netplay_peer_id netplayRemote = NETPLAY_PEER_NONE;
+    netplay_session netplaySession{};
+    netplay_session_callbacks netplayCallbacks{};
+    netplayCallbacks.core_run = netplayCoreRunCb;
+    netplayCallbacks.core_reset = netplayCoreResetCb;
+    netplayCallbacks.core_serialize_size = netplaySerializeSizeCb;
+    netplayCallbacks.core_serialize = netplaySerializeCb;
+    netplayCallbacks.core_unserialize = netplayUnserializeCb;
+    netplayCallbacks.core_state_hash = netplayStateHashCb;
+    netplayCallbacks.get_input = netplayGetInputCb;
+    netplayCallbacks.set_input = netplaySetInputCb;
     auto startNetplay = [&]() {
         if (!netplayConfig.enabled || netplayActive) return;
         netplay_config np;
@@ -2699,23 +2770,46 @@ core.setPortDevices(n64Devices, slotChannels);
         np.input_delay = netplayConfig.delay;
         netplayRemote = np.peer_id == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
         if (netplay_init(&np)) {
-            netplayActive = true;
-            netplayWasConnected = false;
-            netplay_set_state(NETPLAY_STATE_CONNECTING);
             bootLog(("netplay_init role=" + netplayConfig.role +
                      " host=" + netplayConfig.host +
                      " port=" + std::to_string(netplayConfig.port) +
                      " delay=" + std::to_string(netplayConfig.delay)).c_str());
+            g_netplayCore = &core;
+            if (!netplay_session_init(&netplaySession, &np)) {
+                bootLog("netplay_session_init_failed");
+                g_netplayCore = nullptr;
+                netplay_cleanup();
+                return;
+            }
+            netplay_session_set_logger(&netplaySession, netplaySessionLogCb);
+            netplaySessionActive = true;
+            netplaySessionPaused = false;
+            netplayActive = true;
+            netplayWasConnected = false;
+            netplay_set_state(NETPLAY_STATE_CONNECTING);
+            core.setNetplayHost(np.peer_id == NETPLAY_PEER_HOST);
+            core.setNetplayActive(true);
         } else {
             bootLog("netplay_init_failed");
         }
     };
     auto stopNetplay = [&]() {
-        if (!netplayActive) return;
-        bootLog("netplay_cleanup");
-        netplay_cleanup();
+        if (!netplayActive && !netplaySessionActive) return;
+        if (netplaySessionActive) {
+            netplay_session_close(&netplaySession);
+            netplay_session_cleanup(&netplaySession);
+            netplaySessionActive = false;
+        }
+        netplaySessionPaused = false;
+        core.setNetplayActive(false);
+        if (g_netplayCore == &core) g_netplayCore = nullptr;
+        if (netplayActive) {
+            bootLog("netplay_cleanup");
+            netplay_cleanup();
+        }
         netplayActive = false;
         netplayWasConnected = false;
+        netplayRemote = NETPLAY_PEER_NONE;
     };
 #endif
     bool coreMenu = false;
@@ -2849,14 +2943,13 @@ core.setPortDevices(n64Devices, slotChannels);
     while (true) {
 #ifdef RETROU_NETPLAY
         if (netplayActive) {
-            netplay_update();
+            if (netplaySessionActive) netplay_session_poll(&netplaySession);
+            else netplay_update();
             const bool connected = netplay_peer_is_connected(netplayRemote);
             if (connected && !netplayWasConnected) {
-                netplay_set_state(NETPLAY_STATE_PLAYING);
                 bootLog(("netplay_connected peer=" +
                          std::to_string(static_cast<unsigned>(netplayRemote))).c_str());
             } else if (!connected && netplayWasConnected) {
-                netplay_set_state(NETPLAY_STATE_CONNECTING);
                 bootLog("netplay_disconnected");
             }
             netplayWasConnected = connected;
@@ -4607,6 +4700,17 @@ core.setPortDevices(n64Devices, slotChannels);
             waitingRelease = false;
         }
 
+#ifdef RETROU_NETPLAY
+        if (netplayActive && netplaySessionActive) {
+            if (coreMenu && !netplaySessionPaused) {
+                netplay_session_pause(&netplaySession);
+                netplaySessionPaused = true;
+            } else if (!coreMenu && netplaySessionPaused) {
+                netplay_session_resume(&netplaySession);
+                netplaySessionPaused = false;
+            }
+        }
+#endif
         uiAudioTick(inGame && !coreMenu);
 #ifdef RETROU_FBNEO
         g_gameplayActive.store(inGame && !coreMenu, std::memory_order_relaxed);
@@ -4614,7 +4718,18 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         if (inGame && !coreMenu) {
             uiStage(UiStage::Core);
+#ifdef RETROU_NETPLAY
+            if (netplayActive && netplaySessionActive) {
+                if (!netplay_session_frame(&netplaySession, &netplayCallbacks)) {
+                    bootLog("netplay_session_ended");
+                    stopNetplay();
+                }
+            } else {
+                core.runFrame();
+            }
+#else
             core.runFrame();
+#endif
         }
 
 #ifdef RETROU_N64_ENGINE
