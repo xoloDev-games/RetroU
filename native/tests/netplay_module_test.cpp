@@ -139,6 +139,7 @@ static bool test_peer_id(void)
  */
 static bool test_peer_id_no_init(void)
 {
+    netplay_cleanup();
     return netplay_get_local_peer_id() == NETPLAY_PEER_NONE;
 }
 
@@ -270,6 +271,7 @@ static bool test_init_multiple(void)
  */
 static bool test_send_no_connection(void)
 {
+    netplay_cleanup();
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
     return !netplay_send(NETPLAY_PEER_HOST, data, 4);
 }
@@ -279,6 +281,7 @@ static bool test_send_no_connection(void)
  */
 static bool test_recv_no_connection(void)
 {
+    netplay_cleanup();
     uint8_t buffer[64];
     netplay_peer_id peer;
     return netplay_recv(&peer, buffer, 64) == 0;

@@ -96,7 +96,7 @@ bool netplay_session_frame(netplay_session *session,
             /* Restaurar estado anterior */
             size_t state_size = netplay_buffer_get_state_size(&session->buf,
                                                               session->frame_count - rollback_frames);
-            uint8_t *state = malloc(state_size);
+            uint8_t *state = (uint8_t *)malloc(state_size);
             if (state) {
                 netplay_buffer_get_state(&session->buf, session->frame_count - rollback_frames,
                                          state, state_size);
@@ -115,7 +115,7 @@ bool netplay_session_frame(netplay_session *session,
 
                     /* Guardar estado corregido */
                     size_t new_state_size = core_serialize_size();
-                    uint8_t *new_state = malloc(new_state_size);
+                    uint8_t *new_state = (uint8_t *)malloc(new_state_size);
                     if (new_state) {
                         core_serialize(new_state, new_state_size);
                         netplay_buffer_update_state(&session->buf,
@@ -134,7 +134,7 @@ bool netplay_session_frame(netplay_session *session,
 
     /* Guardar estado */
     size_t state_size = core_serialize_size();
-    uint8_t *state = malloc(state_size);
+    uint8_t *state = (uint8_t *)malloc(state_size);
     if (!state) {
         return false;
     }
