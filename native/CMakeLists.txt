@@ -570,6 +570,11 @@ target_compile_definitions(retrou_atari2600_gx2 PRIVATE RETROU_ATARI2600=1)
 
 add_gx2_retrou(retrou_nes_gx2 nes "NES" "RetroU NES" "${FCEUMM_CORE}")
 add_gx2_retrou(retrou_snes_gx2 snes "SNES" "RetroU SNES" "${SNES9X_CORE}")
+# Netplay debug connection (Fase 1.10) for production NES/SNES GX2 apps.
+target_sources(retrou_nes_gx2 PRIVATE ${NES_NETPLAY_SOURCES})
+target_compile_definitions(retrou_nes_gx2 PRIVATE RETROU_NETPLAY=1)
+target_sources(retrou_snes_gx2 PRIVATE ${NES_NETPLAY_SOURCES})
+target_compile_definitions(retrou_snes_gx2 PRIVATE RETROU_NETPLAY=1)
 add_gx2_retrou(retrou_gba_gx2 gba "GBA" "RetroU GBA" "${MGBA_CORE}")
 add_gx2_retrou(retrou_msx_gx2 msx "MSX" "RetroU MSX" "${BLUEMSX_CORE}")
 target_sources(retrou_msx_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/libretro-common/file/retro_dirent.c")
