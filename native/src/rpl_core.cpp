@@ -276,7 +276,9 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
             if (data) {
-                *static_cast<int *>(data) = instance_ && !instance_->render_enabled_ ? 2 : 3;
+                *static_cast<int *>(data) = !instance_ ? 3 :
+                    (instance_->netplay_repeating_ ? 0 :
+                     (!instance_->render_enabled_ ? 2 : 3));
             }
             return true;
         case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
@@ -321,7 +323,7 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
 
 void RplCore::videoCallback(const void *data, unsigned width, unsigned height, size_t pitch)
 {
-    if (!instance_ || !data) {
+    if (!instance_ || !data || instance_->netplay_repeating_) {
         return;
     }
 
@@ -352,7 +354,7 @@ void RplCore::videoCallback(const void *data, unsigned width, unsigned height, s
 
 void RplCore::audioCallback(int16_t left, int16_t right)
 {
-    if (!instance_ || !instance_->audio_device_) {
+    if (!instance_ || !instance_->audio_device_ || instance_->netplay_repeating_) {
         return;
     }
     int16_t frame[2] = {left, right};
@@ -361,6 +363,9 @@ void RplCore::audioCallback(int16_t left, int16_t right)
 
 size_t RplCore::audioBatchCallback(const int16_t *data, size_t frames)
 {
+    if (instance_ && instance_->netplay_repeating_) {
+        return frames;
+    }
     if (instance_ && data && frames > 0) {
         // GBA-PERF-1: el remuestreo y el encolado ocurren dentro de retro_run;
         // medirlos aqui separa su coste del de la emulacion.
@@ -376,7 +381,7 @@ size_t RplCore::audioBatchCallback(const int16_t *data, size_t frames)
 
 void RplCore::queueAudio(const int16_t *data, size_t frames)
 {
-    if (!audio_device_ || !data || frames == 0) {
+    if (netplay_repeating_ || !audio_device_ || !data || frames == 0) {
         return;
     }
 
@@ -592,6 +597,18 @@ static void applyActionMap(const CoreActionMap &m, uint32_t hold, uint16_t &stat
 
 void RplCore::pollInput()
 {
+    if (netplay_active_ && netplay_injected_ && !netplay_sampling_) {
+        input_states_.fill(0);
+#if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
+        analog_states_ = {};
+#endif
+        const int local_port = netplay_host_ ? 0 : 1;
+        const int remote_port = netplay_host_ ? 1 : 0;
+        if (local_port >= 0 && local_port < 4) input_states_[local_port] = netplay_local_buttons_;
+        if (remote_port >= 0 && remote_port < 4) input_states_[remote_port] = netplay_remote_buttons_;
+        input_state_ = input_states_[0];
+        return;
+    }
     if (!input_enabled_) {
         input_states_.fill(0);
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
@@ -728,7 +745,9 @@ void RplCore::pollInput()
 int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     (void)index;
-    if (!instance_ || port >= 4 || !instance_->input_enabled_) {
+    if (!instance_ || port >= 4 ||
+        (!instance_->input_enabled_ &&
+         !(instance_->netplay_active_ && instance_->netplay_injected_))) {
         return 0;
     }
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
@@ -747,6 +766,89 @@ int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned ind
         return 0;
     }
     return (instance_->input_states_[port] & (1u << id)) ? 1 : 0;
+}
+
+netplay_input RplCore::captureNetplayInput()
+{
+    netplay_input input;
+    std::memset(&input, 0, sizeof(input));
+    input.port = 0;
+    input.device = 1;
+    if (!input_enabled_) {
+        return input;
+    }
+    // La entrada fisica se lee una sola vez por frame y se reutiliza al
+    // inyectar despues las entradas locales/remotas en pollInput().
+    netplay_sampling_ = true;
+    pollInput();
+    netplay_sampling_ = false;
+    input.buttons = input_states_[0];
+    return input;
+}
+
+void RplCore::setNetplayInput(const netplay_input *local, const netplay_input *remote,
+                              bool repeating)
+{
+    netplay_local_buttons_ = local ? local->buttons : 0;
+    netplay_remote_buttons_ = remote ? remote->buttons : 0;
+    netplay_injected_ = true;
+    netplay_repeating_ = repeating;
+}
+
+size_t RplCore::netplaySerializeSize() const
+{
+    if (!game_loaded_ || !serialize_size_) {
+        return 0;
+    }
+    return serialize_size_();
+}
+
+bool RplCore::netplaySerialize(void *data, size_t size)
+{
+    if (!game_loaded_ || !serialize_ || !data || size == 0) {
+        return false;
+    }
+    return serialize_(data, size);
+}
+
+bool RplCore::netplayUnserialize(const void *data, size_t size)
+{
+    if (!game_loaded_ || !unserialize_ || !data || size == 0) {
+        return false;
+    }
+    if (serialize_size_) {
+        const size_t expected = serialize_size_();
+        if (expected != 0 && expected != size) {
+            return false;
+        }
+    }
+    return unserialize_(data, size);
+}
+
+uint32_t RplCore::netplayStateHash() const
+{
+    if (!get_memory_data_ || !get_memory_size_) {
+        return 0;
+    }
+    uint32_t hash = 2166136261u;
+    const unsigned regions[] = {
+        RETRO_MEMORY_SAVE_RAM, RETRO_MEMORY_SYSTEM_RAM,
+        RETRO_MEMORY_VIDEO_RAM, RETRO_MEMORY_RTC
+    };
+    for (unsigned region : regions) {
+        const size_t size = get_memory_size_(region);
+        const uint8_t *data = static_cast<const uint8_t *>(get_memory_data_(region));
+        if (!data || size == 0) {
+            continue;
+        }
+        hash ^= region;
+        hash *= 16777619u;
+        for (size_t i = 0; i < size; ++i) {
+            hash ^= data[i];
+            hash *= 16777619u;
+        }
+    }
+    return hash;
 }
 
 void *RplCore::resolve(const char *symbol, std::string &error)
@@ -1121,6 +1223,8 @@ void RplCore::unloadGame()
     if (!content_alias_.empty()) { std::remove(content_alias_.c_str()); content_alias_.clear(); }
     if (!content_alias_bios_.empty()) { std::remove(content_alias_bios_.c_str()); content_alias_bios_.clear(); }
     game_loaded_ = false;
+    netplay_active_ = false; netplay_injected_ = false;
+    netplay_sampling_ = false; netplay_repeating_ = false;
     frame_clock_.reset(); render_enabled_ = true;
     releaseKeys(); pulse_buttons_ = 0; content_data_.clear();
     core_options_ = initial_core_options_;
@@ -1396,6 +1500,8 @@ void RplCore::unload()
             unload_game_();
         }
         game_loaded_ = false;
+        netplay_active_ = false; netplay_injected_ = false;
+        netplay_sampling_ = false; netplay_repeating_ = false;
         stopAudio();
         log("unload: after stopAudio");
         if (initialized_ && deinit_) {
