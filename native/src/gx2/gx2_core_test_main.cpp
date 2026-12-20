@@ -12,6 +12,10 @@
 #include "retrou_assets.hpp"
 #include "retrou_bios.hpp"
 #include "rpl_core.hpp"
+#ifdef RETROU_NETPLAY
+#include "netplay.hpp"
+#include "netplay_session.hpp"
+#endif
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
 #include "rom_paths.hpp"
@@ -59,6 +63,7 @@ using FrontendCore = retrou::RplCore;
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <fstream>
 #include <map>
@@ -134,6 +139,64 @@ static void startAppLogs(const std::string &mount)
     if (out) out << pendingBootLog;
     pendingBootLog.clear();
 }
+
+#ifdef RETROU_NETPLAY
+static retrou::RplCore *g_netplayCore = nullptr;
+
+static void netplayCoreRunCb()
+{
+    if (g_netplayCore) g_netplayCore->runFrame();
+}
+
+static void netplayCoreResetCb()
+{
+    if (g_netplayCore) g_netplayCore->resetGame();
+}
+
+static size_t netplaySerializeSizeCb()
+{
+    return g_netplayCore ? g_netplayCore->netplaySerializeSize() : 0;
+}
+
+static bool netplaySerializeCb(void *data, size_t size)
+{
+    return g_netplayCore && g_netplayCore->netplaySerialize(data, size);
+}
+
+static bool netplayUnserializeCb(const void *data, size_t size)
+{
+    return g_netplayCore && g_netplayCore->netplayUnserialize(data, size);
+}
+
+static uint32_t netplayStateHashCb()
+{
+    return g_netplayCore ? g_netplayCore->netplayStateHash() : 0;
+}
+
+static netplay_input netplayGetInputCb()
+{
+    if (!g_netplayCore) {
+        netplay_input input;
+        memset(&input, 0, sizeof(input));
+        input.device = 1;
+        return input;
+    }
+    return g_netplayCore->captureNetplayInput();
+}
+
+static void netplaySetInputCb(const netplay_input *local, const netplay_input *remote,
+                              bool repeating)
+{
+    if (g_netplayCore) g_netplayCore->setNetplayInput(local, remote, repeating);
+}
+
+static void netplaySessionLogCb(const char *message)
+{
+    if (message) {
+        bootLog((std::string("netplay_session ") + message).c_str());
+    }
+}
+#endif
 
 static bool saveFrameThumbnail(const FrontendCore &core, const std::string &path)
 {
@@ -373,6 +436,58 @@ static void saveVideoOptions(const std::string &sdRoot, int aspect, int scale, i
         out << aspect << " " << scale << " " << filter << " " << output << "\n";
     }
 }
+
+#ifdef RETROU_NETPLAY
+// Fase 1.10: conexion de depuracion por IP y puerto escritos a mano en
+// sd:/retrou/config/<sistema>/netplay.conf. Desactivada por defecto.
+struct NetplayDebugConfig {
+    bool enabled = false;
+    std::string role = "host";
+    std::string host = "127.0.0.1";
+    int port = 54321;
+    int delay = 2;
+};
+
+static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &config)
+{
+    auto trim = [](const std::string &value) {
+        const size_t first = value.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string();
+        const size_t last = value.find_last_not_of(" \t\r\n");
+        return value.substr(first, last - first + 1);
+    };
+    auto lower = [](std::string value) {
+        for (char &c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return value;
+    };
+
+    std::ifstream in(sdRoot + "/retrou/config/" RETROU_CORE_SYSTEM "/netplay.conf");
+    if (!in) return;
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = lower(trim(line.substr(0, eq)));
+        const std::string value = trim(line.substr(eq + 1));
+        if (key == "enabled") {
+            const std::string v = lower(value);
+            config.enabled = (v == "1" || v == "true" || v == "yes" || v == "on");
+        } else if (key == "role" || key == "peer") {
+            const std::string v = lower(value);
+            if (v == "guest" || v == "client" || v == "cliente") config.role = "guest";
+            else if (v == "host" || v == "server" || v == "servidor" || v == "anfitrion") config.role = "host";
+        } else if (key == "host" || key == "ip") {
+            if (!value.empty()) config.host = value;
+        } else if (key == "port") {
+            const int port = std::atoi(value.c_str());
+            if (port > 0 && port <= 65535) config.port = port;
+        } else if (key == "delay") {
+            const int delay = std::atoi(value.c_str());
+            config.delay = std::max(0, std::min(10, delay));
+        }
+    }
+}
+#endif
 
 // CTRL-3 (modelo RetroU64): el editor muestra las ACCIONES del core y cada una
 // puede tener varias fuentes físicas (máscara del dispositivo). Acción ->
@@ -1914,6 +2029,8 @@ int main()
     uint32_t lastStickDir = 0; // última dirección del stick para la navegación UI
     uint32_t wpadNavLastBits[4] = {0, 0, 0, 0}; // CTRL-4: edge por mando externo
     bool wpadHomeHeld[4] = {false, false, false, false};
+    bool vpadComboHeld = false;
+    bool wpadComboHeld[4] = {false, false, false, false};
     int sidebarIndex = 0;
     int focused = 0;
     int sortMode = 0;      // 0 name, 1 region
@@ -2625,6 +2742,76 @@ core.setPortDevices(n64Devices, slotChannels);
         g_contentPorts = std::max(1, std::min(4, library.roms[index].players));
         return true;
     };
+#ifdef RETROU_NETPLAY
+    NetplayDebugConfig netplayConfig;
+    loadNetplayConfig(library.sd_root, netplayConfig);
+    bool netplayActive = false;
+    bool netplayWasConnected = false;
+    bool netplaySessionActive = false;
+    bool netplaySessionPaused = false;
+    netplay_peer_id netplayRemote = NETPLAY_PEER_NONE;
+    netplay_session netplaySession{};
+    netplay_session_callbacks netplayCallbacks{};
+    netplayCallbacks.core_run = netplayCoreRunCb;
+    netplayCallbacks.core_reset = netplayCoreResetCb;
+    netplayCallbacks.core_serialize_size = netplaySerializeSizeCb;
+    netplayCallbacks.core_serialize = netplaySerializeCb;
+    netplayCallbacks.core_unserialize = netplayUnserializeCb;
+    netplayCallbacks.core_state_hash = netplayStateHashCb;
+    netplayCallbacks.get_input = netplayGetInputCb;
+    netplayCallbacks.set_input = netplaySetInputCb;
+    auto startNetplay = [&]() {
+        if (!netplayConfig.enabled || netplayActive) return;
+        netplay_config np;
+        memset(&np, 0, sizeof(np));
+        np.peer_id = netplayConfig.role == "guest" ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
+        np.host_ip = netplayConfig.host.c_str();
+        np.host_port = netplayConfig.port;
+        np.input_delay = netplayConfig.delay;
+        netplayRemote = np.peer_id == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
+        if (netplay_init(&np)) {
+            bootLog(("netplay_init role=" + netplayConfig.role +
+                     " host=" + netplayConfig.host +
+                     " port=" + std::to_string(netplayConfig.port) +
+                     " delay=" + std::to_string(netplayConfig.delay)).c_str());
+            g_netplayCore = &core;
+            if (!netplay_session_init(&netplaySession, &np)) {
+                bootLog("netplay_session_init_failed");
+                g_netplayCore = nullptr;
+                netplay_cleanup();
+                return;
+            }
+            netplay_session_set_logger(&netplaySession, netplaySessionLogCb);
+            netplaySessionActive = true;
+            netplaySessionPaused = false;
+            netplayActive = true;
+            netplayWasConnected = false;
+            netplay_set_state(NETPLAY_STATE_CONNECTING);
+            core.setNetplayHost(np.peer_id == NETPLAY_PEER_HOST);
+            core.setNetplayActive(true);
+        } else {
+            bootLog("netplay_init_failed");
+        }
+    };
+    auto stopNetplay = [&]() {
+        if (!netplayActive && !netplaySessionActive) return;
+        if (netplaySessionActive) {
+            netplay_session_close(&netplaySession);
+            netplay_session_cleanup(&netplaySession);
+            netplaySessionActive = false;
+        }
+        netplaySessionPaused = false;
+        core.setNetplayActive(false);
+        if (g_netplayCore == &core) g_netplayCore = nullptr;
+        if (netplayActive) {
+            bootLog("netplay_cleanup");
+            netplay_cleanup();
+        }
+        netplayActive = false;
+        netplayWasConnected = false;
+        netplayRemote = NETPLAY_PEER_NONE;
+    };
+#endif
     bool coreMenu = false;
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
     bool scanToastStarted = false;
@@ -2754,6 +2941,20 @@ core.setPortDevices(n64Devices, slotChannels);
 
     UiWatchdog uiWatchdog;
     while (true) {
+#ifdef RETROU_NETPLAY
+        if (netplayActive) {
+            if (netplaySessionActive) netplay_session_poll(&netplaySession);
+            else netplay_update();
+            const bool connected = netplay_peer_is_connected(netplayRemote);
+            if (connected && !netplayWasConnected) {
+                bootLog(("netplay_connected peer=" +
+                         std::to_string(static_cast<unsigned>(netplayRemote))).c_str());
+            } else if (!connected && netplayWasConnected) {
+                bootLog("netplay_disconnected");
+            }
+            netplayWasConnected = connected;
+        }
+#endif
 #ifdef RETROU_FBNEO
         const auto frontendFrameStarted = SDL_GetPerformanceCounter();
 #endif
@@ -3274,6 +3475,20 @@ core.setPortDevices(n64Devices, slotChannels);
         if (vpad.trigger || wpadTrigger) ++g_uiInputEvents;
         int openCoreMenuSource = vpadError == VPAD_READ_SUCCESS &&
             (vpad.trigger & VPAD_BUTTON_HOME) ? 0 : -1;
+        // Atajo de emergencia: L + R + PLUS + MINUS abre el menu rapido
+        // aunque HOME no llegue (por ejemplo en Cemu).
+        constexpr uint32_t kVpadEmergencyCombo =
+            VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_PLUS | VPAD_BUTTON_MINUS;
+        constexpr uint32_t kWpadEmergencyCombo =
+            WPAD_PRO_BUTTON_L | WPAD_PRO_BUTTON_R |
+            WPAD_PRO_BUTTON_PLUS | WPAD_PRO_BUTTON_MINUS;
+        if (vpadError == VPAD_READ_SUCCESS) {
+            const bool comboHeld = (vpad.hold & kVpadEmergencyCombo) == kVpadEmergencyCombo;
+            if (comboHeld && !vpadComboHeld && inGame) openCoreMenuSource = 5;
+            vpadComboHeld = comboHeld;
+        } else {
+            vpadComboHeld = false;
+        }
         for (int ch = 0; ch < 4; ++ch) {
             const WpadSnapshot &s = wpadStates[ch];
             const bool pro = s.type == WPAD_TYPE_PRO || s.type == WPAD_TYPE_CLASSIC;
@@ -3283,6 +3498,10 @@ core.setPortDevices(n64Devices, slotChannels);
             if (held && !wpadHomeHeld[ch])
                 openCoreMenuSource = ch + 1;
             wpadHomeHeld[ch] = held;
+            const bool comboHeld = s.connected && pro &&
+                (s.buttons & kWpadEmergencyCombo) == kWpadEmergencyCombo;
+            if (comboHeld && !wpadComboHeld[ch] && inGame) openCoreMenuSource = 5;
+            wpadComboHeld[ch] = comboHeld;
         }
         uint32_t navTrigger = vpad.trigger | stickNavBits(vpad, lastStickDir) | wpadTrigger;
         // NAV-1: el touch del GamePad usa las mismas acciones que el mando.
@@ -3494,9 +3713,22 @@ core.setPortDevices(n64Devices, slotChannels);
                         else if (row.key == "@keyboard") { core.pulseButton(RETRO_DEVICE_ID_JOYPAD_SELECT); romOptionsOpen = false; coreMenu = false; waitingRelease = true; }
                         else if (row.key == "@restart") {
                             const int index = activeRom;
+#ifdef RETROU_NETPLAY
+                            stopNetplay();
+#endif
                             core.unloadGame();
-                            if (prepareRomOptions(index) && core.loadGame(library.roms[index].path, error)) { coreMenu = false; romOptionsOpen = false; waitingRelease = true; optionsStatus.clear(); }
-                            else { inGame = false; coreMenu = false; romOptionsOpen = false; activeRom = -1; restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE); }
+                            if (prepareRomOptions(index) && core.loadGame(library.roms[index].path, error)) {
+#ifdef RETROU_NETPLAY
+                                startNetplay();
+#endif
+                                coreMenu = false; romOptionsOpen = false; waitingRelease = true; optionsStatus.clear();
+                            }
+                            else {
+#ifdef RETROU_NETPLAY
+                                stopNetplay();
+#endif
+                                inGame = false; coreMenu = false; romOptionsOpen = false; activeRom = -1; restoreGlobalControls(); OSEnableHomeButtonMenu(TRUE);
+                            }
                         }
                     }
                 }
@@ -3550,9 +3782,15 @@ core.setPortDevices(n64Devices, slotChannels);
                                            28, Color{255, 255, 255, 255});
                             endFrame();
                             const int index = activeRom;
+#ifdef RETROU_NETPLAY
+                            stopNetplay();
+#endif
                             core.unloadGame();
                             error.clear();
                             if (prepareRomOptions(index) && core.loadGame(library.roms[index].path, error)) {
+#ifdef RETROU_NETPLAY
+                                startNetplay();
+#endif
                                 coreMenu = false;
                                 core.setInputEnabled(false);
                                 waitingRelease = true;
@@ -3569,6 +3807,9 @@ core.setPortDevices(n64Devices, slotChannels);
                             text::drawText("Volviendo a la biblioteca...", 370.0f, 330.0f,
                                            28, Color{255, 255, 255, 255});
                             endFrame();
+#ifdef RETROU_NETPLAY
+                            stopNetplay();
+#endif
                             core.unloadGame();
                             inGame = false;
                             coreMenu = false;
@@ -3588,6 +3829,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         coreMenuIndex = 0;
                         const std::string event = "core_menu_home_opened source=" +
                             (openCoreMenuSource == 0 ? std::string("gamepad") :
+                             openCoreMenuSource == 5 ? std::string("emergency_combo") :
                              "wpad_ch" + std::to_string(openCoreMenuSource - 1));
                         bootLog(event.c_str());
                     }
@@ -4370,6 +4612,9 @@ core.setPortDevices(n64Devices, slotChannels);
                                      " p2=" + std::to_string(player2Device)).c_str());
                             refreshControllers();
                             inGame = true;
+#ifdef RETROU_NETPLAY
+                            startNetplay();
+#endif
                             slotMode = 0;
 #ifdef RETROU_N64_ENGINE
                             n64LaunchPending = true;
@@ -4455,6 +4700,17 @@ core.setPortDevices(n64Devices, slotChannels);
             waitingRelease = false;
         }
 
+#ifdef RETROU_NETPLAY
+        if (netplayActive && netplaySessionActive) {
+            if (coreMenu && !netplaySessionPaused) {
+                netplay_session_pause(&netplaySession);
+                netplaySessionPaused = true;
+            } else if (!coreMenu && netplaySessionPaused) {
+                netplay_session_resume(&netplaySession);
+                netplaySessionPaused = false;
+            }
+        }
+#endif
         uiAudioTick(inGame && !coreMenu);
 #ifdef RETROU_FBNEO
         g_gameplayActive.store(inGame && !coreMenu, std::memory_order_relaxed);
@@ -4462,7 +4718,18 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         if (inGame && !coreMenu) {
             uiStage(UiStage::Core);
+#ifdef RETROU_NETPLAY
+            if (netplayActive && netplaySessionActive) {
+                if (!netplay_session_frame(&netplaySession, &netplayCallbacks)) {
+                    bootLog("netplay_session_ended");
+                    stopNetplay();
+                }
+            } else {
+                core.runFrame();
+            }
+#else
             core.runFrame();
+#endif
         }
 
 #ifdef RETROU_N64_ENGINE
@@ -5458,6 +5725,9 @@ core.setPortDevices(n64Devices, slotChannels);
     uiWatchdog.stop();
     ProcUIShutdown();
     bootLog("procui_shutdown_end");
+#ifdef RETROU_NETPLAY
+    stopNetplay();
+#endif
 #ifndef RETROU_N64_ENGINE
     core.unload();
 #endif

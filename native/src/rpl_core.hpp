@@ -17,6 +17,7 @@
 #include "audio_near_unity.hpp"
 #include "stick_directions.hpp"
 #include "frame_clock.hpp"
+#include "netplay_buffer.hpp"
 #include <deque>
 #include <vpad/input.h>
 
@@ -96,6 +97,25 @@ public:
     void setVpadActionMap(const CoreActionMap &map) { vpad_map_ = map; }
     void setWpadActionMap(const CoreActionMap &map) { wpad_map_ = map; }
     void setInputEnabled(bool on) { input_enabled_ = on; }
+    // NET-2: captura de entrada fisica una vez por frame y sustitucion por
+    // entradas locales/remotas de la sesion de rollback. El host inyecta su
+    // entrada local en el puerto 0; el guest en el puerto 1.
+    void setNetplayActive(bool active) {
+        netplay_active_ = active;
+        if (!active) {
+            netplay_injected_ = false;
+            netplay_sampling_ = false;
+            netplay_repeating_ = false;
+        }
+    }
+    void setNetplayHost(bool host) { netplay_host_ = host; }
+    netplay_input captureNetplayInput();
+    void setNetplayInput(const netplay_input *local, const netplay_input *remote,
+                         bool repeating);
+    size_t netplaySerializeSize() const;
+    bool netplaySerialize(void *data, size_t size);
+    bool netplayUnserialize(const void *data, size_t size);
+    uint32_t netplayStateHash() const;
     // The frontend reads VPAD once per frame; the core must reuse that
     // sample, because a second VPADRead in the same frame returns
     // NO_SAMPLES (the queue only refills between frames). The frontend
@@ -262,6 +282,13 @@ private:
     std::array<SDL_GameController *, 4> controllers_ = {nullptr, nullptr, nullptr, nullptr};
     uint16_t input_state_ = 0;
     std::array<uint16_t, 4> input_states_{};
+    bool netplay_active_ = false;
+    bool netplay_host_ = true;
+    bool netplay_injected_ = false;
+    bool netplay_sampling_ = false;
+    bool netplay_repeating_ = false;
+    uint16_t netplay_local_buttons_ = 0;
+    uint16_t netplay_remote_buttons_ = 0;
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
     std::array<std::array<int16_t, 4>, 4> analog_states_{};
 #endif
