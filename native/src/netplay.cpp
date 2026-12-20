@@ -485,7 +485,16 @@ static void update_host_connection(void)
         return;
     }
 
-    netplay_socket accepted = accept(netplay.listen_fd, NULL, NULL);
+    struct sockaddr_in peer_address;
+    memset(&peer_address, 0, sizeof(peer_address));
+#ifdef _WIN32
+    int peer_length = sizeof(peer_address);
+#else
+    socklen_t peer_length = sizeof(peer_address);
+#endif
+    netplay_socket accepted = accept(netplay.listen_fd,
+                                     (struct sockaddr *)&peer_address,
+                                     &peer_length);
     if (socket_is_valid(accepted)) {
         connection_reset(&netplay.conn);
         netplay.conn.fd = accepted;
