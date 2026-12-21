@@ -201,7 +201,7 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 | NET-1 | Evaluar Kaillera Reborn en RetroU | Investigación técnica 2026-12-03; viable en principio con cliente nativo y pruebas pendientes; sin código netplay |
 | NET-2 | Fase 1.11: pausa coordinada, desconexión abrupta, regresión enabled=0 | ✅ 2026-12-20; todas las pruebas confirmadas en Wii U WUHB/Aroma (guest) vs Cemu (host) |
 | NET-3 | Fase 2/2.5 netplay: handshake, huella con caché, savestate en trozos, barrera, retardo automático/forzado, controles/slots, unión en caliente y expulsión | 🔧 2026-12-21; host OK (formato 15/15, sesión 7 escenarios, identidad OK); NES confirmado en Wii U WUHB/Aroma vs Cemu (rechazo SMB3/SMB2, sync, retardo, controles, unión y expulsión); SNES y force_delay/perfil/corrupto pendientes |
-| NET-4 | Fases 2.5–4: perfil online host→guest, persistencia SRAM/checkpoints/respaldos, contraseña de sala, UI de salas/menús/HUD/errores | 🔧 2026-12-21; implementado y probado en host (formato 16/16, sesión 10 escenarios, identidad y persistencia OK); NES/SNES WUHB/RPX staged; pendiente de validar en Wii U WUHB/Aroma |
+| NET-4 | Fases 2.5–4: perfil online host→guest, persistencia SRAM/checkpoints/respaldos, contraseña de sala, UI de salas/menús/HUD/errores con entrada por menú X (favoritos/Partida online) | 🔧 2026-12-21; implementado y probado en host (formato 16/16, sesión 10 escenarios, identidad y persistencia OK); NES/SNES WUHB/RPX staged; pendiente de validar en Wii U WUHB/Aroma |
 | GEN-1 | Integración Genesis/Mega Drive | ⬜ Plan previo SEGA a reajustar, no implementado |
 | SAT-1..8 | Integración y validación Saturn | ⬜ Previsto, no implementado |
 | DC-1 | Dreamcast | ⬜ Previsto, sin iniciar; PS1 deja de ser prerrequisito |

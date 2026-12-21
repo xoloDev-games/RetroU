@@ -22,8 +22,9 @@ Fases 2.5–4 implementadas el mismo día (protocolo v3): perfil host→guest
 sala (`AUTH` SHA-256), `REJECT` con motivo legible, persistencia online de SRAM
 (`saves/<sys>/online/<hash>/`, seed desde local, checkpoints 30 s en frames
 confirmados, escritor asíncrono, flush/cierre, commit local con rotación de 3
-respaldos), y UI en la app: `ZL` Partida online (crear/unirse con puerto,
-contraseña y teclado en pantalla; recientes), diálogo SRAM del guest, menú del
+respaldos), y UI en la app: `X` abre el menú «Opciones de la ROM» de N64
+(favoritos + Partida online en NES/SNES, sin trucos por ahora); dentro, crear/unir
+sala con puerto, contraseña y teclado en pantalla; recientes; diálogo SRAM del guest, menú del
 cliente sin pausa con entrada neutral, menú rápido del host con expulsar/cerrar,
 lista blanca de opciones (control permitido), HUD ping/retardo/jugadores y
 banner de errores. Pruebas host: formato 16/16, sesión 10 escenarios, identidad

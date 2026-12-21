@@ -2300,6 +2300,9 @@ int main()
         n64_video_set_quality(outputFilter, edgeFilter, sharpness, anisotropy, crtFilter);
     };
     applyPictureQuality();
+#else
+    int retroMenuIndex = -1;
+    int retroMenuRow = 0;
 #endif
 
     auto rebuildVisible = [&]() {
@@ -5270,6 +5273,39 @@ core.setPortDevices(n64Devices, slotChannels);
                         rebuildVisible();
                 }
 #endif
+#ifndef RETROU_N64_ENGINE
+            } else if (retroMenuIndex >= 0) {
+                const bool hasOnline = false
+#ifdef RETROU_NETPLAY
+                    || true
+#endif
+                    ;
+                const int rows = hasOnline ? 2 : 1;
+                if (navTrigger & (VPAD_BUTTON_B | VPAD_BUTTON_X)) {
+                    retroMenuIndex = -1;
+                } else if (rows > 1 && (navTrigger & (VPAD_BUTTON_UP | VPAD_BUTTON_DOWN))) {
+                    retroMenuRow ^= 1;
+                } else if (navTrigger & VPAD_BUTTON_A) {
+                    if (retroMenuRow == 0 || !hasOnline) {
+                        auto &rom = library.roms[retroMenuIndex];
+                        rom.favorite = !rom.favorite;
+                        retroMenuIndex = -1;
+                        saveFavorites(library, RETROU_CORE_SYSTEM);
+                        if (favoritesOnly || sortMode == 4 || (viewMode != 0 && alphaFilter == 1))
+                            rebuildVisible();
+                    } else {
+#ifdef RETROU_NETPLAY
+                        retroMenuIndex = -1;
+                        netplayUiOpen = true;
+                        netplayUiScreen = 0;
+                        netplayUiRow = 0;
+                        netplayUiEditField = -1;
+                        netplayUiStatus.clear();
+                        loadNetplayRooms(library.sd_root, netplayRecentRooms);
+#endif
+                    }
+                }
+#endif
             } else if (searchActive) {
                 if (navTrigger & VPAD_BUTTON_B) {
                     if (!searchQuery.empty()) searchQuery.pop_back();
@@ -5340,25 +5376,6 @@ core.setPortDevices(n64Devices, slotChannels);
                 } else if (multiSystemLibrary() && focused == 0 && (navTrigger & VPAD_BUTTON_UP)) {
                     systemBarFocus = true;
                 }
-#ifdef RETROU_NETPLAY
-                else if (navTrigger & VPAD_BUTTON_ZL) {
-                    netplayUiOpen = true;
-                    netplayUiScreen = 0;
-                    netplayUiRow = 0;
-                    netplayUiEditField = -1;
-                    netplayUiStatus.clear();
-                    loadNetplayRooms(library.sd_root, netplayRecentRooms);
-                } else if (navTrigger & VPAD_BUTTON_ZR) {
-                    netplayUiOpen = true;
-                    netplayUiScreen = 1;
-                    netplayUiRow = 0;
-                    netplayUiEditField = -1;
-                    netplayUiPort = std::to_string(netplayConfig.port);
-                    netplayUiPassword.clear();
-                    netplayUiKeepPassword = netplayConfig.hasPassword;
-                    netplayUiStatus.clear();
-                }
-#endif
                 else if (navTrigger & VPAD_BUTTON_PLUS) {
 #ifdef RETROU_ATARI_MULTI
                     if (!visible.empty() && !selectRomCore(visible[focused])) continue;
@@ -5421,10 +5438,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         romMenuIndex = visible[focused];
                         romMenuRow = 0;
 #else
-                        RomEntry &rom = library.roms[visible[focused]];
-                        rom.favorite = !rom.favorite;
-                        saveFavorites(library, RETROU_CORE_SYSTEM);
-                        if (favoritesOnly || sortMode == 4) rebuildVisible();
+                        retroMenuIndex = visible[focused];
+                        retroMenuRow = 0;
 #endif
                     } else if (viewMode == 1 &&
                                (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT))) {
@@ -6424,18 +6439,13 @@ core.setPortDevices(n64Devices, slotChannels);
             if (sidebarOpen) {
                 text::drawText("A  SELECCIONAR    B  CERRAR", 28.0f, 672.0f, 15, muted);
             } else {
-#ifdef RETROU_NETPLAY
-                if (!netplayUiOpen) {
-                    text::drawText("ZL PARTIDA ONLINE   ZR CREAR SALA", 910.0f, 672.0f, 15, accent);
-                }
-#endif
                 text::drawText(viewMode == 0
 #ifdef RETROU_N64_ENGINE
                                    ? "A  JUGAR    X  OPCIONES    Y  VISTA    -  FILTROS    +  AJUSTES"
                                    : "A  JUGAR    X  OPCIONES    Y  VISTA    -  BUSCAR    +  AJUSTES",
 #else
-                                   ? "A  JUGAR    X  FAVORITO    Y  VISTA    -  FILTROS    +  AJUSTES"
-                                   : "A  JUGAR    X  FAVORITO    Y  VISTA    -  BUSCAR    +  AJUSTES",
+                                   ? "A  JUGAR    X  OPCIONES    Y  VISTA    -  FILTROS    +  AJUSTES"
+                                   : "A  JUGAR    X  OPCIONES    Y  VISTA    -  BUSCAR    +  AJUSTES",
 #endif
                                28.0f, 672.0f, 15, muted);
             }
@@ -6466,6 +6476,22 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText("Trucos", 389.0f, 394.0f, 22, white);
                 text::drawText("A  SELECCIONAR    B  VOLVER", 370.0f, 462.0f, 16, muted);
                 }
+            }
+#endif
+#ifndef RETROU_N64_ENGINE
+            if (retroMenuIndex >= 0) {
+                const auto &rom = library.roms[retroMenuIndex];
+                drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 150});
+                drawRoundRect(340.0f, 238.0f, 600.0f, 268.0f, 18.0f, Color{24, 32, 46, 255});
+                text::drawText("Opciones de la ROM", 370.0f, 263.0f, 25, white);
+                drawRoundRect(366.0f, 322.0f + retroMenuRow * 56, 548.0f, 56.0f, 8.0f, Color{245, 217, 127, 40});
+                text::drawText(rom.favorite ? "Quitar de favoritos" : "Añadir a favoritos", 389.0f, 338.0f, 22,
+                               retroMenuRow == 0 ? white : muted);
+#ifdef RETROU_NETPLAY
+                text::drawText("Partida online", 389.0f, 394.0f, 22,
+                               retroMenuRow == 1 ? white : muted);
+#endif
+                text::drawText("A  SELECCIONAR    B  VOLVER", 370.0f, 462.0f, 16, muted);
             }
 #endif
 

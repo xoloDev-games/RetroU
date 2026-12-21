@@ -314,8 +314,11 @@ Persistencia online (Fase 3):
 
 Interfaz (Fase 4):
 
-- En la biblioteca, `ZL` abre «Partida online» (Crear sala / Unirse a sala /
-  Salir); `ZR` abre directamente Crear sala.
+- En la biblioteca, `X` abre el menú «Opciones de la ROM» replicado de N64:
+  «Añadir/Quitar de favoritos» y «Partida online» (esta última solo en apps con
+  netplay, NES/SNES); sin opción de trucos por ahora. N64 conserva su menú de
+  favoritos + Trucos. Desde «Partida online» se entra a Crear sala / Unirse a
+  sala / Salir. El pie de biblioteca muestra `X OPCIONES`.
 - Crear sala: puerto (1–65535), contraseña opcional (teclado en pantalla),
   «Partida aparte» sí/no, aviso de privacidad y texto informativo de que UPnP
   no está incluido (abrir el puerto TCP manualmente). Jugadores limitados por
