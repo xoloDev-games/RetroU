@@ -28,7 +28,7 @@
 /*
  * Version actual del protocolo.
  */
-#define NETPLAY_PROTOCOL_VERSION 2
+#define NETPLAY_PROTOCOL_VERSION 3
 
 /*
  * Longitud maxima del payload.
@@ -36,9 +36,11 @@
 #define NETPLAY_MAX_PAYLOAD 4096
 
 /*
- * Longitudes de payloads de Fase 2.
+ * Longitudes de payloads de Fase 2/2.5.
  */
-#define NETPLAY_FINGERPRINT_PAYLOAD_SIZE 32
+#define NETPLAY_APP_VERSION_MAX 16
+#define NETPLAY_FINGERPRINT_HASH_SIZE 16
+#define NETPLAY_FINGERPRINT_PAYLOAD_SIZE 84
 #define NETPLAY_HASH_PAYLOAD_SIZE 8
 #define NETPLAY_INPUT_PAYLOAD_SIZE 8
 #define NETPLAY_SYNC_START_PAYLOAD_SIZE 4
@@ -51,6 +53,43 @@
 #define NETPLAY_DELAY_PAYLOAD_SIZE 2
 #define NETPLAY_KICK_PAYLOAD_SIZE 1
 #define NETPLAY_JOIN_PAYLOAD_SIZE 4
+#define NETPLAY_PROFILE_PREFIX_SIZE NETPLAY_FINGERPRINT_HASH_SIZE
+#define NETPLAY_PROFILE_MAX 2048
+#define NETPLAY_PROFILE_PAYLOAD_MAX \
+    (NETPLAY_PROFILE_PREFIX_SIZE + NETPLAY_PROFILE_MAX)
+#define NETPLAY_AUTH_PAYLOAD_SIZE 32
+#define NETPLAY_REJECT_PAYLOAD_SIZE 128
+#define NETPLAY_REJECT_TEXT_MAX 126
+
+/*
+ * Codigos de rechazo (NETPLAY_MSG_REJECT).
+ */
+typedef enum {
+    NETPLAY_REJECT_NONE = 0,
+    NETPLAY_REJECT_PROTOCOL = 1,
+    NETPLAY_REJECT_APP = 2,
+    NETPLAY_REJECT_CORE = 3,
+    NETPLAY_REJECT_ROM = 4,
+    NETPLAY_REJECT_BIOS = 5,
+    NETPLAY_REJECT_PROFILE = 6,
+    NETPLAY_REJECT_PASSWORD = 7,
+    NETPLAY_REJECT_STATE = 8,
+    NETPLAY_REJECT_OTHER = 9
+} netplay_reject_code;
+
+/*
+ * Huella de conexion estructurada (se escribe byte a byte en little-endian).
+ * app es una cadena UTF-8/ASCII con terminador nulo dentro de 16 bytes.
+ */
+typedef struct {
+    uint16_t protocol;
+    uint16_t flags;
+    char app[NETPLAY_APP_VERSION_MAX];
+    uint8_t core[NETPLAY_FINGERPRINT_HASH_SIZE];
+    uint8_t content[NETPLAY_FINGERPRINT_HASH_SIZE];
+    uint8_t bios[NETPLAY_FINGERPRINT_HASH_SIZE];
+    uint8_t profile[NETPLAY_FINGERPRINT_HASH_SIZE];
+} netplay_fingerprint;
 
 /*
  * Estructura de encabezado del mensaje.
@@ -109,6 +148,11 @@ typedef enum {
 
     /* Fase 2: union en caliente */
     NETPLAY_MSG_JOIN,
+
+    /* Fase 2.5/4: perfil, autenticacion y rechazo con motivo */
+    NETPLAY_MSG_PROFILE,
+    NETPLAY_MSG_AUTH,
+    NETPLAY_MSG_REJECT,
 
     NETPLAY_MSG_COUNT
 } netplay_msg_type;
@@ -219,13 +263,25 @@ bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
                                uint32_t *frame, uint32_t *hash);
 
 /*
- * Fase 2: fingerprint de 32 bytes (app version, protocol version, core hash,
- * ROM hash, BIOS hash, profile hash).
+ * Fase 2.5: fingerprint estructurado y helpers.
  */
+void netplay_fingerprint_reset(netplay_fingerprint *fingerprint);
 size_t netplay_fingerprint_payload_write(uint8_t *out,
-    const uint8_t data[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
+    const netplay_fingerprint *fingerprint);
 bool netplay_fingerprint_payload_read(const uint8_t *payload, size_t len,
-    uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
+    netplay_fingerprint *fingerprint);
+
+/* Fase 2.5: hash de contrasena de 32 bytes. */
+size_t netplay_auth_payload_write(uint8_t *out,
+    const uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE]);
+bool netplay_auth_payload_read(const uint8_t *payload, size_t len,
+    uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE]);
+
+/* Fase 4: rechazo con codigo y motivo legible. */
+size_t netplay_reject_payload_write(uint8_t *out, uint8_t code,
+    const char *text);
+bool netplay_reject_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *code, char text[NETPLAY_REJECT_TEXT_MAX + 1]);
 
 /*
  * Fase 2: inicio de sincronizacion (tamanio del estado en bytes).

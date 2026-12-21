@@ -190,9 +190,14 @@ static void session_note_connection_lost(netplay_session *session)
     session_logf(session, "connection_lost");
 }
 
-static void session_reject(netplay_session *session, const char *reason)
+static void session_reject_code(netplay_session *session, uint8_t code,
+                                const char *reason)
 {
-    session_logf(session, "session_rejected reason=%s", reason ? reason : "unknown");
+    const char *text = reason ? reason : "unknown";
+    session_logf(session, "session_rejected reason=%s", text);
+    session->reject_code = code;
+    snprintf(session->reject_reason, sizeof(session->reject_reason), "%s",
+             text);
     session->sync_rejected = true;
     free(session->sync_buffer);
     session->sync_buffer = NULL;
@@ -205,6 +210,19 @@ static void session_reject(netplay_session *session, const char *reason)
         session->state = NETPLAY_SESSION_CLOSING;
         netplay_set_state(NETPLAY_STATE_CLOSING);
     }
+    if (netplay_peer_is_connected(session->remote_peer)) {
+        uint8_t payload[NETPLAY_REJECT_PAYLOAD_SIZE];
+        if (netplay_reject_payload_write(payload, code, text) ==
+            NETPLAY_REJECT_PAYLOAD_SIZE) {
+            session_send_message(session, NETPLAY_MSG_REJECT, payload,
+                                 NETPLAY_REJECT_PAYLOAD_SIZE);
+        }
+    }
+}
+
+static void session_reject(netplay_session *session, const char *reason)
+{
+    session_reject_code(session, NETPLAY_REJECT_STATE, reason);
 }
 
 /* ---- Sincronizacion de savestate ---- */
@@ -523,53 +541,192 @@ static bool session_apply_received_state(netplay_session *session,
     return true;
 }
 
-/* ---- Huella de conexion ---- */
+/* ---- Huella, perfil y autenticacion ---- */
 
-static bool session_update_fingerprint(netplay_session *session,
-                                        const netplay_session_callbacks *callbacks)
+static bool session_process_handshake(netplay_session *session,
+                                      const netplay_session_callbacks *callbacks)
 {
-    if (!session->fingerprint_attempted) {
-        session->fingerprint_attempted = true;
+    /* Contrasena: cada lado conoce la suya y valida la del par. */
+    if (session->remote_auth_received && !session->remote_auth_checked) {
+        session->remote_auth_checked = true;
+        if (session->has_password &&
+            memcmp(session->local_password, session->remote_password,
+                   NETPLAY_AUTH_PAYLOAD_SIZE) != 0) {
+            session_reject_code(session, NETPLAY_REJECT_PASSWORD,
+                                "contrasena incorrecta");
+            return false;
+        }
+        session->auth_ok = true;
+        session_logf(session, "auth_ok");
+    }
+
+    if (!session->local_fingerprint_sent) {
         if (callbacks->get_fingerprint) {
-            memset(session->local_fingerprint, 0,
-                   sizeof(session->local_fingerprint));
-            if (!callbacks->get_fingerprint(session->local_fingerprint)) {
+            netplay_fingerprint_reset(&session->local_fingerprint);
+            if (!callbacks->get_fingerprint(&session->local_fingerprint)) {
                 session_logf(session, "fingerprint_local_failed");
-                session_reject(session, "fingerprint_local_failed");
+                session_reject_code(session, NETPLAY_REJECT_OTHER,
+                                    "no se pudo calcular la huella");
                 return false;
             }
-            session_logf(session, "fingerprint_local_ready");
+            session->fingerprint_enabled = true;
+            uint8_t payload[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+            if (netplay_fingerprint_payload_write(
+                    payload, &session->local_fingerprint) !=
+                NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
+                session_reject_code(session, NETPLAY_REJECT_OTHER,
+                                    "huella invalida");
+                return false;
+            }
+            if (!session_send_message(session, NETPLAY_MSG_FINGERPRINT, payload,
+                                      NETPLAY_FINGERPRINT_PAYLOAD_SIZE)) {
+                if (!netplay_peer_is_connected(session->remote_peer)) {
+                    session_note_connection_lost(session);
+                    return false;
+                }
+                return true;
+            }
+            session->local_fingerprint_sent = true;
+            session_logf(session, "fingerprint_sent");
         } else {
-            session->fingerprint_sent = true;
-            session->fingerprint_checked = true;
+            session->fingerprint_enabled = false;
+            session->local_fingerprint_sent = true;
+            session->fingerprint_base_checked = true;
+            session->fingerprint_base_ok = true;
+            session->profile_ok = true;
             session_logf(session, "fingerprint_skipped");
         }
     }
-    if (!session->fingerprint_sent && callbacks->get_fingerprint) {
-        uint8_t payload[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-        if (netplay_fingerprint_payload_write(payload,
-                                              session->local_fingerprint) ==
-            NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
-            if (session_send_message(session, NETPLAY_MSG_FINGERPRINT, payload,
-                                     NETPLAY_FINGERPRINT_PAYLOAD_SIZE)) {
-                session->fingerprint_sent = true;
-                session_logf(session, "fingerprint_sent");
-            } else if (!netplay_peer_is_connected(session->remote_peer)) {
-                session_note_connection_lost(session);
+
+    if (session->fingerprint_enabled && session->local_fingerprint_sent &&
+        session->remote_fingerprint_received) {
+        if (!session->fingerprint_base_checked) {
+            const netplay_fingerprint &local = session->local_fingerprint;
+            const netplay_fingerprint &remote = session->remote_fingerprint;
+            if (remote.protocol != local.protocol) {
+                session_logf(session, "fingerprint_mismatch field=protocol");
+                session_reject_code(session, NETPLAY_REJECT_PROTOCOL,
+                                    "version de protocolo distinta");
                 return false;
+            }
+            if (strncmp(remote.app, local.app, NETPLAY_APP_VERSION_MAX) != 0) {
+                session_logf(session, "fingerprint_mismatch field=app");
+                session_reject_code(session, NETPLAY_REJECT_APP,
+                                    "version de la aplicacion distinta");
+                return false;
+            }
+            if (memcmp(remote.core, local.core,
+                       NETPLAY_FINGERPRINT_HASH_SIZE) != 0) {
+                session_logf(session, "fingerprint_mismatch field=core");
+                session_reject_code(session, NETPLAY_REJECT_CORE,
+                                    "compilacion del core distinta");
+                return false;
+            }
+            if (memcmp(remote.content, local.content,
+                       NETPLAY_FINGERPRINT_HASH_SIZE) != 0) {
+                session_logf(session, "fingerprint_mismatch field=content");
+                session_reject_code(session, NETPLAY_REJECT_ROM,
+                                    "ROM distinta");
+                return false;
+            }
+            if (memcmp(remote.bios, local.bios,
+                       NETPLAY_FINGERPRINT_HASH_SIZE) != 0) {
+                session_logf(session, "fingerprint_mismatch field=bios");
+                session_reject_code(session, NETPLAY_REJECT_BIOS,
+                                    "BIOS distinta");
+                return false;
+            }
+            session->fingerprint_base_checked = true;
+            session->fingerprint_base_ok = true;
+            session_logf(session, "fingerprint_ok");
+        }
+
+        if (memcmp(session->local_fingerprint.profile,
+                   session->remote_fingerprint.profile,
+                   NETPLAY_FINGERPRINT_HASH_SIZE) == 0) {
+            if (!session->profile_ok) {
+                session->profile_ok = true;
+                session_logf(session, "profile_same");
+            }
+        } else if (session->local_peer == NETPLAY_PEER_HOST) {
+            if (!session->local_profile_sent) {
+                uint8_t serialized[NETPLAY_PROFILE_MAX];
+                size_t length = 0;
+                if (!callbacks->get_profile ||
+                    !callbacks->get_profile(serialized, sizeof(serialized),
+                                            &length) ||
+                    length > sizeof(serialized)) {
+                    session_logf(session, "profile_send_failed");
+                    session_reject_code(session, NETPLAY_REJECT_PROFILE,
+                                        "no se pudo obtener el perfil");
+                    return false;
+                }
+                uint8_t payload[NETPLAY_PROFILE_PAYLOAD_MAX];
+                memcpy(payload, session->local_fingerprint.profile,
+                       NETPLAY_PROFILE_PREFIX_SIZE);
+                if (length > 0) {
+                    memcpy(payload + NETPLAY_PROFILE_PREFIX_SIZE, serialized,
+                           length);
+                }
+                const size_t total = NETPLAY_PROFILE_PREFIX_SIZE + length;
+                if (!session_send_message(session, NETPLAY_MSG_PROFILE, payload,
+                                          total)) {
+                    if (!netplay_peer_is_connected(session->remote_peer)) {
+                        session_note_connection_lost(session);
+                        return false;
+                    }
+                    return true;
+                }
+                session->local_profile_sent = true;
+                session_logf(session, "profile_sent bytes=%u",
+                             (unsigned)length);
+            }
+            if (!session->profile_ok) {
+                session->profile_ok = true;
+                session_logf(session, "profile_ready");
+            }
+        } else {
+            if (session->remote_profile_received && !session->profile_ok) {
+                if (session->profile_payload_len < NETPLAY_PROFILE_PREFIX_SIZE ||
+                    memcmp(session->profile_payload,
+                           session->remote_fingerprint.profile,
+                           NETPLAY_PROFILE_PREFIX_SIZE) != 0) {
+                    session_logf(session, "profile_hash_mismatch");
+                    session_reject_code(session, NETPLAY_REJECT_PROFILE,
+                                        "el perfil recibido no coincide con la huella");
+                    return false;
+                }
+                const uint8_t *data =
+                    session->profile_payload + NETPLAY_PROFILE_PREFIX_SIZE;
+                const size_t length =
+                    session->profile_payload_len - NETPLAY_PROFILE_PREFIX_SIZE;
+                if (callbacks->apply_profile &&
+                    !callbacks->apply_profile(data, length)) {
+                    session_logf(session, "profile_apply_failed");
+                    session_reject_code(session, NETPLAY_REJECT_PROFILE,
+                                        "no se pudo guardar o aplicar el perfil");
+                    return false;
+                }
+                session->profile_ok = true;
+                session_logf(session, "profile_applied bytes=%u",
+                             (unsigned)length);
             }
         }
     }
-    if (session->fingerprint_sent && session->fingerprint_received &&
-        !session->fingerprint_checked) {
-        if (memcmp(session->local_fingerprint, session->remote_fingerprint,
-                   NETPLAY_FINGERPRINT_PAYLOAD_SIZE) != 0) {
-            session_logf(session, "fingerprint_mismatch");
-            session_reject(session, "fingerprint_mismatch");
+
+    bool ready = session->local_auth_sent && session->auth_ok;
+    if (session->fingerprint_enabled) {
+        ready = ready && session->fingerprint_base_checked &&
+                session->fingerprint_base_ok && session->profile_ok;
+    }
+    if (ready && !session->local_ready_sent) {
+        if (session_send_message(session, NETPLAY_MSG_READY, NULL, 0)) {
+            session->local_ready_sent = true;
+            session_logf(session, "ready_sent");
+        } else if (!netplay_peer_is_connected(session->remote_peer)) {
+            session_note_connection_lost(session);
             return false;
         }
-        session->fingerprint_checked = true;
-        session_logf(session, "fingerprint_ok");
     }
     return true;
 }
@@ -785,14 +942,63 @@ static void process_session_message(netplay_session *session, netplay_msg_type t
             session_logf(session, "handshake_received");
             break;
         case NETPLAY_MSG_FINGERPRINT: {
-            uint8_t fp[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-            if (netplay_fingerprint_payload_read(payload, payload_len, fp)) {
-                memcpy(session->remote_fingerprint, fp,
-                       sizeof(session->remote_fingerprint));
-                session->fingerprint_received = true;
+            netplay_fingerprint fp;
+            if (netplay_fingerprint_payload_read(payload, payload_len, &fp)) {
+                session->remote_fingerprint = fp;
+                session->remote_fingerprint_received = true;
                 session_logf(session, "fingerprint_received");
             } else {
                 session_logf(session, "bad_fingerprint_payload len=%u",
+                             (unsigned)payload_len);
+            }
+            break;
+        }
+        case NETPLAY_MSG_PROFILE: {
+            if (payload_len > NETPLAY_PROFILE_PAYLOAD_MAX) {
+                session_logf(session, "profile_payload_too_large len=%u",
+                             (unsigned)payload_len);
+                session_reject_code(session, NETPLAY_REJECT_PROFILE,
+                                    "perfil demasiado grande");
+                return;
+            }
+            if (payload_len > 0 && payload) {
+                memcpy(session->profile_payload, payload, payload_len);
+            }
+            session->profile_payload_len = payload_len;
+            session->remote_profile_received = true;
+            session_logf(session, "profile_received bytes=%u",
+                         (unsigned)payload_len);
+            break;
+        }
+        case NETPLAY_MSG_AUTH: {
+            uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE];
+            if (netplay_auth_payload_read(payload, payload_len, hash)) {
+                memcpy(session->remote_password, hash, sizeof(hash));
+                session->remote_auth_received = true;
+                session_logf(session, "auth_received");
+            } else {
+                session_logf(session, "bad_auth_payload len=%u",
+                             (unsigned)payload_len);
+            }
+            break;
+        }
+        case NETPLAY_MSG_REJECT: {
+            uint8_t code = 0;
+            char text[NETPLAY_REJECT_TEXT_MAX + 1];
+            if (netplay_reject_payload_read(payload, payload_len, &code, text)) {
+                session->remote_rejected = true;
+                session->sync_rejected = true;
+                session->reject_code = code;
+                snprintf(session->reject_reason, sizeof(session->reject_reason),
+                         "%s", text);
+                if (session->state != NETPLAY_SESSION_OFF) {
+                    session->state = NETPLAY_SESSION_CLOSING;
+                    netplay_set_state(NETPLAY_STATE_CLOSING);
+                }
+                session_logf(session, "remote_reject code=%u reason=%s",
+                             (unsigned)code, text);
+            } else {
+                session_logf(session, "bad_reject_payload len=%u",
                              (unsigned)payload_len);
             }
             break;
@@ -1026,10 +1232,16 @@ static void process_transport(netplay_session *session)
                 }
             }
         }
-        if (!session->local_ready_sent) {
-            if (session_send_message(session, NETPLAY_MSG_READY, NULL, 0)) {
-                session->local_ready_sent = true;
-                session_logf(session, "ready_sent");
+        if (!session->local_auth_sent) {
+            uint8_t authPayload[NETPLAY_AUTH_PAYLOAD_SIZE];
+            if (netplay_auth_payload_write(authPayload,
+                                           session->local_password) ==
+                NETPLAY_AUTH_PAYLOAD_SIZE) {
+                if (session_send_message(session, NETPLAY_MSG_AUTH, authPayload,
+                                         NETPLAY_AUTH_PAYLOAD_SIZE)) {
+                    session->local_auth_sent = true;
+                    session_logf(session, "auth_sent");
+                }
             }
         }
         if (!session->local_controls_sent) {
@@ -1406,6 +1618,11 @@ bool netplay_session_init(netplay_session *session, const netplay_config *config
     session->local_controls_flags = 0;
     session->forced_delay = -1;
     session->last_auto_delay_sent = -1;
+    session->has_password = config->has_password;
+    if (config->has_password) {
+        memcpy(session->local_password, config->password_hash,
+               sizeof(session->local_password));
+    }
     session->ports = 2;
     session->gamepads = 1;
     session->controls_flags = 0;
@@ -1475,21 +1692,19 @@ bool netplay_session_frame(netplay_session *session,
 
     if (session->state == NETPLAY_SESSION_CONNECTING ||
         session->state == NETPLAY_SESSION_SYNCING) {
-        if (!session_update_fingerprint(session, callbacks)) {
+        if (!session_process_handshake(session, callbacks)) {
             return false;
         }
         if (session->state == NETPLAY_SESSION_CONNECTING &&
             session->local_peer == NETPLAY_PEER_HOST &&
-            session->local_ready_sent && session->remote_ready &&
-            session->fingerprint_checked) {
+            session->local_ready_sent && session->remote_ready) {
             session->state = NETPLAY_SESSION_SYNCING;
             netplay_set_state(NETPLAY_STATE_SYNCING);
         }
 
         if (session->local_peer == NETPLAY_PEER_HOST) {
             if (!session->join_transfer) {
-                if (!session->local_ready_sent || !session->remote_ready ||
-                    !session->fingerprint_checked) {
+                if (!session->local_ready_sent || !session->remote_ready) {
                     return true;
                 }
             }

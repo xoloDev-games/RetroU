@@ -51,6 +51,8 @@ public:
     void unloadGame();
     bool loadSram();
     bool saveSram();
+    bool copySram(std::vector<uint8_t> &out) const;
+    bool restoreSram(const std::vector<uint8_t> &data);
     bool saveState(const std::string &path);
     bool loadState(const std::string &path);
     void runFrame();
@@ -64,6 +66,7 @@ public:
     size_t framePitch() const { return frame_pitch_; }
     uint32_t pixelFormat() const { return pixel_format_; }
     void setSaveDirectory(const std::string &path) { save_directory_ = path; }
+    const std::string &saveDirectory() const { return save_directory_; }
     void setSystemDirectory(const std::string &path) { system_directory_ = path; }
     void setContentSystem(const std::string &system) { content_system_ = system; }
     void setContentDriver(const std::string &driver) { content_driver_ = driver; }

@@ -292,23 +292,105 @@ bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
 
 /* ---- fingerprint payload ---- */
 
-size_t netplay_fingerprint_payload_write(uint8_t *out,
-    const uint8_t data[NETPLAY_FINGERPRINT_PAYLOAD_SIZE])
+void netplay_fingerprint_reset(netplay_fingerprint *fingerprint)
 {
-    if (!out || !data) {
+    if (fingerprint) {
+        memset(fingerprint, 0, sizeof(*fingerprint));
+    }
+}
+
+size_t netplay_fingerprint_payload_write(uint8_t *out,
+    const netplay_fingerprint *fingerprint)
+{
+    if (!out || !fingerprint) {
         return 0;
     }
-    memcpy(out, data, NETPLAY_FINGERPRINT_PAYLOAD_SIZE);
+    out[0] = static_cast<uint8_t>(fingerprint->protocol & 0xFFu);
+    out[1] = static_cast<uint8_t>((fingerprint->protocol >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>(fingerprint->flags & 0xFFu);
+    out[3] = static_cast<uint8_t>((fingerprint->flags >> 8) & 0xFFu);
+    memcpy(out + 4, fingerprint->app, NETPLAY_APP_VERSION_MAX);
+    memcpy(out + 20, fingerprint->core, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(out + 36, fingerprint->content, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(out + 52, fingerprint->bios, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(out + 68, fingerprint->profile, NETPLAY_FINGERPRINT_HASH_SIZE);
     return NETPLAY_FINGERPRINT_PAYLOAD_SIZE;
 }
 
 bool netplay_fingerprint_payload_read(const uint8_t *payload, size_t len,
-    uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE])
+    netplay_fingerprint *fingerprint)
 {
-    if (!payload || !out || len < NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
+    if (!payload || !fingerprint || len != NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
         return false;
     }
-    memcpy(out, payload, NETPLAY_FINGERPRINT_PAYLOAD_SIZE);
+    memset(fingerprint, 0, sizeof(*fingerprint));
+    fingerprint->protocol = static_cast<uint16_t>(payload[0]) |
+                            static_cast<uint16_t>(
+                                static_cast<uint16_t>(payload[1]) << 8);
+    fingerprint->flags = static_cast<uint16_t>(payload[2]) |
+                         static_cast<uint16_t>(
+                             static_cast<uint16_t>(payload[3]) << 8);
+    memcpy(fingerprint->app, payload + 4, NETPLAY_APP_VERSION_MAX);
+    fingerprint->app[NETPLAY_APP_VERSION_MAX - 1] = '\0';
+    memcpy(fingerprint->core, payload + 20, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(fingerprint->content, payload + 36, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(fingerprint->bios, payload + 52, NETPLAY_FINGERPRINT_HASH_SIZE);
+    memcpy(fingerprint->profile, payload + 68, NETPLAY_FINGERPRINT_HASH_SIZE);
+    return true;
+}
+
+/* ---- auth payload ---- */
+
+size_t netplay_auth_payload_write(uint8_t *out,
+    const uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE])
+{
+    if (!out || !hash) {
+        return 0;
+    }
+    memcpy(out, hash, NETPLAY_AUTH_PAYLOAD_SIZE);
+    return NETPLAY_AUTH_PAYLOAD_SIZE;
+}
+
+bool netplay_auth_payload_read(const uint8_t *payload, size_t len,
+    uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE])
+{
+    if (!payload || !hash || len != NETPLAY_AUTH_PAYLOAD_SIZE) {
+        return false;
+    }
+    memcpy(hash, payload, NETPLAY_AUTH_PAYLOAD_SIZE);
+    return true;
+}
+
+/* ---- reject payload ---- */
+
+size_t netplay_reject_payload_write(uint8_t *out, uint8_t code,
+    const char *text)
+{
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, NETPLAY_REJECT_PAYLOAD_SIZE);
+    out[0] = code;
+    out[1] = 0;
+    if (text) {
+        size_t length = strlen(text);
+        if (length > NETPLAY_REJECT_TEXT_MAX) {
+            length = NETPLAY_REJECT_TEXT_MAX;
+        }
+        memcpy(out + 2, text, length);
+    }
+    return NETPLAY_REJECT_PAYLOAD_SIZE;
+}
+
+bool netplay_reject_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *code, char text[NETPLAY_REJECT_TEXT_MAX + 1])
+{
+    if (!payload || !code || !text || len != NETPLAY_REJECT_PAYLOAD_SIZE) {
+        return false;
+    }
+    *code = payload[0];
+    memcpy(text, payload + 2, NETPLAY_REJECT_TEXT_MAX);
+    text[NETPLAY_REJECT_TEXT_MAX] = '\0';
     return true;
 }
 

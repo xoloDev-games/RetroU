@@ -15,9 +15,20 @@ aviso visible Conectando/Sincronizando/Juego en pausa. Pruebas host en verde
 confirmado en Wii U WUHB/Aroma vs Cemu (2026-12-21): rechazo SMB3/SMB2 por
 huella, sesión SMB3 con sync de 13837 bytes/14 trozos, retardo automático 3,
 controles 2/2, unión en caliente en frame 300 y expulsión; sin desync/stall.
-Queda pendiente SNES, force_delay, perfil distinto y paquete corrupto. No
-incluye perfil 2.5 de envío de opciones/trucos, recuperación automática de
-desync (2.13) ni UI de sala.
+Queda pendiente SNES, force_delay, perfil distinto y paquete corrupto.
+
+Fases 2.5–4 implementadas el mismo día (protocolo v3): perfil host→guest
+(`PROFILE`, hash en fingerprint, guardado/applicación online), contraseña por
+sala (`AUTH` SHA-256), `REJECT` con motivo legible, persistencia online de SRAM
+(`saves/<sys>/online/<hash>/`, seed desde local, checkpoints 30 s en frames
+confirmados, escritor asíncrono, flush/cierre, commit local con rotación de 3
+respaldos), y UI en la app: `ZL` Partida online (crear/unirse con puerto,
+contraseña y teclado en pantalla; recientes), diálogo SRAM del guest, menú del
+cliente sin pausa con entrada neutral, menú rápido del host con expulsar/cerrar,
+lista blanca de opciones (control permitido), HUD ping/retardo/jugadores y
+banner de errores. Pruebas host: formato 16/16, sesión 10 escenarios, identidad
+y persistencia OK; NES/SNES/GBA/Atari compilan y NES/SNES staged. Fase 5
+(UPnP/NAT-PMP) no implementada; pendiente validación física (`NET-4`).
 
 ## Netplay — 2026-12-20
 

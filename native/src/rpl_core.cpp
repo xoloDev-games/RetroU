@@ -1264,6 +1264,30 @@ bool RplCore::loadSram()
     return true;
 }
 
+bool RplCore::copySram(std::vector<uint8_t> &out) const
+{
+    out.clear();
+    if (!get_memory_data_ || !get_memory_size_) return false;
+    const size_t size = get_memory_size_(RETRO_MEMORY_SAVE_RAM);
+    if (size == 0) return false;
+    const uint8_t *data = static_cast<const uint8_t *>(
+        get_memory_data_(RETRO_MEMORY_SAVE_RAM));
+    if (!data) return false;
+    out.assign(data, data + size);
+    return true;
+}
+
+bool RplCore::restoreSram(const std::vector<uint8_t> &data)
+{
+    if (!get_memory_data_ || !get_memory_size_) return false;
+    const size_t size = get_memory_size_(RETRO_MEMORY_SAVE_RAM);
+    if (size == 0 || data.size() != size) return false;
+    void *target = get_memory_data_(RETRO_MEMORY_SAVE_RAM);
+    if (!target) return false;
+    memcpy(target, data.data(), size);
+    return true;
+}
+
 bool RplCore::saveSram()
 {
     if (!get_memory_data_ || !get_memory_size_) return false;

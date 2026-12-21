@@ -49,6 +49,8 @@ typedef struct {
     const char *host_ip;
     int host_port;
     int input_delay;
+    bool has_password;
+    uint8_t password_hash[32];
 } netplay_config;
 
 /*

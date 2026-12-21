@@ -1,14 +1,17 @@
 /*
- * netplay_identity.cpp - Fase 2 huella de conexion y cache de hashes
+ * netplay_identity.cpp - Fase 2/2.5 huella de conexion y cache de hashes
  */
 
 #include "netplay_identity.hpp"
+#include "netplay_profile.hpp"
 #include "rom_settings.hpp"
 
 #include <mbedtls/sha256.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -30,16 +33,6 @@ std::string toHex(const uint8_t *data, size_t size)
         result[i * 2 + 1] = digits[data[i] & 0x0F];
     }
     return result;
-}
-
-std::string sha256String(const std::string &data)
-{
-    uint8_t digest[32];
-    if (mbedtls_sha256_ret(reinterpret_cast<const unsigned char *>(data.data()),
-                           data.size(), digest, 0) != 0) {
-        return std::string();
-    }
-    return toHex(digest, sizeof(digest));
 }
 
 uint64_t pathKey(const std::string &path)
@@ -73,6 +66,28 @@ bool validHex64(const std::string &value)
         if (!digit && !lower) {
             return false;
         }
+    }
+    return true;
+}
+
+bool bytesFromHex(const std::string &value, uint8_t *out, size_t outSize)
+{
+    if (!out || value.size() < outSize * 2) {
+        return false;
+    }
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i < outSize; ++i) {
+        const int hi = nibble(value[i * 2]);
+        const int lo = nibble(value[i * 2 + 1]);
+        if (hi < 0 || lo < 0) {
+            return false;
+        }
+        out[i] = static_cast<uint8_t>((hi << 4) | lo);
     }
     return true;
 }
@@ -167,6 +182,43 @@ std::string hex(const uint8_t *data, size_t size)
     return toHex(data, size);
 }
 
+std::string sha256Bytes(const void *data, size_t size)
+{
+    uint8_t digest[32];
+    if (!sha256Digest(data, size, digest)) {
+        return std::string();
+    }
+    return toHex(digest, sizeof(digest));
+}
+
+bool sha256Digest(const void *data, size_t size, uint8_t out[32])
+{
+    static const uint8_t empty = 0;
+    if (!out || (size > 0 && !data)) {
+        return false;
+    }
+    return mbedtls_sha256_ret(
+               reinterpret_cast<const unsigned char *>(data ? data : &empty),
+               size, out, 0) == 0;
+}
+
+bool hexToBytes(const std::string &hex, uint8_t *out, size_t outSize)
+{
+    return bytesFromHex(hex, out, outSize);
+}
+
+bool hashPrefix16(const void *data, size_t size, uint8_t out[16])
+{
+    if (!out) {
+        return false;
+    }
+    const std::string full = sha256Bytes(data, size);
+    if (!validHex64(full)) {
+        return false;
+    }
+    return bytesFromHex(full, out, 16);
+}
+
 bool sha256File(const std::string &path, std::string &hash, std::string &error)
 {
     hash.clear();
@@ -237,7 +289,6 @@ bool cachedContentHash(const std::string &cachePath, const std::string &romPath,
     entry.mtime = static_cast<long long>(info.st_mtime);
     entry.sha256 = hash;
     entries[key] = entry;
-    std::string saveError;
     if (!saveCache(cachePath, entries)) {
         /* La cache es una optimizacion; no invalida una ROM ya verificada. */
         error = "no se pudo guardar la cache de hashes";
@@ -247,44 +298,40 @@ bool cachedContentHash(const std::string &cachePath, const std::string &romPath,
 
 std::string profileHash(const std::map<std::string, std::string> &profile)
 {
-    std::string canonical = "retrou-netplay-profile-v1\n";
-    for (const auto &entry : profile) {
-        canonical += std::to_string(entry.first.size());
-        canonical += ':';
-        canonical += entry.first;
-        canonical += '=';
-        canonical += std::to_string(entry.second.size());
-        canonical += ':';
-        canonical += entry.second;
-        canonical += '\n';
-    }
-    return sha256String(canonical);
+    const std::string serialized = netplay_profile::serialize(profile);
+    return netplay_profile::hash(
+        reinterpret_cast<const uint8_t *>(serialized.data()),
+        serialized.size());
 }
 
-bool buildFingerprint(const FingerprintInput &input, uint8_t out[32])
+bool buildFingerprint(const FingerprintInput &input,
+                      netplay_fingerprint *out)
 {
-    if (!out || input.contentHash.empty()) {
+    if (!out) {
         return false;
     }
-    std::string canonical = "retrou-netplay-fingerprint-v1\n";
-    auto append = [&](const char *name, const std::string &value) {
-        canonical += name;
-        canonical += '=';
-        canonical += std::to_string(value.size());
-        canonical += ':';
-        canonical += value;
-        canonical += '\n';
-    };
-    append("app", input.appVersion);
-    append("protocol", input.protocolVersion);
-    append("system", input.system);
-    append("core", input.coreName + "@" + input.coreVersion);
-    append("content", input.contentHash);
-    append("bios", input.biosId);
-    append("profile", profileHash(input.profile));
-    if (mbedtls_sha256_ret(
-            reinterpret_cast<const unsigned char *>(canonical.data()),
-            canonical.size(), out, 0) != 0) {
+    netplay_fingerprint_reset(out);
+    out->protocol = static_cast<uint16_t>(std::strtoul(
+        input.protocolVersion.c_str(), nullptr, 10));
+    const size_t appLen = std::min(input.appVersion.size(),
+                                   static_cast<size_t>(NETPLAY_APP_VERSION_MAX - 1));
+    memcpy(out->app, input.appVersion.data(), appLen);
+    out->app[appLen] = '\0';
+
+    const std::string coreText = input.coreName + "@" + input.coreVersion;
+    if (!hashPrefix16(coreText.data(), coreText.size(), out->core)) {
+        return false;
+    }
+    if (!bytesFromHex(input.contentHash, out->content,
+                      NETPLAY_FINGERPRINT_HASH_SIZE)) {
+        return false;
+    }
+    const std::string biosText = input.biosId.empty() ? "none" : input.biosId;
+    if (!hashPrefix16(biosText.data(), biosText.size(), out->bios)) {
+        return false;
+    }
+    const std::string serialized = netplay_profile::serialize(input.profile);
+    if (!hashPrefix16(serialized.data(), serialized.size(), out->profile)) {
         return false;
     }
     return true;

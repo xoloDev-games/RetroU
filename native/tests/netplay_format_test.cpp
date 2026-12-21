@@ -265,29 +265,71 @@ static bool test_payload_read_truncated(void)
 }
 
 /*
- * Fase 2: fingerprint de 32 bytes ida y vuelta.
+ * Fase 2.5: fingerprint estructurado ida y vuelta.
  */
 static bool test_fingerprint_payload(void)
 {
-    uint8_t input[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-    uint8_t payload[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-    uint8_t output[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-    for (int i = 0; i < NETPLAY_FINGERPRINT_PAYLOAD_SIZE; ++i) {
-        input[i] = (uint8_t)(0xA0 + i);
+    netplay_fingerprint input;
+    netplay_fingerprint_reset(&input);
+    input.protocol = NETPLAY_PROTOCOL_VERSION;
+    input.flags = 0x1234;
+    strcpy(input.app, "0.10.1");
+    for (int i = 0; i < NETPLAY_FINGERPRINT_HASH_SIZE; ++i) {
+        input.core[i] = (uint8_t)(0x10 + i);
+        input.content[i] = (uint8_t)(0x20 + i);
+        input.bios[i] = (uint8_t)(0x30 + i);
+        input.profile[i] = (uint8_t)(0x40 + i);
     }
-    if (netplay_fingerprint_payload_write(payload, input) !=
+    uint8_t payload[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    netplay_fingerprint output;
+    if (netplay_fingerprint_payload_write(payload, &input) !=
         NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
         return false;
     }
-    if (!netplay_fingerprint_payload_read(payload, sizeof(payload), output)) {
+    if (!netplay_fingerprint_payload_read(payload, sizeof(payload), &output)) {
         return false;
     }
-    if (memcmp(input, output, sizeof(input)) != 0) {
+    if (output.protocol != input.protocol || output.flags != input.flags ||
+        strcmp(output.app, input.app) != 0 ||
+        memcmp(output.core, input.core, NETPLAY_FINGERPRINT_HASH_SIZE) != 0 ||
+        memcmp(output.content, input.content, NETPLAY_FINGERPRINT_HASH_SIZE) != 0 ||
+        memcmp(output.bios, input.bios, NETPLAY_FINGERPRINT_HASH_SIZE) != 0 ||
+        memcmp(output.profile, input.profile, NETPLAY_FINGERPRINT_HASH_SIZE) != 0) {
         return false;
     }
-    return !netplay_fingerprint_payload_read(payload,
-                                             NETPLAY_FINGERPRINT_PAYLOAD_SIZE - 1,
-                                             output);
+    return !netplay_fingerprint_payload_read(
+        payload, NETPLAY_FINGERPRINT_PAYLOAD_SIZE - 1, &output);
+}
+
+/*
+ * Fase 2.5/4: auth y reject con motivo.
+ */
+static bool test_auth_reject_payloads(void)
+{
+    uint8_t hash[NETPLAY_AUTH_PAYLOAD_SIZE];
+    uint8_t payload[NETPLAY_REJECT_PAYLOAD_SIZE];
+    for (int i = 0; i < NETPLAY_AUTH_PAYLOAD_SIZE; ++i) {
+        hash[i] = (uint8_t)(i * 3 + 1);
+    }
+    uint8_t outHash[NETPLAY_AUTH_PAYLOAD_SIZE];
+    if (netplay_auth_payload_write(payload, hash) != NETPLAY_AUTH_PAYLOAD_SIZE ||
+        !netplay_auth_payload_read(payload, NETPLAY_AUTH_PAYLOAD_SIZE, outHash) ||
+        memcmp(hash, outHash, sizeof(hash)) != 0) {
+        return false;
+    }
+    if (netplay_reject_payload_write(payload, NETPLAY_REJECT_ROM,
+                                     "ROM distinta") !=
+        NETPLAY_REJECT_PAYLOAD_SIZE) {
+        return false;
+    }
+    uint8_t code = 0;
+    char text[NETPLAY_REJECT_TEXT_MAX + 1];
+    if (!netplay_reject_payload_read(payload, NETPLAY_REJECT_PAYLOAD_SIZE,
+                                     &code, text) ||
+        code != NETPLAY_REJECT_ROM || strcmp(text, "ROM distinta") != 0) {
+        return false;
+    }
+    return true;
 }
 
 /*
@@ -456,6 +498,7 @@ int main(void)
     RUN_TEST("payload valido", test_payload_read_valid);
     RUN_TEST("payload truncado", test_payload_read_truncated);
     RUN_TEST("fingerprint Fase 2", test_fingerprint_payload);
+    RUN_TEST("auth/reject Fase 2.5", test_auth_reject_payloads);
     RUN_TEST("sync start/end Fase 2", test_sync_start_end_payloads);
     RUN_TEST("sync chunk Fase 2", test_sync_chunk_payload);
     RUN_TEST("controles/retardo/union Fase 2", test_phase2_control_payloads);

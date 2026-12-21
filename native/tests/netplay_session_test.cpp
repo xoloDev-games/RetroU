@@ -28,6 +28,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <string>
 
 #include "netplay_session.hpp"
 #include "netplay_delay.hpp"
@@ -53,7 +54,10 @@ enum FakeScenario {
     SCENARIO_ROLLBACK,
     SCENARIO_DESYNC,
     SCENARIO_JOIN,
-    SCENARIO_KICK
+    SCENARIO_KICK,
+    SCENARIO_PROFILE,
+    SCENARIO_PASSWORD_OK,
+    SCENARIO_PASSWORD_BAD
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
@@ -76,6 +80,10 @@ static int g_sync_applied_count = 0;
 static bool g_log_join = false;
 static bool g_log_local_kick = false;
 static bool g_log_remote_kick = false;
+static bool g_log_profile_sent = false;
+static bool g_log_profile_applied = false;
+static bool g_log_auth_ok = false;
+static std::string g_appliedProfile;
 
 static unsigned long now_ms(void)
 {
@@ -187,6 +195,37 @@ static void fake_core_reset(void)
     memset(g_state, 0, sizeof(g_state));
 }
 
+static bool fake_get_fingerprint(netplay_fingerprint *out)
+{
+    if (!out) return false;
+    netplay_fingerprint_reset(out);
+    out->protocol = NETPLAY_PROTOCOL_VERSION;
+    strcpy(out->app, "0.10.1");
+    memset(out->core, 0x11, sizeof(out->core));
+    memset(out->content, 0x22, sizeof(out->content));
+    memset(out->bios, 0x33, sizeof(out->bios));
+    memset(out->profile, g_role == NETPLAY_PEER_HOST ? 0xAA : 0xBB,
+           sizeof(out->profile));
+    return true;
+}
+
+static bool fake_get_profile(uint8_t *out, size_t out_cap, size_t *out_len)
+{
+    const char *text = g_role == NETPLAY_PEER_HOST ? "ram=ff\n" : "ram=00\n";
+    const size_t len = strlen(text);
+    if (!out || !out_len || len > out_cap) return false;
+    memcpy(out, text, len);
+    *out_len = len;
+    return true;
+}
+
+static bool fake_apply_profile(const uint8_t *data, size_t len)
+{
+    if (!data && len > 0) return false;
+    g_appliedProfile.assign(reinterpret_cast<const char *>(data), len);
+    return true;
+}
+
 static size_t fake_core_serialize_size(void)
 {
     return FAKE_STATE_SIZE;
@@ -231,6 +270,9 @@ static void test_logger(const char *message)
         strstr(message, "join_state_captured")) g_log_join = true;
     if (strstr(message, "local_kick")) g_log_local_kick = true;
     if (strstr(message, "remote_kick")) g_log_remote_kick = true;
+    if (strstr(message, "profile_sent")) g_log_profile_sent = true;
+    if (strstr(message, "profile_applied")) g_log_profile_applied = true;
+    if (strstr(message, "auth_ok")) g_log_auth_ok = true;
 }
 
 static FakeScenario parse_scenario(const char *name)
@@ -239,6 +281,9 @@ static FakeScenario parse_scenario(const char *name)
     if (name && strcmp(name, "desync") == 0) return SCENARIO_DESYNC;
     if (name && strcmp(name, "join") == 0) return SCENARIO_JOIN;
     if (name && strcmp(name, "kick") == 0) return SCENARIO_KICK;
+    if (name && strcmp(name, "profile") == 0) return SCENARIO_PROFILE;
+    if (name && strcmp(name, "password") == 0) return SCENARIO_PASSWORD_OK;
+    if (name && strcmp(name, "password_bad") == 0) return SCENARIO_PASSWORD_BAD;
     return SCENARIO_NORMAL;
 }
 
@@ -258,6 +303,10 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     g_log_join = false;
     g_log_local_kick = false;
     g_log_remote_kick = false;
+    g_log_profile_sent = false;
+    g_log_profile_applied = false;
+    g_log_auth_ok = false;
+    g_appliedProfile.clear();
     memset(g_record_local, 0, sizeof(g_record_local));
     memset(g_record_remote, 0, sizeof(g_record_remote));
     memset(g_record_valid, 0, sizeof(g_record_valid));
@@ -274,6 +323,14 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     config.host_ip = "127.0.0.1";
     config.host_port = port;
     config.input_delay = delay;
+    if (scenario == SCENARIO_PASSWORD_OK) {
+        config.has_password = true;
+        memset(config.password_hash, 0x5A, sizeof(config.password_hash));
+    } else if (scenario == SCENARIO_PASSWORD_BAD) {
+        config.has_password = true;
+        memset(config.password_hash, role == NETPLAY_PEER_HOST ? 0x5A : 0xA5,
+               sizeof(config.password_hash));
+    }
 
     if (!netplay_init(&config)) {
         fprintf(stderr, "netplay_init fallo\n");
@@ -298,14 +355,20 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     callbacks.core_state_hash = fake_core_state_hash;
     callbacks.get_input = fake_get_input;
     callbacks.set_input = fake_set_input;
+    if (scenario == SCENARIO_PROFILE) {
+        callbacks.get_fingerprint = fake_get_fingerprint;
+        callbacks.get_profile = fake_get_profile;
+        callbacks.apply_profile = fake_apply_profile;
+    }
 
     const unsigned long start = now_ms();
     bool failed = false;
     bool join_sent = false;
     bool kick_sent = false;
     bool kick_end = false;
+    bool bad_end = false;
     while (now_ms() - start < 15000u) {
-        if (scenario != SCENARIO_KICK &&
+        if (scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD &&
             netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
             session.frame_count >= total_frames + 12 &&
             session.confirmed_count >= (uint32_t)total_frames) {
@@ -343,6 +406,10 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                 kick_end = true;
                 break;
             }
+            if (scenario == SCENARIO_PASSWORD_BAD) {
+                bad_end = true;
+                break;
+            }
             failed = true;
             fprintf(stderr, "netplay_session_frame devolvio false\n");
             break;
@@ -351,6 +418,10 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     }
     if (scenario == SCENARIO_KICK && !kick_end) {
         fprintf(stderr, "la expulsion no cerro la sesion\n");
+        failed = true;
+    }
+    if (scenario == SCENARIO_PASSWORD_BAD && !bad_end) {
+        fprintf(stderr, "contrasena incorrecta no cerro la sesion\n");
         failed = true;
     }
     if (failed) {
@@ -362,7 +433,7 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     /* Dar margen al par para terminar su bucle antes de cerrar la sesion. */
     sleep_ms(300);
     const uint32_t hash_slot = CHECK_HASH_FRAME % NETPLAY_SESSION_HASH_SLOTS;
-    if (scenario != SCENARIO_KICK) {
+    if (scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD) {
         const unsigned long hash_wait = now_ms();
         while (now_ms() - hash_wait < 2000u) {
             if (session.hash_compared[hash_slot] &&
@@ -386,29 +457,37 @@ static int run_peer(netplay_peer_id role, int port, int delay,
             fprintf(stderr, "guest no registro remote_kick\n");
             ok = false;
         }
+    } else if (scenario == SCENARIO_PASSWORD_BAD) {
+        if (session.reject_code != (uint8_t)NETPLAY_REJECT_PASSWORD) {
+            fprintf(stderr, "rechazo de contrasena esperado (code=%u reason=%s)\n",
+                    (unsigned)session.reject_code, session.reject_reason);
+            ok = false;
+        }
     } else if (session.frame_count < total_frames) {
         fprintf(stderr, "frame_count insuficiente: %d\n", session.frame_count);
         ok = false;
     }
-    if (effective_delay < NETPLAY_AUTO_DELAY_MIN ||
-        effective_delay > NETPLAY_MAX_DELAY) {
-        fprintf(stderr, "retardo automatico fuera de rango: %d\n", effective_delay);
-        ok = false;
-    }
-    if (role == NETPLAY_PEER_HOST) {
-        if (!session.sync_send_done) {
-            fprintf(stderr, "host no envio estado sincronizado\n");
+    if (scenario != SCENARIO_PASSWORD_BAD) {
+        if (effective_delay < NETPLAY_AUTO_DELAY_MIN ||
+            effective_delay > NETPLAY_MAX_DELAY) {
+            fprintf(stderr, "retardo automatico fuera de rango: %d\n", effective_delay);
             ok = false;
         }
-    } else {
-        if (!session.sync_applied) {
-            fprintf(stderr, "guest no aplico estado sincronizado\n");
+        if (role == NETPLAY_PEER_HOST) {
+            if (!session.sync_send_done) {
+                fprintf(stderr, "host no envio estado sincronizado\n");
+                ok = false;
+            }
+        } else {
+            if (!session.sync_applied) {
+                fprintf(stderr, "guest no aplico estado sincronizado\n");
+                ok = false;
+            }
+        }
+        if (!session.controls_negotiated) {
+            fprintf(stderr, "controles no negociados\n");
             ok = false;
         }
-    }
-    if (!session.controls_negotiated) {
-        fprintf(stderr, "controles no negociados\n");
-        ok = false;
     }
     if (scenario == SCENARIO_JOIN) {
         const bool sync_ok = role == NETPLAY_PEER_HOST
@@ -421,7 +500,23 @@ static int run_peer(netplay_peer_id role, int port, int delay,
             ok = false;
         }
     }
-    if (scenario != SCENARIO_KICK) {
+    if (scenario == SCENARIO_PROFILE) {
+        if (role == NETPLAY_PEER_HOST && !g_log_profile_sent) {
+            fprintf(stderr, "host no envio perfil\n");
+            ok = false;
+        }
+        if (role == NETPLAY_PEER_GUEST &&
+            (!g_log_profile_applied || g_appliedProfile != "ram=ff\n")) {
+            fprintf(stderr, "guest no aplico perfil del host (applied=%s)\n",
+                    g_appliedProfile.c_str());
+            ok = false;
+        }
+    }
+    if (scenario == SCENARIO_PASSWORD_OK && !g_log_auth_ok) {
+        fprintf(stderr, "contrasena correcta no aceptada\n");
+        ok = false;
+    }
+    if (scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD) {
         if (session.confirmed_count < (uint32_t)total_frames) {
             fprintf(stderr, "confirmed_count insuficiente: %u\n",
                     (unsigned)session.confirmed_count);
@@ -460,7 +555,8 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                                       : (uint32_t)total_frames;
     const netplay_peer_id other = role == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST
                                                            : NETPLAY_PEER_HOST;
-    if (scenario != SCENARIO_JOIN && scenario != SCENARIO_KICK) {
+    if (scenario != SCENARIO_JOIN && scenario != SCENARIO_KICK &&
+        scenario != SCENARIO_PASSWORD_BAD) {
         for (uint32_t frame = 0; frame < check_frames; ++frame) {
             if (!g_record_valid[frame]) {
                 fprintf(stderr, "frame %u no simulado\n", (unsigned)frame);
@@ -603,7 +699,10 @@ int main(int argc, char **argv)
         {"rollback remoto tardio", 2, "rollback"},
         {"desync inducido", 2, "desync"},
         {"union en caliente", 2, "join"},
-        {"expulsion del host", 2, "kick"}
+        {"expulsion del host", 2, "kick"},
+        {"perfil host a guest", 2, "profile"},
+        {"contrasena correcta", 2, "password"},
+        {"contrasena incorrecta", 2, "password_bad"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);

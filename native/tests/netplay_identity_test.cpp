@@ -105,29 +105,40 @@ int main(int argc, char **argv)
     input.contentHash = cached;
     input.biosId = "none";
     input.profile = profileA;
-    uint8_t fp1[32], fp2[32], fp3[32];
-    CHECK(buildFingerprint(input, fp1), "buildFingerprint correcto");
-    CHECK(buildFingerprint(input, fp2) && std::memcmp(fp1, fp2, 32) == 0,
+    netplay_fingerprint fp1, fp2, fp3;
+    CHECK(buildFingerprint(input, &fp1), "buildFingerprint correcto");
+    CHECK(fp1.protocol == 2 && std::strcmp(fp1.app, "0.10.1") == 0,
+          "fingerprint incluye protocolo y version de app");
+    CHECK(buildFingerprint(input, &fp2) &&
+          std::memcmp(&fp1, &fp2, sizeof(fp1)) == 0,
           "buildFingerprint determinista");
     FingerprintInput other = input;
     other.protocolVersion = "3";
-    CHECK(buildFingerprint(other, fp3) && std::memcmp(fp1, fp3, 32) != 0,
+    CHECK(buildFingerprint(other, &fp3) && fp1.protocol != fp3.protocol,
           "la version del protocolo forma parte de la huella");
     other = input;
     other.contentHash = changed;
-    CHECK(buildFingerprint(other, fp3) && std::memcmp(fp1, fp3, 32) != 0,
+    CHECK(buildFingerprint(other, &fp3) &&
+          std::memcmp(fp1.content, fp3.content,
+                      NETPLAY_FINGERPRINT_HASH_SIZE) != 0,
           "el hash del contenido forma parte de la huella");
     other = input;
     other.profile["fceumm_ramstate"] = "fill $00";
-    CHECK(buildFingerprint(other, fp3) && std::memcmp(fp1, fp3, 32) != 0,
+    CHECK(buildFingerprint(other, &fp3) &&
+          std::memcmp(fp1.profile, fp3.profile,
+                      NETPLAY_FINGERPRINT_HASH_SIZE) != 0,
           "el perfil forma parte de la huella");
     other = input;
     other.biosId = "other";
-    CHECK(buildFingerprint(other, fp3) && std::memcmp(fp1, fp3, 32) != 0,
+    CHECK(buildFingerprint(other, &fp3) &&
+          std::memcmp(fp1.bios, fp3.bios,
+                      NETPLAY_FINGERPRINT_HASH_SIZE) != 0,
           "la BIOS forma parte de la huella");
     other = input;
     other.coreVersion = "2.0";
-    CHECK(buildFingerprint(other, fp3) && std::memcmp(fp1, fp3, 32) != 0,
+    CHECK(buildFingerprint(other, &fp3) &&
+          std::memcmp(fp1.core, fp3.core,
+                      NETPLAY_FINGERPRINT_HASH_SIZE) != 0,
           "la compilacion del core forma parte de la huella");
 
     if (g_failures > 0) {

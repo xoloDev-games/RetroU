@@ -233,9 +233,8 @@ Verificación local 2026-12-21:
 - Pendiente de prueba en Wii U WUHB/Aroma: sync inicial, huella con ROM/core/
   perfil reales (incluido rechazo por ROM o perfil distinto), retardo automático
   y forzado con latencia real, controles, unión en caliente, expulsión y
-  rechazo de paquetes corruptos enviados a mano. El perfil 2.5 del plan
-  (envío de opciones/trucos del host al cliente y capa online) sigue fuera de
-  esta ronda.
+  rechazo de paquetes corruptos enviados a mano. La integración posterior de
+  Fases 2.5–4 se describe en la sección siguiente.
 
 ### Resultado de las pruebas en Wii U WUHB/Aroma (NES) — 2026-12-21
 
@@ -271,12 +270,95 @@ y `E:\retrou\logs\nes\retrou_rpx.log`, ambos con `build Dec 21 2026 12:13:37`.
 - **Pendiente de esta ronda:** `force_delay` en hardware, rechazo por perfil
   distinto, paquete corrupto manual y confirmación SNES.
 
+## Implementación Fases 2.5–4 (2026-12-21, integración en app NES/SNES)
+
+Protocolo v3 (`NETPLAY_PROTOCOL_VERSION=3`):
+
+- **Huella estructurada** de 84 bytes: versión de protocolo, versión de app,
+  hashes de 16 bytes de core, contenido, BIOS y perfil. Cada diferencia
+  produce `REJECT` con código y texto legible (`version de protocolo distinta`,
+  `version de la aplicacion distinta`, `compilacion del core distinta`,
+  `ROM distinta`, `BIOS distinta`, `perfil...`, `contrasena incorrecta`); el
+  receptor registra `remote_reject` y se muestra el motivo en pantalla.
+- **Contraseña opcional** por sala: `AUTH` con SHA-256 de 32 bytes; cada lado
+  valida la del par si tiene contraseña configurada.
+- **Perfil 2.5**: el host envía `PROFILE` (prefijo de 16 bytes con el hash de su
+  perfil + opciones/trucos serializados de forma canónica, máx. 2048 bytes).
+  El guest comprueba el prefijo contra la huella del host, guarda
+  `sd:/retrou/config/<sistema>/online/<16hex>/profile.conf` y aplica las
+  opciones como capa autoritativa de la partida online; al arrancar con
+  `netplay.conf` habilitado se carga ese perfil online. Logs:
+  `profile_sent`, `profile_received`, `profile_applied`, `profile_same`,
+  `netplay_online_profile_saved`, `netplay_online_profile_loaded`.
+  NES/SNES no tienen editor de trucos; el perfil admite claves `cheat.*` si el
+  sistema las aporta en el mapa de opciones.
+
+Persistencia online (Fase 3):
+
+- Directorios separados: `sd:/retrou/saves/<sistema>/online/<16hex>/` para SRAM
+  y `sd:/retrou/config/<sistema>/online/<16hex>/` para perfil.
+- Al iniciar netplay se siembra la SRAM online desde la local si no existe y se
+  cambia el directorio de guardado del core al online; la SRAM local no se toca
+  durante la partida.
+- Checkpoints cada 30 s solo con `confirmed_count == frame_count` y SRAM con
+  hash cambiado, escritos por un hilo escritor (`AsyncSramWriter`) con temporal,
+  flush, cierre, renombrado y rotación de hasta 3 copias `.bak.1..3`.
+- Al cerrar se vacía la SRAM, se para el hilo y se registra
+  `netplay_online_sram_flush`. Si el modo es compartir progreso (guest) o el
+  host no eligió partida aparte, se copia la SRAM online sobre la local con
+  rotación de 3 respaldos (`netplay_sram_commit_local`) y se restaura en memoria
+  la SRAM local al salir de la sesión (`netplay_local_sram_restored`).
+- Diálogo de SRAM en el guest al conectar: «Compartir progreso del host»
+  (respalda la local y la reemplaza al terminar) o «Guardar aparte» (la local
+  no cambia). El host elige «Partida aparte» en Crear sala.
+
+Interfaz (Fase 4):
+
+- En la biblioteca, `ZL` abre «Partida online» (Crear sala / Unirse a sala /
+  Salir); `ZR` abre directamente Crear sala.
+- Crear sala: puerto (1–65535), contraseña opcional (teclado en pantalla),
+  «Partida aparte» sí/no, aviso de privacidad y texto informativo de que UPnP
+  no está incluido (abrir el puerto TCP manualmente). Jugadores limitados por
+  el core (2 en NES/SNES).
+- Unirse a sala: IP/host, puerto, contraseña, última sala recordada y guardado
+  de hasta 5 salas recientes en `netplay-rooms.conf`.
+- `netplay.conf` añade `password=` (texto que se convierte a SHA-256) o
+  `password_sha256=` (64 hex) y `separate_save=0/1`. La UI guarda el hash y
+  recientes; nunca escribe contraseña en claro.
+- Menú del cliente (HOME como guest durante PLAYING): no pausa el juego, envía
+  entrada neutral mientras está abierto, permite mapear controles y abandonar
+  la sala.
+- Menú rápido del host: guardar/cargar estados (solo host), Ajustes con lista
+  blanca (solo `@controls` cambiable durante la sala; audio/vídeo/filtros/CRT/
+  opciones de ROM bloqueadas con aviso), Reiniciar bloqueado, Expulsar invitado
+  y Cerrar sala. El guest no puede guardar/cargar estados online.
+- HUD sobre el juego: Ping, Retardo y Jugadores; avisos Conectando,
+  Sincronizando y Juego en pausa; banner de errores/rechazos en pantalla.
+
+Verificación local 2026-12-21 (fases 2.5–4):
+
+- `netplay_format_test`: 16/16 (fingerprint estructurado, auth/reject,
+  sync, controles, retardo, unión, cabeceras inválidas).
+- `netplay_session_test`: 10 escenarios en loopback: retardos 0/2/10,
+  rollback, desync, unión en caliente, expulsión, intercambio de perfil,
+  contraseña correcta y contraseña incorrecta.
+- `netplay_identity_test` y `netplay_persistence_test`: SHA-256/caché, perfil
+  canónico/parseo/capa, rutas online, escritura atómica, rotación de 3
+  respaldos, copia segura, escritor asíncrono y flush.
+- `retrou_nes_gx2`, `retrou_snes_gx2`, `retrou_gba_gx2` y
+  `retrou_atari2600_gx2` compilan; NES/SNES quedan stageados en `dist/` con
+  WUHB/RPX.
+- Pendiente de prueba física: UI completa (crear/unirse, teclado, contraseña,
+  diálogo SRAM, menú cliente, expulsión/cierre desde menú), perfil online entre
+  pares con opciones distintas, checkpoints de 30 s, respaldos/restauración de
+  SRAM, y confirmación SNES. Fase 5 (UPnP/NAT-PMP y diagnóstico de red) no está
+  implementada.
+
 ## Límites conocidos de Fase 1.11
 
 - Sin resincronización automática tras desync; se registra y continúa (la
   recuperación de desync del plan 2.13 no está implementada en esta ronda).
-- La captura física local usa la configuración de P1 del mando; la Fase 2 añade
-  solo un aviso de estado (Conectando/Sincronizando/Juego en pausa), sin UI de
-  sala ni menús de netplay.
+- La captura física local usa la configuración de P1 del mando; la Fase 2/4
+  añade HUD de estado y menús de sala, sin menú completo de opciones online.
 - Si se supera la ventana de rollback se detiene el avance del core (`stall`)
   hasta recibir entrada remota; no se bloquea la interfaz.

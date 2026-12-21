@@ -111,7 +111,9 @@ typedef struct {
     netplay_input (*get_input)(void);
     void (*set_input)(const netplay_input *local, const netplay_input *remote,
                       bool repeating);
-    bool (*get_fingerprint)(uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
+    bool (*get_fingerprint)(netplay_fingerprint *out);
+    bool (*get_profile)(uint8_t *out, size_t out_cap, size_t *out_len);
+    bool (*apply_profile)(const uint8_t *data, size_t len);
 } netplay_session_callbacks;
 
 typedef void (*netplay_session_log_fn)(const char *message);
@@ -173,13 +175,29 @@ typedef struct {
     bool remote_closed;
     bool sync_rejected;
 
-    /* Huella de conexion */
-    bool fingerprint_attempted;
-    bool fingerprint_sent;
-    bool fingerprint_received;
-    bool fingerprint_checked;
-    uint8_t local_fingerprint[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
-    uint8_t remote_fingerprint[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    /* Huella de conexion, perfil y autenticacion */
+    netplay_fingerprint local_fingerprint;
+    netplay_fingerprint remote_fingerprint;
+    bool local_fingerprint_sent;
+    bool remote_fingerprint_received;
+    bool fingerprint_enabled;
+    bool fingerprint_base_checked;
+    bool fingerprint_base_ok;
+    bool profile_ok;
+    bool local_profile_sent;
+    bool remote_profile_received;
+    uint8_t profile_payload[NETPLAY_PROFILE_PAYLOAD_MAX];
+    size_t profile_payload_len;
+    uint8_t local_password[NETPLAY_AUTH_PAYLOAD_SIZE];
+    uint8_t remote_password[NETPLAY_AUTH_PAYLOAD_SIZE];
+    bool has_password;
+    bool local_auth_sent;
+    bool remote_auth_received;
+    bool remote_auth_checked;
+    bool auth_ok;
+    uint8_t reject_code;
+    char reject_reason[NETPLAY_REJECT_TEXT_MAX + 1];
+    bool remote_rejected;
 
     /* Envio de estado (host) */
     uint8_t *sync_send_buffer;
