@@ -1,9 +1,12 @@
 /*
- * netplay_format.hpp - Fase 1.2 formato de mensajes
+ * netplay_format.hpp - Fase 2 formato de mensajes extendido
  *
  * Encabezado con identificador fijo, version de protocolo, tipo y longitud.
  * Todos los enteros en little-endian, escritos y leidos byte a byte.
  * Nunca volcar estructuras en memoria, porque la Wii U es big-endian.
+ *
+ * Fase 2: se aaden mensajes de handshake, fingerprint, savestate en trozos,
+ * barrera de listos, retardo automatico, slots/controles y union en caliente.
  *
  * Compilacion (Wii U, toolchain):
  *   powerpc-eabi-gcc -c -O2 -mrvx -mabi=elf -I src
@@ -14,7 +17,8 @@
 #ifndef RETROU_NETPLAY_FORMAT_HPP
 #define RETROU_NETPLAY_FORMAT_HPP
 
-#include "netplay.hpp"
+#include <stdint.h>
+#include <stddef.h>
 
 /*
  * Magic header del protocolo netplay.
@@ -24,7 +28,7 @@
 /*
  * Version actual del protocolo.
  */
-#define NETPLAY_PROTOCOL_VERSION 1
+#define NETPLAY_PROTOCOL_VERSION 2
 
 /*
  * Longitud maxima del payload.
@@ -32,35 +36,25 @@
 #define NETPLAY_MAX_PAYLOAD 4096
 
 /*
- * Longitud total maxima del mensaje (header + payload).
+ * Longitudes de payloads de Fase 2.
  */
-#define NETPLAY_MAX_MESSAGE (sizeof(netplay_header) + NETPLAY_MAX_PAYLOAD)
+#define NETPLAY_FINGERPRINT_PAYLOAD_SIZE 32
+#define NETPLAY_HASH_PAYLOAD_SIZE 8
+#define NETPLAY_INPUT_PAYLOAD_SIZE 8
+#define NETPLAY_SYNC_START_PAYLOAD_SIZE 4
+#define NETPLAY_SYNC_CHUNK_HEADER_SIZE 6
+#define NETPLAY_SYNC_CHUNK_DATA_MAX 1024
+#define NETPLAY_SYNC_CHUNK_PAYLOAD_SIZE \
+    (NETPLAY_SYNC_CHUNK_HEADER_SIZE + NETPLAY_SYNC_CHUNK_DATA_MAX)
+#define NETPLAY_SYNC_END_PAYLOAD_SIZE 4
+#define NETPLAY_CONTROLS_PAYLOAD_SIZE 4
+#define NETPLAY_DELAY_PAYLOAD_SIZE 2
+#define NETPLAY_KICK_PAYLOAD_SIZE 1
+#define NETPLAY_JOIN_PAYLOAD_SIZE 4
 
 /*
- * Tipos de mensaje.
- */
-typedef enum {
-    NETPLAY_MSG_NONE = 0,
-    NETPLAY_MSG_INPUT,
-    NETPLAY_MSG_STATE_HASH,
-    NETPLAY_MSG_SYNC_START,
-    NETPLAY_MSG_SYNC_CHUNK,
-    NETPLAY_MSG_SYNC_END,
-    NETPLAY_MSG_READY,
-    NETPLAY_MSG_START,
-    NETPLAY_MSG_PAUSE,
-    NETPLAY_MSG_RESUME,
-    NETPLAY_MSG_KICK,
-    NETPLAY_MSG_CLOSE,
-    NETPLAY_MSG_PING,
-    NETPLAY_MSG_PONG,
-    NETPLAY_MSG_COUNT
-} netplay_msg_type;
-
-/*
- * Encabezado del mensaje.
+ * Estructura de encabezado del mensaje.
  *
- * Estructura con padding para alineacion.
  * Se escribe y lee byte a byte, nunca se volca en memoria.
  */
 #pragma pack(push, 1)
@@ -76,6 +70,48 @@ typedef struct {
  * Longitud del encabezado.
  */
 #define NETPLAY_HEADER_SIZE sizeof(netplay_header)
+
+/*
+ * Longitud total maxima del mensaje (header + payload).
+ */
+#define NETPLAY_MAX_MESSAGE (NETPLAY_HEADER_SIZE + NETPLAY_MAX_PAYLOAD)
+
+/*
+ * Tipos de mensaje.
+ */
+typedef enum {
+    NETPLAY_MSG_NONE = 0,
+
+    /* Fase 1 */
+    NETPLAY_MSG_INPUT,
+    NETPLAY_MSG_STATE_HASH,
+    NETPLAY_MSG_READY,
+    NETPLAY_MSG_START,
+    NETPLAY_MSG_PAUSE,
+    NETPLAY_MSG_RESUME,
+    NETPLAY_MSG_KICK,
+    NETPLAY_MSG_CLOSE,
+    NETPLAY_MSG_PING,
+    NETPLAY_MSG_PONG,
+
+    /* Fase 2: handshake y fingerprint */
+    NETPLAY_MSG_HANDSHAKE,
+    NETPLAY_MSG_FINGERPRINT,
+
+    /* Fase 2: savestate en trozos */
+    NETPLAY_MSG_SYNC_START,
+    NETPLAY_MSG_SYNC_CHUNK,
+    NETPLAY_MSG_SYNC_END,
+
+    /* Fase 2: controles y retardo */
+    NETPLAY_MSG_CONTROLS,
+    NETPLAY_MSG_DELAY,
+
+    /* Fase 2: union en caliente */
+    NETPLAY_MSG_JOIN,
+
+    NETPLAY_MSG_COUNT
+} netplay_msg_type;
 
 /*
  * Verificar si un mensaje tiene un encabezado valido.
@@ -152,12 +188,6 @@ size_t netplay_payload_read(const uint8_t *data, size_t len, uint8_t *payload, s
  */
 size_t netplay_payload_write(uint8_t *data, const netplay_header *header, const uint8_t *payload, size_t payload_len);
 
-/* Longitud del payload de entrada: frame (u32), puerto, dispositivo y botones (u16). */
-#define NETPLAY_INPUT_PAYLOAD_SIZE 8
-
-/* Longitud del payload de hash de estado: frame (u32) y hash (u32). */
-#define NETPLAY_HASH_PAYLOAD_SIZE 8
-
 /*
  * Escribir un mensaje completo (encabezado + payload) byte a byte.
  * Devuelve la longitud total o 0 si hay error.
@@ -188,4 +218,66 @@ size_t netplay_hash_payload_write(uint8_t *out, uint32_t frame, uint32_t hash);
 bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
                                uint32_t *frame, uint32_t *hash);
 
-#endif /* NETPLAY_FORMAT_HPP */
+/*
+ * Fase 2: fingerprint de 32 bytes (app version, protocol version, core hash,
+ * ROM hash, BIOS hash, profile hash).
+ */
+size_t netplay_fingerprint_payload_write(uint8_t *out,
+    const uint8_t data[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
+bool netplay_fingerprint_payload_read(const uint8_t *payload, size_t len,
+    uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
+
+/*
+ * Fase 2: inicio de sincronizacion (tamanio del estado en bytes).
+ */
+size_t netplay_sync_start_payload_write(uint8_t *out, uint32_t state_size);
+bool netplay_sync_start_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *state_size);
+
+/*
+ * Fase 2: trozo de sincronizacion
+ * (offset u32, tamanio del trozo u16, datos hasta NETPLAY_SYNC_CHUNK_DATA_MAX).
+ */
+size_t netplay_sync_chunk_payload_write(uint8_t *out, uint32_t offset,
+    uint16_t chunk_size, const uint8_t *data);
+bool netplay_sync_chunk_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *offset, uint16_t *chunk_size, const uint8_t **data);
+
+/*
+ * Fase 2: fin de sincronizacion (tamanio total verificado u32).
+ */
+size_t netplay_sync_end_payload_write(uint8_t *out, uint32_t total_size);
+bool netplay_sync_end_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *total_size);
+
+/*
+ * Fase 2: anuncio de controles (numero de puertos u8, numero de mandos u8,
+ * flags u16).
+ */
+size_t netplay_controls_payload_write(uint8_t *out, uint8_t ports,
+    uint8_t gamepads, uint16_t flags);
+bool netplay_controls_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *ports, uint8_t *gamepads, uint16_t *flags);
+
+/*
+ * Fase 2: retardo automatico (delay u8, flags u8).
+ */
+size_t netplay_delay_payload_write(uint8_t *out, uint8_t delay, uint8_t forced);
+bool netplay_delay_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *delay, uint8_t *forced);
+
+/*
+ * Fase 2: expulsion (id del par u8).
+ */
+size_t netplay_kick_payload_write(uint8_t *out, uint8_t peer_id);
+bool netplay_kick_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *peer_id);
+
+/*
+ * Fase 2: union en caliente (tamanio del savestate u32).
+ */
+size_t netplay_join_payload_write(uint8_t *out, uint32_t state_size);
+bool netplay_join_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *state_size);
+
+#endif /* RETROU_NETPLAY_FORMAT_HPP */

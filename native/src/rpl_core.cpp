@@ -921,6 +921,7 @@ bool RplCore::load(const std::string &path, SDL_Renderer *tv, SDL_Renderer *drc,
     retro_system_info info{};
     get_system_info_(&info);
     name_ = info.library_name ? info.library_name : "core";
+    library_version_ = info.library_version ? info.library_version : "";
 
     log("RplCore before retro_init");
     init_();
@@ -1003,6 +1004,7 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     retro_system_info info{};
     get_system_info_(&info);
     name_ = info.library_name ? info.library_name : "static test";
+    library_version_ = info.library_version ? info.library_version : "";
 
     // Default maps are the frontend's responsibility (setVpadActionMap /
     // setWpadActionMap); leave them empty here so unconfigured bindings

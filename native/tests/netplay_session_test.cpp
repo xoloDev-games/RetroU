@@ -51,7 +51,9 @@
 enum FakeScenario {
     SCENARIO_NORMAL = 0,
     SCENARIO_ROLLBACK,
-    SCENARIO_DESYNC
+    SCENARIO_DESYNC,
+    SCENARIO_JOIN,
+    SCENARIO_KICK
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
@@ -69,6 +71,11 @@ static bool g_log_desync = false;
 static bool g_log_handshake = false;
 static bool g_log_rollback = false;
 static bool g_log_stall = false;
+static int g_sync_end_count = 0;
+static int g_sync_applied_count = 0;
+static bool g_log_join = false;
+static bool g_log_local_kick = false;
+static bool g_log_remote_kick = false;
 
 static unsigned long now_ms(void)
 {
@@ -218,12 +225,20 @@ static void test_logger(const char *message)
     if (strstr(message, "handshake_complete")) g_log_handshake = true;
     if (strstr(message, "rollback earliest=")) g_log_rollback = true;
     if (strstr(message, "stall frame=")) g_log_stall = true;
+    if (strstr(message, "sync_end_sent")) g_sync_end_count++;
+    if (strstr(message, "sync_applied")) g_sync_applied_count++;
+    if (strstr(message, "join_handle") || strstr(message, "join_request_sent") ||
+        strstr(message, "join_state_captured")) g_log_join = true;
+    if (strstr(message, "local_kick")) g_log_local_kick = true;
+    if (strstr(message, "remote_kick")) g_log_remote_kick = true;
 }
 
 static FakeScenario parse_scenario(const char *name)
 {
     if (name && strcmp(name, "rollback") == 0) return SCENARIO_ROLLBACK;
     if (name && strcmp(name, "desync") == 0) return SCENARIO_DESYNC;
+    if (name && strcmp(name, "join") == 0) return SCENARIO_JOIN;
+    if (name && strcmp(name, "kick") == 0) return SCENARIO_KICK;
     return SCENARIO_NORMAL;
 }
 
@@ -238,6 +253,11 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     g_saw_repeating = false;
     g_capture_counter = 0;
     g_log_desync = g_log_handshake = g_log_rollback = g_log_stall = false;
+    g_sync_end_count = 0;
+    g_sync_applied_count = 0;
+    g_log_join = false;
+    g_log_local_kick = false;
+    g_log_remote_kick = false;
     memset(g_record_local, 0, sizeof(g_record_local));
     memset(g_record_remote, 0, sizeof(g_record_remote));
     memset(g_record_valid, 0, sizeof(g_record_valid));
@@ -281,11 +301,35 @@ static int run_peer(netplay_peer_id role, int port, int delay,
 
     const unsigned long start = now_ms();
     bool failed = false;
+    bool join_sent = false;
+    bool kick_sent = false;
+    bool kick_end = false;
     while (now_ms() - start < 15000u) {
-        if (netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+        if (scenario != SCENARIO_KICK &&
+            netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
             session.frame_count >= total_frames + 12 &&
             session.confirmed_count >= (uint32_t)total_frames) {
             break;
+        }
+        if (scenario == SCENARIO_KICK && role == NETPLAY_PEER_HOST &&
+            !kick_sent && netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+            session.frame_count >= 20) {
+            if (!netplay_session_kick(&session, (uint8_t)NETPLAY_PEER_GUEST)) {
+                failed = true;
+                fprintf(stderr, "netplay_session_kick fallo\n");
+                break;
+            }
+            kick_sent = true;
+        }
+        if (scenario == SCENARIO_JOIN && role == NETPLAY_PEER_GUEST &&
+            !join_sent && netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+            session.frame_count >= 20) {
+            if (!netplay_session_send_join_request(&session, &callbacks)) {
+                failed = true;
+                fprintf(stderr, "netplay_session_send_join_request fallo\n");
+                break;
+            }
+            join_sent = true;
         }
         const bool slow_guest = scenario == SCENARIO_ROLLBACK &&
                                 role == NETPLAY_PEER_GUEST &&
@@ -295,11 +339,19 @@ static int run_peer(netplay_peer_id role, int port, int delay,
             sleep_ms(25);
         }
         if (!netplay_session_frame(&session, &callbacks)) {
+            if (scenario == SCENARIO_KICK) {
+                kick_end = true;
+                break;
+            }
             failed = true;
             fprintf(stderr, "netplay_session_frame devolvio false\n");
             break;
         }
         sleep_ms(2);
+    }
+    if (scenario == SCENARIO_KICK && !kick_end) {
+        fprintf(stderr, "la expulsion no cerro la sesion\n");
+        failed = true;
     }
     if (failed) {
         netplay_session_cleanup(&session);
@@ -310,51 +362,96 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     /* Dar margen al par para terminar su bucle antes de cerrar la sesion. */
     sleep_ms(300);
     const uint32_t hash_slot = CHECK_HASH_FRAME % NETPLAY_SESSION_HASH_SLOTS;
-    const unsigned long hash_wait = now_ms();
-    while (now_ms() - hash_wait < 2000u) {
-        if (session.hash_compared[hash_slot] &&
-            session.hash_local_frames[hash_slot] == CHECK_HASH_FRAME &&
-            session.hash_remote_frames[hash_slot] == CHECK_HASH_FRAME) {
-            break;
+    if (scenario != SCENARIO_KICK) {
+        const unsigned long hash_wait = now_ms();
+        while (now_ms() - hash_wait < 2000u) {
+            if (session.hash_compared[hash_slot] &&
+                session.hash_local_frames[hash_slot] == CHECK_HASH_FRAME &&
+                session.hash_remote_frames[hash_slot] == CHECK_HASH_FRAME) {
+                break;
+            }
+            netplay_session_poll(&session);
+            sleep_ms(2);
         }
-        netplay_session_poll(&session);
-        sleep_ms(2);
     }
 
+    const int effective_delay = session.input_delay;
     bool ok = true;
-    if (session.frame_count < total_frames) {
+    if (scenario == SCENARIO_KICK) {
+        if (role == NETPLAY_PEER_HOST && (!kick_sent || !g_log_local_kick)) {
+            fprintf(stderr, "host no registro local_kick\n");
+            ok = false;
+        }
+        if (role == NETPLAY_PEER_GUEST && !g_log_remote_kick) {
+            fprintf(stderr, "guest no registro remote_kick\n");
+            ok = false;
+        }
+    } else if (session.frame_count < total_frames) {
         fprintf(stderr, "frame_count insuficiente: %d\n", session.frame_count);
         ok = false;
     }
-    if (session.confirmed_count < (uint32_t)total_frames) {
-        fprintf(stderr, "confirmed_count insuficiente: %u\n",
-                (unsigned)session.confirmed_count);
+    if (effective_delay < NETPLAY_AUTO_DELAY_MIN ||
+        effective_delay > NETPLAY_MAX_DELAY) {
+        fprintf(stderr, "retardo automatico fuera de rango: %d\n", effective_delay);
         ok = false;
     }
-    if (!g_log_handshake) {
-        fprintf(stderr, "handshake no registrado\n");
-        ok = false;
-    }
-    if (!session.hash_compared[hash_slot] ||
-        session.hash_local_frames[hash_slot] != CHECK_HASH_FRAME ||
-        session.hash_remote_frames[hash_slot] != CHECK_HASH_FRAME) {
-        fprintf(stderr, "hash no comparado en frame %u (slot=%u local=%d remoto=%d)\n",
-                CHECK_HASH_FRAME, (unsigned)hash_slot,
-                session.hash_local_valid[hash_slot] ? 1 : 0,
-                session.hash_remote_valid[hash_slot] ? 1 : 0);
-        ok = false;
+    if (role == NETPLAY_PEER_HOST) {
+        if (!session.sync_send_done) {
+            fprintf(stderr, "host no envio estado sincronizado\n");
+            ok = false;
+        }
     } else {
-        const bool mismatch = netplay_desync_check(session.hash_local_values[hash_slot],
-                                                   session.hash_remote_values[hash_slot]);
-        if (scenario == SCENARIO_DESYNC) {
-            if (!mismatch || session.desyncs <= 0 || !g_log_desync) {
-                fprintf(stderr, "desync esperado no detectado (desyncs=%d)\n",
-                        session.desyncs);
+        if (!session.sync_applied) {
+            fprintf(stderr, "guest no aplico estado sincronizado\n");
+            ok = false;
+        }
+    }
+    if (!session.controls_negotiated) {
+        fprintf(stderr, "controles no negociados\n");
+        ok = false;
+    }
+    if (scenario == SCENARIO_JOIN) {
+        const bool sync_ok = role == NETPLAY_PEER_HOST
+                                 ? g_sync_end_count >= 2
+                                 : g_sync_applied_count >= 2;
+        if (!g_log_join || !sync_ok) {
+            fprintf(stderr,
+                    "union en caliente incompleta (join=%d end=%d applied=%d)\n",
+                    g_log_join ? 1 : 0, g_sync_end_count, g_sync_applied_count);
+            ok = false;
+        }
+    }
+    if (scenario != SCENARIO_KICK) {
+        if (session.confirmed_count < (uint32_t)total_frames) {
+            fprintf(stderr, "confirmed_count insuficiente: %u\n",
+                    (unsigned)session.confirmed_count);
+            ok = false;
+        }
+        if (!g_log_handshake) {
+            fprintf(stderr, "handshake no registrado\n");
+            ok = false;
+        }
+        if (!session.hash_compared[hash_slot] ||
+            session.hash_local_frames[hash_slot] != CHECK_HASH_FRAME ||
+            session.hash_remote_frames[hash_slot] != CHECK_HASH_FRAME) {
+            fprintf(stderr, "hash no comparado en frame %u (slot=%u local=%d remoto=%d)\n",
+                    CHECK_HASH_FRAME, (unsigned)hash_slot,
+                    session.hash_local_valid[hash_slot] ? 1 : 0,
+                    session.hash_remote_valid[hash_slot] ? 1 : 0);
+            ok = false;
+        } else {
+            const bool mismatch = netplay_desync_check(session.hash_local_values[hash_slot],
+                                                       session.hash_remote_values[hash_slot]);
+            if (scenario == SCENARIO_DESYNC) {
+                if (!mismatch || session.desyncs <= 0 || !g_log_desync) {
+                    fprintf(stderr, "desync esperado no detectado (desyncs=%d)\n",
+                            session.desyncs);
+                    ok = false;
+                }
+            } else if (mismatch || session.desyncs != 0 || g_log_desync) {
+                fprintf(stderr, "desync inesperado (desyncs=%d)\n", session.desyncs);
                 ok = false;
             }
-        } else if (mismatch || session.desyncs != 0 || g_log_desync) {
-            fprintf(stderr, "desync inesperado (desyncs=%d)\n", session.desyncs);
-            ok = false;
         }
     }
 
@@ -363,29 +460,30 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                                       : (uint32_t)total_frames;
     const netplay_peer_id other = role == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST
                                                            : NETPLAY_PEER_HOST;
-    for (uint32_t frame = 0; frame < check_frames; ++frame) {
-        if (!g_record_valid[frame]) {
-            fprintf(stderr, "frame %u no simulado\n", (unsigned)frame);
-            ok = false;
-            break;
+    if (scenario != SCENARIO_JOIN && scenario != SCENARIO_KICK) {
+        for (uint32_t frame = 0; frame < check_frames; ++frame) {
+            if (!g_record_valid[frame]) {
+                fprintf(stderr, "frame %u no simulado\n", (unsigned)frame);
+                ok = false;
+                break;
+            }
+            const uint16_t want_local = expected_applied(role, effective_delay, frame);
+            const uint16_t want_remote = expected_applied(other, effective_delay, frame);
+            if (g_record_local[frame] != want_local ||
+                g_record_remote[frame] != want_remote) {
+                fprintf(stderr,
+                        "entradas incorrectas frame %u: local=%04x esperado=%04x remoto=%04x esperado=%04x\n",
+                        (unsigned)frame, g_record_local[frame], want_local,
+                        g_record_remote[frame], want_remote);
+                ok = false;
+                break;
+            }
         }
-        const uint16_t want_local = expected_applied(role, delay, frame);
-        const uint16_t want_remote = expected_applied(other, delay, frame);
-        if (g_record_local[frame] != want_local ||
-            g_record_remote[frame] != want_remote) {
-            fprintf(stderr,
-                    "entradas incorrectas frame %u: local=%04x esperado=%04x remoto=%04x esperado=%04x\n",
-                    (unsigned)frame, g_record_local[frame], want_local,
-                    g_record_remote[frame], want_remote);
+        if (read_le32(g_state) != (uint32_t)session.frame_count) {
+            fprintf(stderr, "contador del core desalineado: %u vs %d\n",
+                    (unsigned)read_le32(g_state), session.frame_count);
             ok = false;
-            break;
         }
-    }
-
-    if (read_le32(g_state) != (uint32_t)session.frame_count) {
-        fprintf(stderr, "contador del core desalineado: %u vs %d\n",
-                (unsigned)read_le32(g_state), session.frame_count);
-        ok = false;
     }
     if (scenario == SCENARIO_ROLLBACK && role == NETPLAY_PEER_HOST) {
         if (session.rollbacks <= 0 || !g_saw_repeating || !g_log_rollback) {
@@ -407,9 +505,9 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     if (!ok) {
         return 1;
     }
-    printf("  %s delay=%d frames=%d rollbacks=%d stalls=%d desyncs=%d OK\n",
+    printf("  %s delay=%d (efectivo=%d) frames=%d rollbacks=%d stalls=%d desyncs=%d OK\n",
            role == NETPLAY_PEER_HOST ? "host" : "guest",
-           delay, total_frames, rollbacks, stalls, desyncs);
+           delay, effective_delay, total_frames, rollbacks, stalls, desyncs);
     return 0;
 }
 
@@ -435,11 +533,14 @@ static bool unit_checks(void)
     config.input_delay = 20;
 
     if (!netplay_session_init(&session, &config)) return false;
-    const bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_CONNECTING &&
-                    session.local_peer == NETPLAY_PEER_HOST &&
-                    session.remote_peer == NETPLAY_PEER_GUEST &&
-                    session.input_delay == NETPLAY_MAX_DELAY &&
-                    !netplay_session_is_repeating(&session);
+    bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_CONNECTING &&
+              session.local_peer == NETPLAY_PEER_HOST &&
+              session.remote_peer == NETPLAY_PEER_GUEST &&
+              session.input_delay == NETPLAY_MAX_DELAY &&
+              !netplay_session_is_repeating(&session);
+    netplay_session_force_delay(&session, 5);
+    ok = ok && session.input_delay == 5 && session.delay_forced == 1 &&
+         session.auto_delay == 0;
     netplay_session_cleanup(&session);
     if (!ok) return false;
 
@@ -500,7 +601,9 @@ int main(int argc, char **argv)
         {"normal delay=2", 2, "normal"},
         {"normal delay=10", 10, "normal"},
         {"rollback remoto tardio", 2, "rollback"},
-        {"desync inducido", 2, "desync"}
+        {"desync inducido", 2, "desync"},
+        {"union en caliente", 2, "join"},
+        {"expulsion del host", 2, "kick"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);

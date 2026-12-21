@@ -15,6 +15,7 @@
 #ifdef RETROU_NETPLAY
 #include "netplay.hpp"
 #include "netplay_session.hpp"
+#include "netplay_identity.hpp"
 #endif
 #include "wpad_input.hpp"
 #include "rom_settings.hpp"
@@ -195,6 +196,19 @@ static void netplaySessionLogCb(const char *message)
     if (message) {
         bootLog((std::string("netplay_session ") + message).c_str());
     }
+}
+
+static uint8_t g_netplayFingerprint[NETPLAY_FINGERPRINT_PAYLOAD_SIZE] = {};
+static bool g_netplayFingerprintValid = false;
+static std::map<std::string, std::string> g_netplayProfileValues;
+
+static bool netplayGetFingerprintCb(uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE])
+{
+    if (!out || !g_netplayFingerprintValid) {
+        return false;
+    }
+    memcpy(out, g_netplayFingerprint, sizeof(g_netplayFingerprint));
+    return true;
 }
 #endif
 
@@ -446,6 +460,9 @@ struct NetplayDebugConfig {
     std::string host = "127.0.0.1";
     int port = 54321;
     int delay = 2;
+    int forceDelay = -1;   // -1 = automatico por RTT; 0..10 = forzado por el host
+    int joinAt = 0;        // guest: solicitar union en caliente tras N frames
+    int kickAt = 0;        // host: expulsar al guest tras N frames
 };
 
 static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &config)
@@ -484,6 +501,15 @@ static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &con
         } else if (key == "delay") {
             const int delay = std::atoi(value.c_str());
             config.delay = std::max(0, std::min(10, delay));
+        } else if (key == "force_delay" || key == "delay_force" || key == "forced_delay") {
+            const int delay = std::atoi(value.c_str());
+            config.forceDelay = delay < 0 ? -1 : std::max(0, std::min(10, delay));
+        } else if (key == "join_at" || key == "join_frames") {
+            const int frames = std::atoi(value.c_str());
+            config.joinAt = std::max(0, frames);
+        } else if (key == "kick_at" || key == "kick_frames") {
+            const int frames = std::atoi(value.c_str());
+            config.kickAt = std::max(0, frames);
         }
     }
 }
@@ -2363,6 +2389,11 @@ int main()
     text::prewarm("Cargar estado", 20);
     text::prewarm("Cerrar core", 20);
     text::prewarm(RETROU_CORE_LABEL, 12);
+#ifdef RETROU_NETPLAY
+    text::prewarm("Conectando...", 22);
+    text::prewarm("Sincronizando...", 22);
+    text::prewarm("Juego en pausa", 22);
+#endif
 
     FrontendCore core;
     std::string error;
@@ -2727,6 +2758,9 @@ core.setPortDevices(n64Devices, slotChannels);
         core.setContentDriver(library.roms[index].content_driver);
 #endif
         core.coreOptions().setValues(options.coreValues(generalCoreOptions));
+#ifdef RETROU_NETPLAY
+        g_netplayProfileValues = options.coreValues(generalCoreOptions);
+#endif
         int a = 0, scale = 0, filter = 0, output = videoOutput;
         loadVideoOptions(library.sd_root, a, scale, filter, output);
         videoAspect = options.getInt("aspect", a, 0, 2);
@@ -2749,6 +2783,8 @@ core.setPortDevices(n64Devices, slotChannels);
     bool netplayWasConnected = false;
     bool netplaySessionActive = false;
     bool netplaySessionPaused = false;
+    bool netplayJoinRequested = false;
+    bool netplayKickSent = false;
     netplay_peer_id netplayRemote = NETPLAY_PEER_NONE;
     netplay_session netplaySession{};
     netplay_session_callbacks netplayCallbacks{};
@@ -2760,6 +2796,45 @@ core.setPortDevices(n64Devices, slotChannels);
     netplayCallbacks.core_state_hash = netplayStateHashCb;
     netplayCallbacks.get_input = netplayGetInputCb;
     netplayCallbacks.set_input = netplaySetInputCb;
+    netplayCallbacks.get_fingerprint = netplayGetFingerprintCb;
+    auto buildNetplayFingerprint = [&]() {
+        g_netplayFingerprintValid = false;
+        if (activeRom < 0 || activeRom >= static_cast<int>(library.roms.size())) {
+            bootLog("netplay_fingerprint_failed sin_rom");
+            return;
+        }
+        const std::string cachePath = library.sd_root + "/retrou/config/" +
+            RETROU_CORE_SYSTEM + "/netplay-hash-cache.conf";
+        std::string contentHash, error;
+        if (!netplay_identity::cachedContentHash(cachePath,
+                library.roms[activeRom].path, contentHash, error)) {
+            bootLog(("netplay_fingerprint_failed " + error).c_str());
+            return;
+        }
+        netplay_identity::FingerprintInput input;
+        input.appVersion = update::buildVersion;
+        input.protocolVersion = std::to_string(NETPLAY_PROTOCOL_VERSION);
+        input.system = RETROU_CORE_SYSTEM;
+        input.coreName = core.name();
+        input.coreVersion = core.libraryVersion();
+        input.contentHash = contentHash;
+        input.biosId = "none";
+        input.profile = g_netplayProfileValues;
+        if (!netplay_identity::buildFingerprint(input, g_netplayFingerprint)) {
+            bootLog("netplay_fingerprint_failed build");
+            return;
+        }
+        g_netplayFingerprintValid = true;
+        bootLog(("netplay_fingerprint app=" + input.appVersion +
+                 " protocol=" + input.protocolVersion +
+                 " system=" + input.system +
+                 " core=" + input.coreName + "@" + input.coreVersion +
+                 " content_sha256=" + contentHash +
+                 " profile_sha256=" +
+                 netplay_identity::profileHash(input.profile) +
+                 " biometric=" + netplay_identity::hex(g_netplayFingerprint,
+                                                       sizeof(g_netplayFingerprint))).c_str());
+    };
     auto startNetplay = [&]() {
         if (!netplayConfig.enabled || netplayActive) return;
         netplay_config np;
@@ -2769,11 +2844,15 @@ core.setPortDevices(n64Devices, slotChannels);
         np.host_port = netplayConfig.port;
         np.input_delay = netplayConfig.delay;
         netplayRemote = np.peer_id == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
+        buildNetplayFingerprint();
         if (netplay_init(&np)) {
             bootLog(("netplay_init role=" + netplayConfig.role +
                      " host=" + netplayConfig.host +
                      " port=" + std::to_string(netplayConfig.port) +
-                     " delay=" + std::to_string(netplayConfig.delay)).c_str());
+                     " delay=" + std::to_string(netplayConfig.delay) +
+                     " force_delay=" + std::to_string(netplayConfig.forceDelay) +
+                     " join_at=" + std::to_string(netplayConfig.joinAt) +
+                     " kick_at=" + std::to_string(netplayConfig.kickAt)).c_str());
             g_netplayCore = &core;
             if (!netplay_session_init(&netplaySession, &np)) {
                 bootLog("netplay_session_init_failed");
@@ -2782,8 +2861,15 @@ core.setPortDevices(n64Devices, slotChannels);
                 return;
             }
             netplay_session_set_logger(&netplaySession, netplaySessionLogCb);
+            if (np.peer_id == NETPLAY_PEER_HOST && netplayConfig.forceDelay >= 0) {
+                netplay_session_force_delay(&netplaySession, netplayConfig.forceDelay);
+                bootLog(("netplay_force_delay delay=" +
+                         std::to_string(netplayConfig.forceDelay)).c_str());
+            }
             netplaySessionActive = true;
             netplaySessionPaused = false;
+            netplayJoinRequested = false;
+            netplayKickSent = false;
             netplayActive = true;
             netplayWasConnected = false;
             netplay_set_state(NETPLAY_STATE_CONNECTING);
@@ -2801,6 +2887,9 @@ core.setPortDevices(n64Devices, slotChannels);
             netplaySessionActive = false;
         }
         netplaySessionPaused = false;
+        netplayJoinRequested = false;
+        netplayKickSent = false;
+        g_netplayFingerprintValid = false;
         core.setNetplayActive(false);
         if (g_netplayCore == &core) g_netplayCore = nullptr;
         if (netplayActive) {
@@ -4702,6 +4791,25 @@ core.setPortDevices(n64Devices, slotChannels);
 
 #ifdef RETROU_NETPLAY
         if (netplayActive && netplaySessionActive) {
+            const bool npHost = netplaySession.local_peer == NETPLAY_PEER_HOST;
+            if (!npHost && netplayConfig.joinAt > 0 && !netplayJoinRequested &&
+                netplaySession.state == NETPLAY_SESSION_PLAYING &&
+                netplaySession.frame_count >= netplayConfig.joinAt) {
+                if (netplay_session_send_join_request(&netplaySession, &netplayCallbacks)) {
+                    netplayJoinRequested = true;
+                    bootLog(("netplay_join_triggered frame=" +
+                             std::to_string(netplaySession.frame_count)).c_str());
+                }
+            }
+            if (npHost && netplayConfig.kickAt > 0 && !netplayKickSent &&
+                netplaySession.state == NETPLAY_SESSION_PLAYING &&
+                netplaySession.frame_count >= netplayConfig.kickAt) {
+                if (netplay_session_kick(&netplaySession,
+                                         static_cast<uint8_t>(NETPLAY_PEER_GUEST))) {
+                    netplayKickSent = true;
+                    bootLog("netplay_kick_triggered");
+                }
+            }
             if (coreMenu && !netplaySessionPaused) {
                 netplay_session_pause(&netplaySession);
                 netplaySessionPaused = true;
@@ -5678,6 +5786,22 @@ core.setPortDevices(n64Devices, slotChannels);
                           stateToast.error() ? Color{85,25,20,245} : Color{20,60,35,245});
             text::drawText(text::fitText(stateToast.message().c_str(), 19, 670).c_str(), 305, 631, 19, white);
         }
+#ifdef RETROU_NETPLAY
+        if (inGame && !coreMenu && !settingsOpen && !mapMode && !orderMode &&
+            !romOptionsOpen && netplayActive && netplaySessionActive) {
+            const netplay_session_state nps = netplay_session_get_state(&netplaySession);
+            const char *npText = nullptr;
+            if (nps == NETPLAY_SESSION_CONNECTING) npText = "Conectando...";
+            else if (nps == NETPLAY_SESSION_SYNCING) npText = "Sincronizando...";
+            else if (nps == NETPLAY_SESSION_PAUSED) npText = "Juego en pausa";
+            if (npText) {
+                const int textWidth = text::measureText(npText, 22);
+                drawRoundRect(640.0f - 170.0f, 22.0f, 340.0f, 48.0f, 12.0f,
+                              Color{20, 26, 38, 225});
+                text::drawText(npText, 640.0f - textWidth * 0.5f, 35.0f, 22, white);
+            }
+        }
+#endif
         uiStage(UiStage::Present);
 #ifdef RETROU_FBNEO
         const auto presentationStarted = SDL_GetPerformanceCounter();

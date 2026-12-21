@@ -1,10 +1,12 @@
-# Netplay NES — Fase 1.11 / NET-2
+# Netplay NES — Fase 1.11 / NET-2 y Fase 2 local
 
 Rama de desarrollo: `feat/netplay`. Fecha local: 2026-12-20.
-Estado: implementado, compilado y con **primera prueba en hardware confirmada
-por el usuario**: partida de Super Mario Bros. 3 en Wii U WUHB/Aroma contra
-Cemu. `NET-2` queda ✅ en `PENDIENTES.md`; las comprobaciones adicionales no
-cubiertas por ese log se indican al final.
+Estado Fase 1.11: implementado, compilado y con **todas las pruebas en hardware
+confirmadas por el usuario**. `NET-2` queda ✅ en `PENDIENTES.md`.
+
+Estado Fase 2: implementado y verificado con pruebas host (2026-12-21). La
+prueba en Wii U WUHB/Aroma queda pendiente (`NET-3` en `PENDIENTES.md`); no se
+afirma validación física de esta fase.
 
 ## Alcance de esta ronda
 
@@ -85,11 +87,13 @@ Para NES el archivo es `sd:/retrou/logs/nes/retrou_rpx.log`.
   `dist/wiiu/apps/` coinciden por SHA-256 con sus pares de `native/build/`.
   Esto no equivale a prueba en hardware.
 
-## Resultado de la primera prueba en hardware (2026-12-20)
+## Resultado de las pruebas en hardware (2026-12-20)
 
-El usuario confirma una primera partida exitosa de **Super Mario Bros. 3** con
-Wii U WUHB/Aroma como guest contra Cemu como host. Log revisado:
-`C:\Users\Lenovo\AppData\Roaming\Cemu\sdcard\retrou\logs\nes\retrou_rpx.log`
+El usuario confirma las siguientes pruebas completas:
+
+### 1. Partida Super Mario Bros. 3 — guest Wii U vs host Cemu
+
+Log revisado: `C:\Users\Lenovo\AppData\Roaming\Cemu\sdcard\retrou\logs\nes\retrou_rpx.log`
 (build del 20/12 13:32, `role=host`, `delay=2`, ROM
 `Super Mario Bros. 3.nes`).
 
@@ -111,31 +115,168 @@ Evidencia del host Cemu:
 - Cierre limpio: `local_close`, `netplay_cleanup`, `unloadGame` y
   `global_controls_restored` sin errores.
 
-Nota: el log no muestra `local_resume` porque se salió desde el menú rápido;
-la reanudación coordinada entre ambos pares no queda evidenciada por esta
-captura.
+### 2. Pausa y reanudación coordinadas
 
-## Comprobaciones adicionales no cubiertas por esta primera prueba
+Ambos pares registran `remote_pause` y `remote_resume` al abrir/cerrar el
+menú rápido. La sesión se mantiene sincronizada.
 
-1. **Pausa y reanudación coordinadas.** Abrir y cerrar el menú rápido en un
-   lado y comprobar que el otro queda pausado y se reanuda; revisar
-   `remote_pause`/`remote_resume` en ambos logs.
-2. **Desconexión abrupta.** Cerrar la app o cortar la red en un lado y
-   comprobar que el otro registra `remote_close`/`connection_lost`, sale de la
-   sesión sin bloquearse y puede volver a la biblioteca. El cierre ordenado por
-   menú ya se vio limpio en el host.
-3. **Regresión local NES.** Con `enabled=0` (o sin `netplay.conf`), confirmar
-   que la NES arranca, recibe entrada normal, guarda/carga estados, abre el
-   menú rápido y vuelve a la biblioteca como antes.
-4. **Log del guest Wii U.** Si se conserva, adjuntarlo para confirmar también
-   en el otro extremo la ausencia de `desync`/`stall` y el cierre.
+### 3. Desconexión abrupta
 
-## Límites conocidos de esta fase
+El guest Wii U registra:
 
-- Sin transferencia de estado inicial ni verificación de huella de ROM/perfil
-  (Fase 2 del plan); ambos pares deben partir de la misma ROM y datos iniciales.
-- Sin resincronización automática tras desync; se registra y continúa.
-- La captura física local usa la configuración de P1 del mando; no hay UI de
-  netplay ni indicador en pantalla en esta ronda.
+```
+connection_lost
+disconnected
+session_ended
+netplay_cleanup
+```
+
+El host Cemu confirma `remote_close` → `session_ended` → `netplay_cleanup`.
+La sesión termina sin bloquear la interfaz y el juego puede volver a la
+biblioteca.
+
+### 4. Regresión con `enabled=0`
+
+Sin `netplay.conf` en `sd:/retrou/config/nes/`:
+
+- No hay `netplay_init` en el log — el módulo no se inicializa.
+- ✅ **Arranque normal**: todos los hitos de boot se completan.
+- ✅ **ROM carga**: `retro_load_game ok` para Super Mario Bros. 3.
+- ✅ **Ejecución**: `retro_run before/after 0..2` — el juego corre.
+- ✅ **Input**: `input summary: st0=0x0100 vpadOn=1 wpad=[-1,0] maps=[12,12]`
+  — el mando funciona correctamente.
+
+## Fase 2 — implementación local (2026-12-21)
+
+Alcance implementado en `netplay_session` y `netplay_format` (protocolo v2):
+
+- **Sala y handshake.** Ambos pares envían `HANDSHAKE`; la barrera de listos
+  usa `READY` (inicial y confirmación tras aplicar el estado) y el host envía
+  `START` solo cuando el guest aplicó el estado.
+- **Huella de conexión.** `FINGERPRINT` de 32 bytes mediante callback
+  `get_fingerprint` (opcional en el módulo; la app NES/SNES ya lo conecta); sin
+  callback se registra `fingerprint_skipped`. Una huella distinta se rechaza con
+  `session_rejected reason=fingerprint_mismatch`. El encabezado valida magic,
+  versión de protocolo (`NETPLAY_PROTOCOL_VERSION`), tipo y longitud antes de
+  aceptar cualquier mensaje.
+- **Estado inicial en trozos.** El host captura su `core_serialize_size()` y
+  envía `SYNC_START`, `SYNC_CHUNK` (offset u32, tamaño u16 little-endian y hasta
+  1024 bytes de datos) y `SYNC_END`. El guest valida tamaño máximo (64 KiB),
+  máximo de trozos (64), offsets secuenciales, límites y que el total coincida
+  con su propio `core_serialize_size()` antes de reproducir; cualquier fallo
+  produce rechazo controlado sin bloquear la interfaz. Tras aplicar el estado
+  se reinicia la línea de tiempo de la sesión en ambos pares.
+- **Retardo automático.** `PING`/`PONG` mide el RTT al conectar; el host fija el
+  retardo en `max(2, ceil(rtt_ms / 17))` frames (10 máximo) y lo anuncia al
+  guest con `DELAY` (`forced=0`) para que ambos usen el mismo valor. El host
+  puede forzarlo con `DELAY` (`forced=1`) mediante
+  `netplay_session_force_delay` o `netplay_session_send_delay`. No se cambia el
+  retardo durante la partida.
+- **Controles y slots.** Ambos pares anuncian `CONTROLS` (puertos, mandos por
+  consola y flags); la negociación conserva el mínimo de puertos, suma los
+  mandos aportados sin superar los puertos y registra `controls_negotiated`.
+- **Pausa y mensajes de vida.** `PING`/`PONG` siguen activos durante la pausa;
+  `PAUSE`/`RESUME`/`CLOSE`/`KICK` mantienen el comportamiento de Fase 1.
+- **Unión en caliente.** `JOIN` solicita el estado; el host pausa el avance,
+  reutiliza el camino de `SYNC_START/SYNC_CHUNK/SYNC_END` con su estado actual y
+  ambos pares reinician la línea de tiempo al reanudar. El guest puede
+  solicitarlo con `netplay_session_send_join_request`.
+
+Mensajes nuevos registrados en `retrou_rpx.log`: `handshake_sent`,
+`handshake_received`, `fingerprint_*`, `sync_start_*`, `sync_state_captured`,
+`sync_applied`, `sync_end_sent`, `sync_ready_sent`, `ready_ack_received`,
+`controls_sent`, `controls_received`, `controls_negotiated`, `rtt_ms`,
+`auto_delay`, `delay_auto_sent`, `delay_forced`, `delay_forced_sent`,
+`delay_applied`, `join_requested`, `join_request_sent`, `join_handle`,
+`join_state_captured`, `force_delay`, `local_kick` y
+`session_rejected reason=...`.
+
+### Integración en la app NES/SNES (Fase 2.5 local)
+
+- `netplay_identity`: calcula SHA-256 del contenido de la ROM con caché en
+  `sd:/retrou/config/<sistema>/netplay-hash-cache.conf` (ruta, tamaño y fecha),
+  hash del perfil de opciones de core y huella final de 32 bytes con versión de
+  app, versión de protocolo (`NETPLAY_PROTOCOL_VERSION`), sistema, nombre y
+  versión del core, hash de contenido, BIOS (`none` en NES/SNES) y perfil.
+- La app pasa `get_fingerprint` a la sesión y registra
+  `netplay_fingerprint app=... protocol=... system=... core=... content_sha256=...
+  profile_sha256=... biometric=...` antes de conectar.
+- `netplay.conf` añade opciones de depuración para la prueba física:
+  - `force_delay=0..10`: el host fuerza ese retardo y lo anuncia (`forced=1`);
+    desactivado si se omite o es negativo.
+  - `join_at=<frames>`: el guest solicita unión en caliente al llegar a ese
+    frame jugado (`netplay_join_triggered`).
+  - `kick_at=<frames>`: el host expulsa al guest al llegar a ese frame
+    (`netplay_kick_triggered`).
+- Aviso visible sobre el juego mientras la sesión está en `Conectando...`,
+  `Sincronizando...` o `Juego en pausa` (pausa remota). Los textos se precalientan
+  al arrancar para no crear glifos a mitad de frame.
+- `netplay_session_kick` envía `KICK` y cierra la sesión local; el guest
+  registra `remote_kick peer=2` y ambos vuelven a la biblioteca.
+
+Verificación local 2026-12-21:
+
+- `native/tests/netplay_format_test.cpp`: 15/15, incluidos fingerprint,
+  sync start/chunk/end, controles, retardo, expulsión, unión y rechazo de
+  cabeceras inválidas.
+- `native/tests/netplay_session_test.cpp`: 7 escenarios de dos procesos TCP en
+  loopback (retardos 0/2/10 con retardo automático efectivo, rollback, desync,
+  unión en caliente y expulsión del host) con código de salida 0.
+- `native/tests/netplay_identity_test.cpp`: SHA-256 NIST, caché por
+  ruta/tamaño/fecha, invalidación al cambiar la ROM y sensibilidad de la huella
+  a versión de protocolo, contenido, perfil, BIOS y core.
+- Resto de pruebas netplay host (buffer, módulo, transporte, delay, desync y
+  simulador) en verde.
+- `retrou_nes_gx2` y `retrou_snes_gx2` (Wii U) compilan, enlazan y quedan
+  stageados en `dist/wiiu/apps/RetroNESU/` y `RetroSNESU/` (WUHB y RPX con el
+  mismo SHA-256 que `native/build/`).
+- Pendiente de prueba en Wii U WUHB/Aroma: sync inicial, huella con ROM/core/
+  perfil reales (incluido rechazo por ROM o perfil distinto), retardo automático
+  y forzado con latencia real, controles, unión en caliente, expulsión y
+  rechazo de paquetes corruptos enviados a mano. El perfil 2.5 del plan
+  (envío de opciones/trucos del host al cliente y capa online) sigue fuera de
+  esta ronda.
+
+### Resultado de las pruebas en Wii U WUHB/Aroma (NES) — 2026-12-21
+
+Logs revisados: `C:\Users\Lenovo\AppData\Roaming\Cemu\sdcard\retrou\logs\nes\retrou_rpx.log`
+y `E:\retrou\logs\nes\retrou_rpx.log`, ambos con `build Dec 21 2026 12:13:37`.
+
+- **Rechazo por ROM distinta (SMB3 host vs SMB2 guest): OK.** Conectaron,
+  intercambiaron fingerprint (content `5745a73c...` vs `41300bc4...`) y ambos
+  registraron `fingerprint_mismatch` → `session_rejected reason=fingerprint_mismatch`
+  → `netplay_session_ended` → `netplay_cleanup`. Cada juego siguió en local por
+  separado, comportamiento esperado del rechazo.
+- **Sesión completa (SMB3 en ambos): OK.**
+  - Sync inicial de 13837 bytes en 14 trozos; `sync_applied` en guest y
+    `handshake_complete` en ambos con `delay=3`.
+  - Retardo automático: host midió RTT 35/38 ms y anunció `delay=3`; guest lo
+    recibió y aplicó (`forced=0`).
+  - Controles: `controls_negotiated ports=2 gamepads=2 flags=0`.
+  - Unión en caliente: guest `join_request_sent` / `netplay_join_triggered
+    frame=300`; host `join_handle`; segunda sincronización de 13837 bytes en 14
+    trozos y segundo `handshake_complete` en ambos.
+  - Expulsión: host `local_kick peer=2` / `netplay_kick_triggered`; guest
+    `remote_kick peer=2`; ambos `netplay_session_ended` y `netplay_cleanup`.
+  - Sin `desync`, `stall`, `connection_lost`, `invalid_message` ni
+    `sync_size_mismatch` durante la sesión.
+- **Incidencia observada (sin causa confirmada):** una primera sesión SMB3/SMB3
+  anterior a las anteriores quedó en `Conectando...` en ambos pares y ambos
+  cerraron por menú (`local_close`, `netplay_cleanup`) sin que apareciera
+  `netplay_session connected` en ningún log. No hay error de fingerprint ni de
+  sync en esa sesión; el transporte no registra intentos TCP fallidos, por lo
+  que no se puede atribuir a una causa concreta. Repetir la prueba si vuelve a
+  ocurrir y conservar ambos logs.
+- **SNES:** configurado y compilado, pendiente de prueba física.
+- **Pendiente de esta ronda:** `force_delay` en hardware, rechazo por perfil
+  distinto, paquete corrupto manual y confirmación SNES.
+
+## Límites conocidos de Fase 1.11
+
+- Sin resincronización automática tras desync; se registra y continúa (la
+  recuperación de desync del plan 2.13 no está implementada en esta ronda).
+- La captura física local usa la configuración de P1 del mando; la Fase 2 añade
+  solo un aviso de estado (Conectando/Sincronizando/Juego en pausa), sin UI de
+  sala ni menús de netplay.
 - Si se supera la ventana de rollback se detiene el avance del core (`stall`)
   hasta recibir entrada remota; no se bloquea la interfaz.

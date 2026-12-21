@@ -1,5 +1,5 @@
 /*
- * netplay_format.cpp - Fase 1.2 implementacion del formato de mensajes
+ * netplay_format.cpp - Fase 2 implementacion del formato de mensajes
  *
  * Encabezado con identificador fijo, version de protocolo, tipo y longitud.
  * Todos los enteros en little-endian, escritos y leidos byte a byte.
@@ -43,6 +43,17 @@ bool netplay_header_is_valid(const netplay_header *header)
 }
 
 /*
+ * Obtener el tipo de mensaje desde un encabezado.
+ */
+netplay_msg_type netplay_header_get_type(const netplay_header *header)
+{
+    if (!netplay_header_is_valid(header)) {
+        return NETPLAY_MSG_NONE;
+    }
+    return static_cast<netplay_msg_type>(header->type);
+}
+
+/*
  * Verificar si un tipo de mensaje es valido.
  */
 bool netplay_type_is_valid(netplay_msg_type type)
@@ -59,11 +70,7 @@ bool netplay_type_is_valid(netplay_msg_type type)
  */
 bool netplay_header_read(const uint8_t *data, size_t len, netplay_header *header)
 {
-    if (!data || !header) {
-        return false;
-    }
-
-    if (len < NETPLAY_HEADER_SIZE) {
+    if (!data || !header || len < NETPLAY_HEADER_SIZE) {
         return false;
     }
 
@@ -91,8 +98,8 @@ size_t netplay_header_write(uint8_t *data, const netplay_header *header)
     data[1] = header->magic[1];
     data[2] = header->version;
     data[3] = header->type;
-    data[4] = header->length & 0xFF; /* little-endian */
-    data[5] = (header->length >> 8) & 0xFF;
+    data[4] = header->length & 0xFFu; /* little-endian */
+    data[5] = (header->length >> 8) & 0xFFu;
 
     return NETPLAY_HEADER_SIZE;
 }
@@ -156,7 +163,7 @@ size_t netplay_payload_write(uint8_t *data, const netplay_header *header, const 
 }
 
 size_t netplay_message_write(uint8_t *out, size_t out_cap, netplay_msg_type type,
-                             const uint8_t *payload, size_t payload_len)
+                              const uint8_t *payload, size_t payload_len)
 {
     if (!out || !netplay_type_is_valid(type) || payload_len > NETPLAY_MAX_PAYLOAD ||
         out_cap < NETPLAY_HEADER_SIZE + payload_len) {
@@ -183,7 +190,7 @@ size_t netplay_message_write(uint8_t *out, size_t out_cap, netplay_msg_type type
 }
 
 bool netplay_message_read(const uint8_t *data, size_t len, netplay_header *header,
-                          const uint8_t **payload, size_t *payload_len)
+                           const uint8_t **payload, size_t *payload_len)
 {
     if (!data || !header) {
         return false;
@@ -207,8 +214,10 @@ bool netplay_message_read(const uint8_t *data, size_t len, netplay_header *heade
     return true;
 }
 
+/* ---- input payload ---- */
+
 size_t netplay_input_payload_write(uint8_t *out, uint32_t frame, uint8_t port,
-                                   uint8_t device, uint16_t buttons)
+                                    uint8_t device, uint16_t buttons)
 {
     if (!out) {
         return 0;
@@ -225,7 +234,7 @@ size_t netplay_input_payload_write(uint8_t *out, uint32_t frame, uint8_t port,
 }
 
 bool netplay_input_payload_read(const uint8_t *payload, size_t len, uint32_t *frame,
-                                uint8_t *port, uint8_t *device, uint16_t *buttons)
+                                 uint8_t *port, uint8_t *device, uint16_t *buttons)
 {
     if (!payload || len < NETPLAY_INPUT_PAYLOAD_SIZE || !frame || !port || !device || !buttons) {
         return false;
@@ -240,6 +249,13 @@ bool netplay_input_payload_read(const uint8_t *payload, size_t len, uint32_t *fr
                static_cast<uint16_t>(static_cast<uint16_t>(payload[7]) << 8);
     return true;
 }
+
+size_t netplay_input_payload_size(void)
+{
+    return NETPLAY_INPUT_PAYLOAD_SIZE;
+}
+
+/* ---- hash payload ---- */
 
 size_t netplay_hash_payload_write(uint8_t *out, uint32_t frame, uint32_t hash)
 {
@@ -258,7 +274,7 @@ size_t netplay_hash_payload_write(uint8_t *out, uint32_t frame, uint32_t hash)
 }
 
 bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
-                               uint32_t *frame, uint32_t *hash)
+                                uint32_t *frame, uint32_t *hash)
 {
     if (!payload || len < NETPLAY_HASH_PAYLOAD_SIZE || !frame || !hash) {
         return false;
@@ -271,5 +287,226 @@ bool netplay_hash_payload_read(const uint8_t *payload, size_t len,
             (static_cast<uint32_t>(payload[5]) << 8) |
             (static_cast<uint32_t>(payload[6]) << 16) |
             (static_cast<uint32_t>(payload[7]) << 24);
+    return true;
+}
+
+/* ---- fingerprint payload ---- */
+
+size_t netplay_fingerprint_payload_write(uint8_t *out,
+    const uint8_t data[NETPLAY_FINGERPRINT_PAYLOAD_SIZE])
+{
+    if (!out || !data) {
+        return 0;
+    }
+    memcpy(out, data, NETPLAY_FINGERPRINT_PAYLOAD_SIZE);
+    return NETPLAY_FINGERPRINT_PAYLOAD_SIZE;
+}
+
+bool netplay_fingerprint_payload_read(const uint8_t *payload, size_t len,
+    uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE])
+{
+    if (!payload || !out || len < NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
+        return false;
+    }
+    memcpy(out, payload, NETPLAY_FINGERPRINT_PAYLOAD_SIZE);
+    return true;
+}
+
+/* ---- sync chunk payload ---- */
+
+size_t netplay_sync_chunk_payload_write(uint8_t *out, uint32_t offset,
+    uint16_t chunk_size, const uint8_t *data)
+{
+    if (!out || chunk_size == 0 || chunk_size > NETPLAY_SYNC_CHUNK_DATA_MAX ||
+        !data) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(offset & 0xFFu);
+    out[1] = static_cast<uint8_t>((offset >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((offset >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((offset >> 24) & 0xFFu);
+    out[4] = static_cast<uint8_t>(chunk_size & 0xFFu);
+    out[5] = static_cast<uint8_t>((chunk_size >> 8) & 0xFFu);
+    if (chunk_size > 0) {
+        memcpy(out + NETPLAY_SYNC_CHUNK_HEADER_SIZE, data, chunk_size);
+    }
+    return static_cast<size_t>(NETPLAY_SYNC_CHUNK_HEADER_SIZE + chunk_size);
+}
+
+bool netplay_sync_chunk_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *offset, uint16_t *chunk_size, const uint8_t **data)
+{
+    if (!payload || !offset || !chunk_size ||
+        len < NETPLAY_SYNC_CHUNK_HEADER_SIZE) {
+        return false;
+    }
+    *offset = static_cast<uint32_t>(payload[0]) |
+              (static_cast<uint32_t>(payload[1]) << 8) |
+              (static_cast<uint32_t>(payload[2]) << 16) |
+              (static_cast<uint32_t>(payload[3]) << 24);
+    const uint16_t size = static_cast<uint16_t>(payload[4]) |
+                          static_cast<uint16_t>(
+                              static_cast<uint16_t>(payload[5]) << 8);
+    if (size == 0 || size > NETPLAY_SYNC_CHUNK_DATA_MAX ||
+        len != NETPLAY_SYNC_CHUNK_HEADER_SIZE + static_cast<size_t>(size)) {
+        return false;
+    }
+    *chunk_size = size;
+    if (data) {
+        *data = payload + NETPLAY_SYNC_CHUNK_HEADER_SIZE;
+    }
+    return true;
+}
+
+/* ---- sync end payload ---- */
+
+size_t netplay_sync_end_payload_write(uint8_t *out, uint32_t total_size)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(total_size & 0xFFu);
+    out[1] = static_cast<uint8_t>((total_size >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((total_size >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((total_size >> 24) & 0xFFu);
+    return NETPLAY_SYNC_END_PAYLOAD_SIZE;
+}
+
+bool netplay_sync_end_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *total_size)
+{
+    if (!payload || !total_size || len < NETPLAY_SYNC_END_PAYLOAD_SIZE) {
+        return false;
+    }
+    *total_size = static_cast<uint32_t>(payload[0]) |
+                  (static_cast<uint32_t>(payload[1]) << 8) |
+                  (static_cast<uint32_t>(payload[2]) << 16) |
+                  (static_cast<uint32_t>(payload[3]) << 24);
+    return true;
+}
+
+/* ---- sync start payload ---- */
+
+size_t netplay_sync_start_payload_write(uint8_t *out, uint32_t state_size)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(state_size & 0xFFu);
+    out[1] = static_cast<uint8_t>((state_size >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((state_size >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((state_size >> 24) & 0xFFu);
+    return NETPLAY_SYNC_START_PAYLOAD_SIZE;
+}
+
+bool netplay_sync_start_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *state_size)
+{
+    if (!payload || !state_size || len < NETPLAY_SYNC_START_PAYLOAD_SIZE) {
+        return false;
+    }
+    *state_size = static_cast<uint32_t>(payload[0]) |
+                  (static_cast<uint32_t>(payload[1]) << 8) |
+                  (static_cast<uint32_t>(payload[2]) << 16) |
+                  (static_cast<uint32_t>(payload[3]) << 24);
+    return true;
+}
+
+/* ---- controls ---- */
+
+size_t netplay_controls_payload_write(uint8_t *out, uint8_t ports,
+    uint8_t gamepads, uint16_t flags)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = ports;
+    out[1] = gamepads;
+    out[2] = static_cast<uint8_t>(flags & 0xFFu);
+    out[3] = static_cast<uint8_t>((flags >> 8) & 0xFFu);
+    return NETPLAY_CONTROLS_PAYLOAD_SIZE;
+}
+
+bool netplay_controls_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *ports, uint8_t *gamepads, uint16_t *flags)
+{
+    if (!payload || len < NETPLAY_CONTROLS_PAYLOAD_SIZE || !ports || !gamepads || !flags) {
+        return false;
+    }
+    *ports = payload[0];
+    *gamepads = payload[1];
+    *flags = static_cast<uint16_t>(payload[2]) |
+             static_cast<uint16_t>(static_cast<uint16_t>(payload[3]) << 8);
+    return true;
+}
+
+/* ---- delay ---- */
+
+size_t netplay_delay_payload_write(uint8_t *out, uint8_t delay, uint8_t forced)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = delay;
+    out[1] = forced;
+    return NETPLAY_DELAY_PAYLOAD_SIZE;
+}
+
+bool netplay_delay_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *delay, uint8_t *forced)
+{
+    if (!payload || len < NETPLAY_DELAY_PAYLOAD_SIZE || !delay || !forced) {
+        return false;
+    }
+    *delay = payload[0];
+    *forced = payload[1];
+    return true;
+}
+
+/* ---- kick ---- */
+
+size_t netplay_kick_payload_write(uint8_t *out, uint8_t peer_id)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = peer_id;
+    return NETPLAY_KICK_PAYLOAD_SIZE;
+}
+
+bool netplay_kick_payload_read(const uint8_t *payload, size_t len,
+    uint8_t *peer_id)
+{
+    if (!payload || !peer_id || len < NETPLAY_KICK_PAYLOAD_SIZE) {
+        return false;
+    }
+    *peer_id = payload[0];
+    return true;
+}
+
+/* ---- join ---- */
+
+size_t netplay_join_payload_write(uint8_t *out, uint32_t state_size)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = static_cast<uint8_t>(state_size & 0xFFu);
+    out[1] = static_cast<uint8_t>((state_size >> 8) & 0xFFu);
+    out[2] = static_cast<uint8_t>((state_size >> 16) & 0xFFu);
+    out[3] = static_cast<uint8_t>((state_size >> 24) & 0xFFu);
+    return NETPLAY_JOIN_PAYLOAD_SIZE;
+}
+
+bool netplay_join_payload_read(const uint8_t *payload, size_t len,
+    uint32_t *state_size)
+{
+    if (!payload || !state_size || len < NETPLAY_JOIN_PAYLOAD_SIZE) {
+        return false;
+    }
+    *state_size = static_cast<uint32_t>(payload[0]) |
+                  (static_cast<uint32_t>(payload[1]) << 8) |
+                  (static_cast<uint32_t>(payload[2]) << 16) |
+                  (static_cast<uint32_t>(payload[3]) << 24);
     return true;
 }

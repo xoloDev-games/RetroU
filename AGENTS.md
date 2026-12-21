@@ -1,6 +1,39 @@
 # AGENTS.md — RetroU
 
-## Vídeo RetroU64 — 2026-12-08
+## Netplay — 2026-12-21
+
+Fase 2/2.5 integrada en la app NES/SNES: `netplay_format`/`netplay_session`
+(protocolo v2) con handshake y barrera READY/START, huella SHA-256 real con
+caché por ROM (`netplay_identity`), estado inicial en trozos con límites y
+verificación de tamaño, retardo automático por PING/PONG (host decide y anuncia;
+mínimo 2 frames, forzable por el host), anuncio/negociación de controles,
+unión en caliente con reinicio de línea de tiempo y expulsión (`KICK`).
+`netplay.conf` admite `force_delay`, `join_at` y `kick_at` para las pruebas;
+aviso visible Conectando/Sincronizando/Juego en pausa. Pruebas host en verde
+(formato 15/15, sesión 7 escenarios, identidad OK); `retrou_nes_gx2` y
+`retrou_snes_gx2` compilan y están stageados en `dist/` (WUHB/RPX). NES
+confirmado en Wii U WUHB/Aroma vs Cemu (2026-12-21): rechazo SMB3/SMB2 por
+huella, sesión SMB3 con sync de 13837 bytes/14 trozos, retardo automático 3,
+controles 2/2, unión en caliente en frame 300 y expulsión; sin desync/stall.
+Queda pendiente SNES, force_delay, perfil distinto y paquete corrupto. No
+incluye perfil 2.5 de envío de opciones/trucos, recuperación automática de
+desync (2.13) ni UI de sala.
+
+## Netplay — 2026-12-20
+
+Fase 1.11 completada y fusionada a main. Todas las pruebas hardware confirmadas:
+- Super Mario Bros. 3 en Wii U WUHB/Aroma (guest) vs Cemu (host); log confirma
+  handshake, delay=2, un rollback, sin desync/stall, menú de emergencia y cierre
+  limpio.
+- Pausa y reanudación coordinadas entre ambos pares (remote_pause/remote_resume
+  en ambos logs).
+- Desconexión abrupta: el otro lado registra `remote_close`/`connection_lost`,
+  sale de la sesión sin bloquearse y puede volver a la biblioteca.
+- Regresión con `enabled=0` (sin `netplay.conf`): NES arranca, recibe entrada
+  normal, guarda/carga estados, abre el menú rápido y vuelve a la biblioteca
+  como antes. `NET-2` marcado ✅.
+
+## RetroU64 — 2026-12-08
 
 El usuario confirmó en Wii U/Aroma la descarga de perfiles y los efectos
 de Banjo-Kazooie y Mario Kart 64. Autoriza continuar en

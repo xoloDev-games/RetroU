@@ -153,6 +153,7 @@ public:
 
     bool loaded() const { return loaded_; }
     const std::string &name() const { return name_; }
+    const std::string &libraryVersion() const { return library_version_; }
 
 #ifdef RETROU_STATIC_CORE
     bool loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &error);
@@ -209,6 +210,7 @@ private:
     bool static_test_ = false;
     std::string log_path_ = "/vol/external01/retrou/logs/legacy/retrou_rpl.log";
     std::string name_;
+    std::string library_version_;
     std::string rom_path_;
     std::string system_directory_ = "/vol/external01/retrou/config/system";
     std::string content_system_, last_message_;

@@ -383,6 +383,8 @@ set(NES_NETPLAY_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_delay.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_desync.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_desync.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_identity.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_identity.cpp"
 )
 target_sources(retrou_nes PRIVATE ${NES_NETPLAY_SOURCES})
 add_static_retrou(retrou_snes snes "SNES" "RetroSNES U" "${SNES9X_CORE}")

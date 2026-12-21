@@ -1,5 +1,5 @@
 /*
- * netplay_session.hpp - Fase 1.11 sesion de rollback sobre transporte TCP
+ * netplay_session.hpp - Fase 2 sesion de rollback extendida
  *
  * En cada frame nuevo: captura la entrada fisica local una vez, la agenda
  * con retardo configurable, la envia al par, predice la entrada remota si
@@ -7,8 +7,11 @@
  * entrada remota distinta de la predicha se restaura el estado previo y se
  * reemula con la marca repeating para suprimir audio/video/vibracion.
  *
- * Handshake READY/START, pausa/reanudacion y comprobacion periodica de
- * hashes de regiones de memoria se coordinan por los mismos mensajes.
+ * Fase 2: se anaden mensajes de handshake, fingerprint, savestate en trozos,
+ * barrera de listos, retardo automatico, slots/controles y union en caliente.
+ *
+ * Fase 2.5: union en caliente con transferencia de estado, calculo de retardo
+ * automatico y negociacion de controles/slots.
  */
 
 #ifndef RETROU_NETPLAY_SESSION_HPP
@@ -44,6 +47,34 @@
 #define NETPLAY_ROLLBACK_LIMIT (NETPLAY_BUFFER_SIZE - 4)
 
 /*
+ * Tamano maximo del estado para sincronizacion.
+ */
+#define NETPLAY_MAX_STATE_SIZE 65536
+
+/*
+ * Maximo de trozos para transferencia de estado.
+ */
+#define NETPLAY_SESSION_MAX_SYNC_CHUNKS \
+    ((NETPLAY_MAX_STATE_SIZE + NETPLAY_SYNC_CHUNK_DATA_MAX - 1) / \
+     NETPLAY_SYNC_CHUNK_DATA_MAX)
+
+/*
+ * Trozos enviados por frame para no llenar el buffer del transporte.
+ */
+#define NETPLAY_SESSION_SYNC_CHUNKS_PER_FRAME 4
+
+/*
+ * Retardo automatico: minimo 2 frames y duracion de frame de referencia.
+ */
+#define NETPLAY_AUTO_DELAY_MIN 2
+#define NETPLAY_FRAME_MS 17
+
+/*
+ * Marcador de frame desconocido.
+ */
+#define NETPLAY_SESSION_UNKNOWN_FRAME 0xFFFFFFFFu
+
+/*
  * Estados de la sesion.
  */
 typedef enum {
@@ -56,8 +87,19 @@ typedef enum {
 } netplay_session_state;
 
 /*
+ * Estados de sincronizacion de savestate.
+ */
+typedef enum {
+    NETPLAY_SYNC_OFF,
+    NETPLAY_SYNC_SENDING,
+    NETPLAY_SYNC_RECEIVING,
+    NETPLAY_SYNC_COMPLETE
+} netplay_sync_state;
+
+/*
  * Funciones del core que usa la sesion.
  * set_input recibe local, remota y si el frame es resimulacion (repeating).
+ * get_fingerprint es opcional: rellena 32 bytes con la huella de conexion.
  */
 typedef struct {
     void (*core_run)(void);
@@ -69,36 +111,28 @@ typedef struct {
     netplay_input (*get_input)(void);
     void (*set_input)(const netplay_input *local, const netplay_input *remote,
                       bool repeating);
+    bool (*get_fingerprint)(uint8_t out[NETPLAY_FINGERPRINT_PAYLOAD_SIZE]);
 } netplay_session_callbacks;
 
 typedef void (*netplay_session_log_fn)(const char *message);
 
 /*
- * Estructura de la sesion.
+ * Estructura de la sesion de rollback extendida.
  */
 typedef struct {
+    /* Estado basico */
     netplay_session_state state;
     netplay_peer_id local_peer;
     netplay_peer_id remote_peer;
+
+    /* Buffer de estados */
     netplay_buffer buf;
     uint32_t buffer_base;
     int frame_count;
     int input_delay;
     bool repeating;
 
-    bool local_ready_sent;
-    bool remote_ready;
-    bool start_sent;
-    bool start_received;
-    bool local_seeded;
-    bool connection_lost;
-    bool ever_connected;
-    bool local_paused;
-    bool remote_paused;
-    bool remote_closed;
-    uint32_t confirmed_count;
-    uint32_t next_hash_frame;
-
+    /* Historial de frames */
     uint32_t local_frames[NETPLAY_SESSION_HISTORY];
     uint16_t local_buttons[NETPLAY_SESSION_HISTORY];
     bool local_valid[NETPLAY_SESSION_HISTORY];
@@ -112,6 +146,7 @@ typedef struct {
     bool sim_remote_real[NETPLAY_SESSION_HISTORY];
     bool sim_valid[NETPLAY_SESSION_HISTORY];
 
+    /* Hashes de comparacion */
     uint32_t hash_local_frames[NETPLAY_SESSION_HASH_SLOTS];
     uint32_t hash_local_values[NETPLAY_SESSION_HASH_SLOTS];
     bool hash_local_valid[NETPLAY_SESSION_HASH_SLOTS];
@@ -120,19 +155,105 @@ typedef struct {
     bool hash_remote_valid[NETPLAY_SESSION_HASH_SLOTS];
     bool hash_compared[NETPLAY_SESSION_HASH_SLOTS];
 
+    /* Handshake y barrera de listos */
+    bool local_handshake_sent;
+    bool remote_handshake_received;
+    bool local_ready_sent;
+    bool remote_ready;
+    bool sync_start_sent;
+    bool sync_end_sent;
+    bool sync_ack_sent;
+    bool sync_ack_received;
+    bool sync_applied;
+    bool local_start_sent;
+    bool remote_start_received;
+    bool local_seeded;
+    bool ever_connected;
+    bool connection_lost;
+    bool remote_closed;
+    bool sync_rejected;
+
+    /* Huella de conexion */
+    bool fingerprint_attempted;
+    bool fingerprint_sent;
+    bool fingerprint_received;
+    bool fingerprint_checked;
+    uint8_t local_fingerprint[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    uint8_t remote_fingerprint[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+
+    /* Envio de estado (host) */
+    uint8_t *sync_send_buffer;
+    uint32_t sync_send_size;
+    uint32_t sync_send_offset;
+    uint32_t sync_send_chunks;
+    bool sync_send_done;
+
+    /* Recepcion de estado (guest) */
+    netplay_sync_state sync_state;
+    uint32_t sync_total_size;
+    uint32_t sync_received_size;
+    uint32_t sync_chunk_offset;
+    uint16_t sync_chunk_size;
+    uint32_t sync_chunks_received;
+    uint8_t *sync_buffer;
+    size_t sync_buffer_size;
+
+    /* Controles/slots */
+    uint8_t local_ports;
+    uint8_t local_gamepads;
+    uint16_t local_controls_flags;
+    uint8_t remote_ports;
+    uint8_t remote_gamepads;
+    uint16_t remote_controls_flags;
+    bool local_controls_sent;
+    bool remote_controls_received;
+    bool controls_negotiated;
+    uint8_t ports;
+    uint8_t gamepads;
+    uint16_t controls_flags;
+
+    /* Retardo automatico */
+    bool ping_outstanding;
+    bool last_rtt_valid;
+    uint32_t ping_sent_ms;
+    uint32_t last_ping_ms;
+    uint32_t last_rtt_ms;
+    uint8_t auto_delay;
+    uint8_t delay_forced;
+    int forced_delay;
+    int last_auto_delay_sent;
+    bool local_delay_sent;
+
+    /* Union en caliente */
+    bool join_requested;
+    bool join_sent;
+    bool join_transfer;
+    uint32_t join_state_size;
+
+    /* Pausa y cierre */
+    bool local_paused;
+    bool remote_paused;
+    uint32_t confirmed_count;
+    uint32_t next_hash_frame;
+
+    /* Estado de pausa/entrada */
     bool has_last_remote_real;
     uint32_t last_remote_real_frame;
     uint16_t last_remote_real_buttons;
 
+    /* Scratch para operaciones */
     uint8_t *scratch;
     size_t scratch_size;
 
+    /* Estadisticas */
     bool logged_stall;
     int rollbacks;
     int rollback_frames;
     int desyncs;
     int stale_rollbacks;
     int stalls;
+
+    /* Logger */
     netplay_session_log_fn logger;
 } netplay_session;
 
@@ -187,8 +308,81 @@ void netplay_session_resume(netplay_session *session);
 void netplay_session_close(netplay_session *session);
 
 /*
+ * Expulsar al par y cerrar la sala (solo host).
+ */
+bool netplay_session_kick(netplay_session *session, uint8_t peer_id);
+
+/*
  * Comprobar si la sesion esta repitiendo frames (resimulacion).
  */
 bool netplay_session_is_repeating(const netplay_session *session);
+
+/*
+ * Enviar solicitud de union en caliente al host.
+ */
+bool netplay_session_send_join_request(netplay_session *session,
+                                       const netplay_session_callbacks *callbacks);
+
+/*
+ * Procesar mensaje de union entrante: transferir estado al peer que se une.
+ */
+bool netplay_session_handle_join(netplay_session *session,
+                                 const netplay_session_callbacks *callbacks);
+
+/*
+ * Capturar estado actual para union en caliente.
+ */
+bool netplay_session_capture_state_for_join(netplay_session *session,
+                                            const netplay_session_callbacks *callbacks);
+
+/*
+ * Enviar estado capturado al peer que se une.
+ */
+bool netplay_session_send_join_state(netplay_session *session,
+                                     const netplay_session_callbacks *callbacks);
+
+/*
+ * Recibir estado de union del host.
+ */
+bool netplay_session_receive_join_state(netplay_session *session,
+                                        const netplay_session_callbacks *callbacks);
+
+/*
+ * Forzar el retardo de entrada (solo host). Se anuncia al par al conectar.
+ */
+void netplay_session_force_delay(netplay_session *session, int delay);
+
+/*
+ * Calcular latencia automatica y ajustar retardo.
+ */
+void netplay_session_update_auto_delay(netplay_session *session);
+
+/*
+ * Negociar controles y slots con el peer.
+ */
+void netplay_session_negotiate_controls(netplay_session *session,
+                                        uint8_t ports,
+                                        uint8_t gamepads,
+                                        uint16_t flags);
+
+/*
+ * Enviar controles y slots al peer.
+ */
+bool netplay_session_send_controls(netplay_session *session,
+                                    uint8_t ports,
+                                    uint8_t gamepads,
+                                    uint16_t flags);
+
+/*
+ * Enviar retardo automatico al peer.
+ */
+bool netplay_session_send_delay(netplay_session *session,
+                                uint8_t delay,
+                                uint8_t forced);
+
+/*
+ * Limpiar la sesion de union en caliente.
+ */
+void netplay_session_cleanup_join(netplay_session *session);
 
 #endif /* RETROU_NETPLAY_SESSION_HPP */

@@ -265,6 +265,179 @@ static bool test_payload_read_truncated(void)
 }
 
 /*
+ * Fase 2: fingerprint de 32 bytes ida y vuelta.
+ */
+static bool test_fingerprint_payload(void)
+{
+    uint8_t input[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    uint8_t payload[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    uint8_t output[NETPLAY_FINGERPRINT_PAYLOAD_SIZE];
+    for (int i = 0; i < NETPLAY_FINGERPRINT_PAYLOAD_SIZE; ++i) {
+        input[i] = (uint8_t)(0xA0 + i);
+    }
+    if (netplay_fingerprint_payload_write(payload, input) !=
+        NETPLAY_FINGERPRINT_PAYLOAD_SIZE) {
+        return false;
+    }
+    if (!netplay_fingerprint_payload_read(payload, sizeof(payload), output)) {
+        return false;
+    }
+    if (memcmp(input, output, sizeof(input)) != 0) {
+        return false;
+    }
+    return !netplay_fingerprint_payload_read(payload,
+                                             NETPLAY_FINGERPRINT_PAYLOAD_SIZE - 1,
+                                             output);
+}
+
+/*
+ * Fase 2: sync start/end y tamanio little-endian.
+ */
+static bool test_sync_start_end_payloads(void)
+{
+    uint8_t payload[16];
+    uint32_t value = 0;
+    if (netplay_sync_start_payload_write(payload, 0x12345678u) !=
+        NETPLAY_SYNC_START_PAYLOAD_SIZE) {
+        return false;
+    }
+    if (payload[0] != 0x78 || payload[1] != 0x56 ||
+        payload[2] != 0x34 || payload[3] != 0x12) {
+        return false;
+    }
+    if (!netplay_sync_start_payload_read(payload,
+                                         NETPLAY_SYNC_START_PAYLOAD_SIZE,
+                                         &value) ||
+        value != 0x12345678u) {
+        return false;
+    }
+    if (netplay_sync_end_payload_write(payload, 0xCAFEBABEu) !=
+        NETPLAY_SYNC_END_PAYLOAD_SIZE) {
+        return false;
+    }
+    value = 0;
+    return netplay_sync_end_payload_read(payload, NETPLAY_SYNC_END_PAYLOAD_SIZE,
+                                         &value) &&
+           value == 0xCAFEBABEu;
+}
+
+/*
+ * Fase 2: trozo de savestate con datos y rechazo de truncados/excesivos.
+ */
+static bool test_sync_chunk_payload(void)
+{
+    uint8_t data[NETPLAY_SYNC_CHUNK_DATA_MAX];
+    uint8_t payload[NETPLAY_SYNC_CHUNK_PAYLOAD_SIZE];
+    for (int i = 0; i < NETPLAY_SYNC_CHUNK_DATA_MAX; ++i) {
+        data[i] = (uint8_t)(i * 7 + 3);
+    }
+    const uint16_t chunk = 260;
+    const size_t written = netplay_sync_chunk_payload_write(
+        payload, 0x00001234u, chunk, data);
+    if (written != NETPLAY_SYNC_CHUNK_HEADER_SIZE + chunk) {
+        return false;
+    }
+    if (payload[4] != (uint8_t)(chunk & 0xFFu) ||
+        payload[5] != (uint8_t)(chunk >> 8)) {
+        return false;
+    }
+    uint32_t offset = 0;
+    uint16_t size = 0;
+    const uint8_t *out = NULL;
+    if (!netplay_sync_chunk_payload_read(payload, written, &offset, &size, &out) ||
+        offset != 0x00001234u || size != chunk || out == NULL ||
+        memcmp(out, data, chunk) != 0) {
+        return false;
+    }
+    if (netplay_sync_chunk_payload_read(payload, written - 1,
+                                        &offset, &size, &out)) {
+        return false;
+    }
+    if (netplay_sync_chunk_payload_write(payload, 0, 0, data) != 0) {
+        return false;
+    }
+    if (netplay_sync_chunk_payload_write(payload, 0,
+                                         NETPLAY_SYNC_CHUNK_DATA_MAX + 1,
+                                         data) != 0) {
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Fase 2: controles, retardo, expulsion y union.
+ */
+static bool test_phase2_control_payloads(void)
+{
+    uint8_t payload[16];
+    uint8_t ports = 0, gamepads = 0, delay = 0, forced = 0, peer = 0;
+    uint16_t flags = 0;
+    uint32_t join_size = 0;
+
+    if (netplay_controls_payload_write(payload, 2, 1, 0x0201u) !=
+        NETPLAY_CONTROLS_PAYLOAD_SIZE ||
+        !netplay_controls_payload_read(payload, NETPLAY_CONTROLS_PAYLOAD_SIZE,
+                                       &ports, &gamepads, &flags) ||
+        ports != 2 || gamepads != 1 || flags != 0x0201u) {
+        return false;
+    }
+    if (netplay_delay_payload_write(payload, 4, 1) !=
+        NETPLAY_DELAY_PAYLOAD_SIZE ||
+        !netplay_delay_payload_read(payload, NETPLAY_DELAY_PAYLOAD_SIZE,
+                                    &delay, &forced) ||
+        delay != 4 || forced != 1) {
+        return false;
+    }
+    if (netplay_kick_payload_write(payload, 2) != NETPLAY_KICK_PAYLOAD_SIZE ||
+        !netplay_kick_payload_read(payload, NETPLAY_KICK_PAYLOAD_SIZE, &peer) ||
+        peer != 2) {
+        return false;
+    }
+    if (netplay_join_payload_write(payload, 0x11223344u) !=
+        NETPLAY_JOIN_PAYLOAD_SIZE ||
+        !netplay_join_payload_read(payload, NETPLAY_JOIN_PAYLOAD_SIZE,
+                                   &join_size) ||
+        join_size != 0x11223344u) {
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Fase 2: mensaje completo rechaza magic/version invalidos.
+ */
+static bool test_message_invalid_header(void)
+{
+    uint8_t message[NETPLAY_HEADER_SIZE + 4];
+    uint8_t payload[4] = {1, 2, 3, 4};
+    const size_t total = netplay_message_write(message, sizeof(message),
+                                               NETPLAY_MSG_SYNC_START,
+                                               payload, sizeof(payload));
+    if (total == 0) {
+        return false;
+    }
+    netplay_header header;
+    const uint8_t *out = NULL;
+    size_t out_len = 0;
+    if (!netplay_message_read(message, total, &header, &out, &out_len)) {
+        return false;
+    }
+    if (netplay_header_get_type(&header) != NETPLAY_MSG_SYNC_START) {
+        return false;
+    }
+    message[0] = 'X';
+    if (netplay_message_read(message, total, &header, &out, &out_len)) {
+        return false;
+    }
+    message[0] = 'N';
+    message[2] = 99;
+    if (netplay_message_read(message, total, &header, &out, &out_len)) {
+        return false;
+    }
+    return true;
+}
+
+/*
  * Funcion principal.
  */
 int main(void)
@@ -282,6 +455,11 @@ int main(void)
     RUN_TEST("longitud excesiva", test_length_excessive);
     RUN_TEST("payload valido", test_payload_read_valid);
     RUN_TEST("payload truncado", test_payload_read_truncated);
+    RUN_TEST("fingerprint Fase 2", test_fingerprint_payload);
+    RUN_TEST("sync start/end Fase 2", test_sync_start_end_payloads);
+    RUN_TEST("sync chunk Fase 2", test_sync_chunk_payload);
+    RUN_TEST("controles/retardo/union Fase 2", test_phase2_control_payloads);
+    RUN_TEST("mensaje con cabecera invalida", test_message_invalid_header);
 
     printf("\n");
     printf("Resultados: %d/%d pruebas pasadas\n", tests_passed, tests_run);
