@@ -24,8 +24,11 @@ sala (`AUTH` SHA-256), `REJECT` con motivo legible, persistencia online de SRAM
 confirmados, escritor asíncrono, flush/cierre, commit local con rotación de 3
 respaldos), y UI en la app: `X` abre el menú «Opciones de la ROM» de N64
 (favoritos + Partida online en NES/SNES, sin trucos por ahora); dentro, crear/unir
-sala con puerto, contraseña y teclado en pantalla; recientes; diálogo SRAM del guest, menú del
-cliente sin pausa con entrada neutral, menú rápido del host con expulsar/cerrar,
+sala con puerto, contraseña y teclado en pantalla; recientes; diálogo SRAM del
+guest; lanzar con A desde biblioteca es siempre local, el online solo se arma
+desde Partida online y se consume al iniciar el juego; el guest da error a los
+5 s si la sala no existe (`connection_timeout`, «Sala no encontrada o host no
+disponible»); menú del cliente sin pausa con entrada neutral, menú rápido del host con expulsar/cerrar,
 lista blanca de opciones (control permitido), HUD ping/retardo/jugadores y
 banner de errores. Pruebas host: formato 16/16, sesión 10 escenarios, identidad
 y persistencia OK; NES/SNES/GBA/Atari compilan y NES/SNES staged. Fase 5

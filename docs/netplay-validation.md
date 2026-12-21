@@ -327,7 +327,15 @@ Interfaz (Fase 4):
   de hasta 5 salas recientes en `netplay-rooms.conf`.
 - `netplay.conf` añade `password=` (texto que se convierte a SHA-256) o
   `password_sha256=` (64 hex) y `separate_save=0/1`. La UI guarda el hash y
-  recientes; nunca escribe contraseña en claro.
+  recientes; nunca escribe contraseña en claro. `enabled` ya no autostartea:
+  lanzar un juego con `A` desde la biblioteca inicia siempre en local, sin
+  cargar perfil online ni abrir sesión. Solo se activa si la sala se armó desde
+  el menú `X` → Partida online (crear sala como host o configurar unión como
+  guest); ese armado es de un solo uso y se consume al lanzar el juego.
+  `auto_start=1` queda solo como opción de depuración.
+- Si el guest no encuentra la sala en 5 s, la sesión se cierra con el mensaje
+  en pantalla «Sala no encontrada o host no disponible» y el log
+  `connection_timeout`; no se queda colgado en Conectando ni cierra la app.
 - Menú del cliente (HOME como guest durante PLAYING): no pausa el juego, envía
   entrada neutral mientras está abierto, permite mapear controles y abandonar
   la sala.

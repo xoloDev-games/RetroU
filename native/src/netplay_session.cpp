@@ -1271,6 +1271,24 @@ static void process_transport(netplay_session *session)
         }
     }
 
+    if (!connected && !session->ever_connected &&
+        session->local_peer == NETPLAY_PEER_GUEST &&
+        !session->connection_lost && !session->sync_rejected) {
+        const uint32_t now = session_now_ms();
+        if (now - session->connect_started_ms >= NETPLAY_CONNECT_TIMEOUT_MS) {
+            session_logf(session, "connection_timeout peer=%u",
+                         (unsigned)session->remote_peer);
+            session->reject_code = NETPLAY_REJECT_OTHER;
+            snprintf(session->reject_reason, sizeof(session->reject_reason),
+                     "Sala no encontrada o host no disponible");
+            session->sync_rejected = true;
+            if (session->state != NETPLAY_SESSION_OFF) {
+                session->state = NETPLAY_SESSION_CLOSING;
+                netplay_set_state(NETPLAY_STATE_CLOSING);
+            }
+        }
+    }
+
     if (connected && !session->connection_lost) {
         drain_messages(session);
     }
@@ -1618,6 +1636,7 @@ bool netplay_session_init(netplay_session *session, const netplay_config *config
     session->local_controls_flags = 0;
     session->forced_delay = -1;
     session->last_auto_delay_sent = -1;
+    session->connect_started_ms = session_now_ms();
     session->has_password = config->has_password;
     if (config->has_password) {
         memcpy(session->local_password, config->password_hash,

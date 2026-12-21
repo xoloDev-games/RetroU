@@ -70,6 +70,11 @@
 #define NETPLAY_FRAME_MS 17
 
 /*
+ * Tiempo maximo de espera del guest para encontrar la sala.
+ */
+#define NETPLAY_CONNECT_TIMEOUT_MS 5000u
+
+/*
  * Marcador de frame desconocido.
  */
 #define NETPLAY_SESSION_UNKNOWN_FRAME 0xFFFFFFFFu
@@ -170,6 +175,7 @@ typedef struct {
     bool local_start_sent;
     bool remote_start_received;
     bool local_seeded;
+    uint32_t connect_started_ms;
     bool ever_connected;
     bool connection_lost;
     bool remote_closed;

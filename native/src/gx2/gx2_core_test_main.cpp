@@ -523,6 +523,7 @@ struct NetplayDebugConfig {
     bool hasPassword = false;
     uint8_t passwordHash[32] = {};
     bool separateSave = true; // host: partida online aparte de la local
+    bool autoStart = false;    // depuracion: permite arrancar online sin UI
 };
 
 static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &config)
@@ -588,6 +589,9 @@ static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &con
         } else if (key == "separate_save" || key == "host_separate") {
             const std::string v = lower(value);
             config.separateSave = !(v == "0" || v == "false" || v == "no" || v == "off");
+        } else if (key == "auto_start") {
+            const std::string v = lower(value);
+            config.autoStart = (v == "1" || v == "true" || v == "yes" || v == "on");
         }
     }
 }
@@ -606,7 +610,8 @@ static bool saveNetplayConfig(const std::string &sdRoot,
                               const NetplayDebugConfig &config)
 {
     std::string text;
-    text += std::string("enabled=") + (config.enabled ? "1" : "0") + "\n";
+    /* El netplay ya no se autostartea al lanzar un juego normal. */
+    text += "enabled=0\n";
     text += "role=" + config.role + "\n";
     text += "host=" + config.host + "\n";
     text += "port=" + std::to_string(config.port) + "\n";
@@ -2211,6 +2216,8 @@ int main()
 #ifdef RETROU_NETPLAY
     NetplayDebugConfig netplayConfig;
     loadNetplayConfig(library.sd_root, netplayConfig);
+    netplayConfig.enabled = false;
+    bool netplayArmed = netplayConfig.autoStart;
     bool netplayUiOpen = false;
     int netplayUiScreen = 0; // 0 principal, 1 crear sala, 2 unirse
     int netplayUiRow = 0;
@@ -2975,7 +2982,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_NETPLAY
         {
             auto effective = options.coreValues(generalCoreOptions);
-            if (netplayConfig.enabled) {
+            if (netplayArmed) {
                 const std::string cachePath = library.sd_root + "/retrou/config/" +
                     RETROU_CORE_SYSTEM "/netplay-hash-cache.conf";
                 std::string contentHash, hashError;
@@ -3090,7 +3097,7 @@ core.setPortDevices(n64Devices, slotChannels);
                      sizeof(g_netplayFingerprint))).c_str());
     };
     auto startNetplay = [&]() {
-        if (!netplayConfig.enabled || netplayActive) return;
+        if (!netplayArmed || netplayActive) return;
         netplay_config np;
         memset(&np, 0, sizeof(np));
         np.peer_id = netplayConfig.role == "guest" ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
@@ -3163,12 +3170,16 @@ core.setPortDevices(n64Devices, slotChannels);
             netplayLastSramHash = 0;
             netplayLastCheckpointTick = SDL_GetTicks();
             netplayActive = true;
+            netplayArmed = false;
             netplayWasConnected = false;
             netplay_set_state(NETPLAY_STATE_CONNECTING);
             core.setNetplayHost(np.peer_id == NETPLAY_PEER_HOST);
             core.setNetplayActive(true);
         } else {
             bootLog("netplay_init_failed");
+            netplayErrorBanner = "No se pudo iniciar la sala de netplay";
+            netplayErrorUntil = SDL_GetTicks() + 8000;
+            netplayArmed = false;
             if (onlineSramWriterStarted) {
                 onlineSramWriter.stop();
                 onlineSramWriterStarted = false;
@@ -3227,6 +3238,7 @@ core.setPortDevices(n64Devices, slotChannels);
         netplayKickSent = false;
         netplayEverPlayed = false;
         netplaySramDialogOpen = false;
+        netplayArmed = false;
         g_netplayFingerprintValid = false;
         core.setNetplayActive(false);
         if (g_netplayCore == &core) g_netplayCore = nullptr;
@@ -4214,6 +4226,9 @@ core.setPortDevices(n64Devices, slotChannels);
                 } else if (netplayUiScreen == 0) {
                     if (navTrigger & VPAD_BUTTON_B) {
                         netplayUiOpen = false;
+                        netplayArmed = false;
+                        netplayConfig.enabled = false;
+                        netplayUiBanner.clear();
                     } else if (navTrigger & VPAD_BUTTON_UP) {
                         netplayUiRow = (netplayUiRow + 2) % 3;
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
@@ -4236,6 +4251,9 @@ core.setPortDevices(n64Devices, slotChannels);
                             netplayUiStatus.clear();
                         } else {
                             netplayUiOpen = false;
+                            netplayArmed = false;
+                            netplayConfig.enabled = false;
+                            netplayUiBanner.clear();
                         }
                     }
                 } else if (netplayUiScreen == 1) {
@@ -4270,7 +4288,8 @@ core.setPortDevices(n64Devices, slotChannels);
                             if (port <= 0 || port > 65535) {
                                 netplayUiStatus = "Puerto invalido (1-65535)";
                             } else {
-                                netplayConfig.enabled = true;
+                                netplayArmed = true;
+                                netplayConfig.enabled = false;
                                 netplayConfig.role = "host";
                                 netplayConfig.host = "127.0.0.1";
                                 netplayConfig.port = port;
@@ -4343,7 +4362,8 @@ core.setPortDevices(n64Devices, slotChannels);
                             } else if (port <= 0 || port > 65535) {
                                 netplayUiStatus = "Puerto invalido (1-65535)";
                             } else {
-                                netplayConfig.enabled = true;
+                                netplayArmed = true;
+                                netplayConfig.enabled = false;
                                 netplayConfig.role = "guest";
                                 netplayConfig.host = netplayUiHost;
                                 netplayConfig.port = port;
