@@ -13,7 +13,7 @@
   ajustes, controles, estados, netplay, trucos, actualizador y presentación GX2.
 - `native/src/rpl_core.*`: adaptador de cores Libretro estáticos; entrada,
   audio, vídeo, SRAM, estados, opciones y API de trucos.
-- `native/src/netplay*`: transporte TCP (`netplay.cpp`), formato/protocolo v4,
+- `native/src/netplay*`: transporte TCP (`netplay.cpp`), formato/protocolo v5,
   sesión rollback, identidad/huella, perfil online y persistencia SRAM online.
 - `native/src/libretro_cheat_panel.hpp` y `libretro_cheat_catalog.hpp`: panel de
   trucos Libretro y catálogo fijado de libretro-database.

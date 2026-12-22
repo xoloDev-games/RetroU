@@ -463,6 +463,43 @@ Cambios incluidos tras las pruebas en NES/SNES:
   Libretro/Atari + N64 con el panel de trucos actualizado). Pendiente de
   validar en Cemu/Wii U.
 
+## Tercera ronda (2026-12-22)
+
+Protocolo v5 (requiere actualizar Cemu y SD al mismo build):
+
+- **Validación previa del guest:** antes de cargar la ROM el guest hace un
+  handshake de validación (`preflight_only`: AUTH, username, controles, huella
+  y perfil, sin enviar READY ni sincronizar). Contraseña incorrecta, ROM
+  distinta, protocolo/app/core/BIOS incompatible se rechazan sin iniciar la
+  ROM; el motivo se muestra en la biblioteca del guest.
+- **Validación del host sin pausar:** mientras un guest se valida, el host
+  permanece en `PLAYING` con `host_handshake_phase` y sigue ejecutando frames
+  en solo; solo pasa a `SYNCING` cuando el guest real envía READY. Un intento
+  fallido o un preflight no congelan ni muestran «Sincronizando...» en el host.
+- **Rendimiento SNES:** con savestates mayores de 128 KiB
+  (`NETPLAY_ROLLBACK_MAX_STATE_SIZE`) se activa `delay_only_mode`: no se
+  serializa el estado en cada frame ni se mantiene el buffer de rollback; cada
+  par espera la entrada remota real del frame y sincroniza hashes cada 60
+  frames. NES conserva rollback por frame. La transferencia de estado usa 64
+  trozos por frame y búfer TX de 64 KiB para acortar la pausa de sync/join.
+- **Savestates online compartidos:** al guardar/cargar un slot en partida
+  online, el host envía el estado al guest con
+  `NETPLAY_MSG_SLOT_STATE_START/CHUNK/END`; el guest aplica el estado, guarda
+  el mismo slot y ambos reinician la línea de tiempo en pausa
+  (`shared_state_begin/ack/applied`). El host no reanuda hasta recibir el ACK.
+- **Menú del guest:** `Continuar`, `Invitar`, `Mapear controles`,
+  `Abandonar sala`, `Salir del juego`. «Abandonar sala» se desconecta y sigue
+  en local: si el guardado es aparte reinicia la ROM para cargar la SRAM
+  local; si es compartido continúa la partida. «Salir del juego» desconecta y
+  vuelve a la biblioteca.
+- Verificación local 2026-12-22: suite host completa en verde, incluido el
+  escenario nuevo `delay only estado grande` (estado falso de 200000 bytes,
+  activa `delay_only_mode`, sin rollback y con hashes cada 60 frames). Las seis
+  apps Libretro/Atari y N64 se compilan y stagean.
+- Pendiente de validar en Cemu/Wii U: rendimiento SNES con `delay_only_mode`,
+  preflight de contraseña/ROM sin iniciar ROM ni pausar al host, savestates
+  compartidos y nuevas opciones del menú guest.
+
 ## Límites conocidos de Fase 1.11
 
 - Sin resincronización automática tras desync; se registra y continúa (la

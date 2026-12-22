@@ -171,13 +171,69 @@ static netplay_input make_input(uint8_t port, uint16_t buttons)
 static bool session_send_message(netplay_session *session, netplay_msg_type type,
                                  const uint8_t *payload, size_t payload_len)
 {
-    uint8_t message[NETPLAY_HEADER_SIZE + NETPLAY_SYNC_CHUNK_PAYLOAD_SIZE];
+    uint8_t message[NETPLAY_HEADER_SIZE + NETPLAY_MAX_PAYLOAD];
     const size_t total = netplay_message_write(message, sizeof(message), type,
                                                payload, payload_len);
     if (total == 0) {
         return false;
     }
     return netplay_send(session->remote_peer, message, total);
+}
+
+#define NETPLAY_SHARED_STATE_CHUNKS_PER_POLL 64
+
+static size_t slot_state_start_write(uint8_t *out, uint8_t slot, uint8_t action,
+                                     uint32_t state_size)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = slot;
+    out[1] = action;
+    out[2] = static_cast<uint8_t>(state_size & 0xFFu);
+    out[3] = static_cast<uint8_t>((state_size >> 8) & 0xFFu);
+    out[4] = static_cast<uint8_t>((state_size >> 16) & 0xFFu);
+    out[5] = static_cast<uint8_t>((state_size >> 24) & 0xFFu);
+    return NETPLAY_SLOT_STATE_START_PAYLOAD_SIZE;
+}
+
+static bool slot_state_start_read(const uint8_t *payload, size_t len,
+                                  uint8_t *slot, uint8_t *action,
+                                  uint32_t *state_size)
+{
+    if (!payload || len < NETPLAY_SLOT_STATE_START_PAYLOAD_SIZE || !slot ||
+        !action || !state_size) {
+        return false;
+    }
+    *slot = payload[0];
+    *action = payload[1];
+    *state_size = static_cast<uint32_t>(payload[2]) |
+                  (static_cast<uint32_t>(payload[3]) << 8) |
+                  (static_cast<uint32_t>(payload[4]) << 16) |
+                  (static_cast<uint32_t>(payload[5]) << 24);
+    return true;
+}
+
+static size_t slot_state_ack_write(uint8_t *out, uint8_t slot, uint8_t action)
+{
+    if (!out) {
+        return 0;
+    }
+    out[0] = slot;
+    out[1] = action;
+    return NETPLAY_SLOT_STATE_ACK_PAYLOAD_SIZE;
+}
+
+static bool slot_state_ack_read(const uint8_t *payload, size_t len,
+                                uint8_t *slot, uint8_t *action)
+{
+    if (!payload || len < NETPLAY_SLOT_STATE_ACK_PAYLOAD_SIZE || !slot ||
+        !action) {
+        return false;
+    }
+    *slot = payload[0];
+    *action = payload[1];
+    return true;
 }
 
 static void session_note_connection_lost(netplay_session *session)
@@ -347,6 +403,8 @@ static void session_clear_timeline(netplay_session *session)
     session->logged_stall = false;
     session->local_paused = false;
     session->remote_paused = false;
+    session->delay_initial_sent = false;
+    session->delay_input_queued = false;
     session->has_last_remote_real = false;
     session->last_remote_real_frame = 0;
     session->last_remote_real_buttons = 0;
@@ -721,7 +779,7 @@ static bool session_process_handshake(netplay_session *session,
         ready = ready && session->fingerprint_base_checked &&
                 session->fingerprint_base_ok && session->profile_ok;
     }
-    if (ready && !session->local_ready_sent) {
+    if (ready && !session->local_ready_sent && !session->preflight_only) {
         if (session_send_message(session, NETPLAY_MSG_READY, NULL, 0)) {
             session->local_ready_sent = true;
             session_logf(session, "ready_sent");
@@ -1173,6 +1231,156 @@ static void process_session_message(netplay_session *session,
             }
             break;
         }
+        case NETPLAY_MSG_SLOT_STATE_START: {
+            if (session->local_peer != NETPLAY_PEER_GUEST) {
+                session_logf(session, "slot_state_start_unexpected");
+                break;
+            }
+            uint8_t slot = 0, action = 0;
+            uint32_t state_size = 0;
+            if (!slot_state_start_read(payload, payload_len, &slot, &action,
+                                       &state_size) ||
+                slot >= 4 ||
+                action > NETPLAY_SLOT_STATE_ACTION_LOAD ||
+                state_size == 0 || state_size > NETPLAY_MAX_STATE_SIZE) {
+                session_logf(session, "slot_state_start_invalid len=%u slot=%u action=%u size=%u",
+                             (unsigned)payload_len, (unsigned)slot,
+                             (unsigned)action, (unsigned)state_size);
+                break;
+            }
+            free(session->shared_state_recv_buffer);
+            session->shared_state_recv_buffer = NULL;
+            session->shared_state_recv_buffer = (uint8_t *)malloc(state_size);
+            if (!session->shared_state_recv_buffer) {
+                session_logf(session, "slot_state_alloc_failed size=%u",
+                             (unsigned)state_size);
+                break;
+            }
+            session->shared_state_recv_active = true;
+            session->shared_state_recv_slot = slot;
+            session->shared_state_recv_action = action;
+            session->shared_state_recv_size = state_size;
+            session->shared_state_recv_offset = 0;
+            session->shared_state_recv_total = 0;
+            session_logf(session,
+                         "shared_state_start_received action=%u slot=%u bytes=%u",
+                         (unsigned)action, (unsigned)slot,
+                         (unsigned)state_size);
+            break;
+        }
+        case NETPLAY_MSG_SLOT_STATE_CHUNK: {
+            if (!session->shared_state_recv_active ||
+                !session->shared_state_recv_buffer) {
+                session_logf(session, "slot_state_chunk_unexpected");
+                break;
+            }
+            uint32_t offset = 0;
+            uint16_t chunk_size = 0;
+            const uint8_t *data = NULL;
+            if (!netplay_sync_chunk_payload_read(payload, payload_len, &offset,
+                                                 &chunk_size, &data) ||
+                offset != session->shared_state_recv_offset ||
+                chunk_size == 0 ||
+                chunk_size > session->shared_state_recv_size - offset) {
+                session_logf(session,
+                             "slot_state_chunk_invalid offset=%u size=%u",
+                             (unsigned)offset, (unsigned)chunk_size);
+                break;
+            }
+            memcpy(session->shared_state_recv_buffer + offset, data, chunk_size);
+            session->shared_state_recv_offset += chunk_size;
+            session->shared_state_recv_total += chunk_size;
+            break;
+        }
+        case NETPLAY_MSG_SLOT_STATE_END: {
+            uint32_t total = 0;
+            if (!session->shared_state_recv_active ||
+                !session->shared_state_recv_buffer ||
+                !netplay_sync_end_payload_read(payload, payload_len, &total) ||
+                total != session->shared_state_recv_size ||
+                session->shared_state_recv_total != total) {
+                session_logf(session,
+                             "slot_state_end_invalid active=%d total=%u",
+                             session->shared_state_recv_active ? 1 : 0,
+                             (unsigned)total);
+                break;
+            }
+            bool applied = false;
+            if (callbacks && callbacks->apply_shared_state) {
+                applied = callbacks->apply_shared_state(
+                    session->shared_state_recv_buffer,
+                    session->shared_state_recv_size,
+                    session->shared_state_recv_slot,
+                    session->shared_state_recv_action);
+            } else if (callbacks && callbacks->core_unserialize) {
+                applied = callbacks->core_unserialize(
+                    session->shared_state_recv_buffer,
+                    session->shared_state_recv_size);
+            }
+            const uint8_t slot = session->shared_state_recv_slot;
+            const uint8_t action = session->shared_state_recv_action;
+            const size_t size = session->shared_state_recv_size;
+            free(session->shared_state_recv_buffer);
+            session->shared_state_recv_buffer = NULL;
+            session->shared_state_recv_active = false;
+            session->shared_state_recv_size = 0;
+            session->shared_state_recv_offset = 0;
+            session->shared_state_recv_total = 0;
+            if (!applied) {
+                session_logf(session,
+                             "shared_state_apply_failed action=%u slot=%u bytes=%u",
+                             (unsigned)action, (unsigned)slot,
+                             (unsigned)size);
+                session_reject_code(session, NETPLAY_REJECT_OTHER,
+                                    "no se pudo aplicar el estado");
+                return;
+            }
+            const bool localPaused = session->local_paused;
+            const bool remotePaused = session->remote_paused;
+            if (!session_reset_timeline(session)) {
+                session_reject_code(session, NETPLAY_REJECT_OTHER,
+                                    "no se pudo reiniciar la linea de tiempo");
+                return;
+            }
+            session->local_paused = localPaused;
+            session->remote_paused = remotePaused;
+            if (session->state != NETPLAY_SESSION_OFF &&
+                session->state != NETPLAY_SESSION_CLOSING) {
+                session->state = NETPLAY_SESSION_PAUSED;
+                netplay_set_state(NETPLAY_STATE_PAUSED);
+            }
+            session_logf(session,
+                         "shared_state_applied action=%u slot=%u bytes=%u",
+                         (unsigned)action, (unsigned)slot, (unsigned)size);
+            uint8_t ack[NETPLAY_SLOT_STATE_ACK_PAYLOAD_SIZE];
+            if (slot_state_ack_write(ack, slot, action) ==
+                NETPLAY_SLOT_STATE_ACK_PAYLOAD_SIZE) {
+                session_send_message(session, NETPLAY_MSG_SLOT_STATE_ACK, ack,
+                                     sizeof(ack));
+            }
+            break;
+        }
+        case NETPLAY_MSG_SLOT_STATE_ACK: {
+            uint8_t slot = 0, action = 0;
+            if (session->local_peer != NETPLAY_PEER_HOST ||
+                !session->shared_state_pending ||
+                !slot_state_ack_read(payload, payload_len, &slot, &action) ||
+                slot != session->shared_state_slot ||
+                action != session->shared_state_action) {
+                session_logf(session, "slot_state_ack_invalid");
+                break;
+            }
+            free(session->shared_state_send_buffer);
+            session->shared_state_send_buffer = NULL;
+            session->shared_state_send_size = 0;
+            session->shared_state_send_offset = 0;
+            session->shared_state_send_started = false;
+            session->shared_state_send_done = false;
+            session->shared_state_pending = false;
+            session_logf(session, "shared_state_ack slot=%u action=%u",
+                         (unsigned)slot, (unsigned)action);
+            break;
+        }
         case NETPLAY_MSG_PING:
             session_send_message(session, NETPLAY_MSG_PONG, NULL, 0);
             break;
@@ -1242,12 +1450,19 @@ static void process_transport(netplay_session *session,
         if (session->local_peer == NETPLAY_PEER_HOST &&
             (session->state == NETPLAY_SESSION_PLAYING ||
              session->state == NETPLAY_SESSION_PAUSED)) {
-            /* El host ya estaba jugando solo: iniciar handshake en caliente. */
-            session->state = NETPLAY_SESSION_CONNECTING;
+            /* El host ya estaba jugando solo: validar en caliente sin congelar
+             * la partida mientras se comprueban credenciales/huella/perfil. */
+            if (session->state == NETPLAY_SESSION_PLAYING) {
+                session->host_handshake_phase = true;
+            } else {
+                session->state = NETPLAY_SESSION_CONNECTING;
+            }
             session_logf(session, "guest_connecting_hot solo_frames=%u",
                          (unsigned)session->solo_frames);
         }
-        netplay_set_state(NETPLAY_STATE_SYNCING);
+        if (!session->host_handshake_phase) {
+            netplay_set_state(NETPLAY_STATE_SYNCING);
+        }
         session_logf(session, "connected local=%u remote=%u",
                      (unsigned)session->local_peer,
                      (unsigned)session->remote_peer);
@@ -1734,6 +1949,10 @@ void netplay_session_cleanup(netplay_session *session)
     session->sync_buffer_size = 0;
     free(session->sync_send_buffer);
     session->sync_send_buffer = NULL;
+    free(session->shared_state_send_buffer);
+    session->shared_state_send_buffer = NULL;
+    free(session->shared_state_recv_buffer);
+    session->shared_state_recv_buffer = NULL;
     memset(session, 0, sizeof(netplay_session));
     session->state = NETPLAY_SESSION_OFF;
 }
@@ -1744,6 +1963,84 @@ void netplay_session_set_logger(netplay_session *session, netplay_session_log_fn
         return;
     }
     session->logger = logger;
+}
+
+static void process_shared_state_send(netplay_session *session)
+{
+    if (!session || !session->shared_state_pending ||
+        !session->shared_state_send_buffer) {
+        return;
+    }
+    if (!netplay_peer_is_connected(session->remote_peer)) {
+        return;
+    }
+    if (!session->shared_state_send_started) {
+        uint8_t payload[NETPLAY_SLOT_STATE_START_PAYLOAD_SIZE];
+        if (slot_state_start_write(payload, session->shared_state_slot,
+                                   session->shared_state_action,
+                                   (uint32_t)session->shared_state_send_size) !=
+            NETPLAY_SLOT_STATE_START_PAYLOAD_SIZE) {
+            return;
+        }
+        if (!session_send_message(session, NETPLAY_MSG_SLOT_STATE_START, payload,
+                                  sizeof(payload))) {
+            if (!netplay_peer_is_connected(session->remote_peer)) {
+                session_note_connection_lost(session);
+            }
+            return;
+        }
+        session->shared_state_send_started = true;
+        session_logf(session, "shared_state_start_sent action=%u slot=%u bytes=%u",
+                     (unsigned)session->shared_state_action,
+                     (unsigned)session->shared_state_slot,
+                     (unsigned)session->shared_state_send_size);
+    }
+    int sent = 0;
+    while (!session->shared_state_send_done &&
+           session->shared_state_send_offset < session->shared_state_send_size &&
+           sent < NETPLAY_SHARED_STATE_CHUNKS_PER_POLL) {
+        const uint32_t remaining = (uint32_t)(session->shared_state_send_size -
+                                              session->shared_state_send_offset);
+        const uint16_t chunk_size =
+            (uint16_t)(remaining > NETPLAY_SYNC_CHUNK_DATA_MAX
+                           ? NETPLAY_SYNC_CHUNK_DATA_MAX
+                           : remaining);
+        uint8_t payload[NETPLAY_SYNC_CHUNK_PAYLOAD_SIZE];
+        if (netplay_sync_chunk_payload_write(
+                payload, (uint32_t)session->shared_state_send_offset, chunk_size,
+                session->shared_state_send_buffer +
+                    session->shared_state_send_offset) == 0) {
+            return;
+        }
+        if (!session_send_message(session, NETPLAY_MSG_SLOT_STATE_CHUNK, payload,
+                                  NETPLAY_SYNC_CHUNK_HEADER_SIZE + chunk_size)) {
+            if (!netplay_peer_is_connected(session->remote_peer)) {
+                session_note_connection_lost(session);
+            }
+            return;
+        }
+        session->shared_state_send_offset += chunk_size;
+        ++sent;
+    }
+    if (!session->shared_state_send_done &&
+        session->shared_state_send_offset >= session->shared_state_send_size) {
+        uint8_t payload[NETPLAY_SYNC_END_PAYLOAD_SIZE];
+        if (netplay_sync_end_payload_write(
+                payload, (uint32_t)session->shared_state_send_size) !=
+            NETPLAY_SYNC_END_PAYLOAD_SIZE) {
+            return;
+        }
+        if (!session_send_message(session, NETPLAY_MSG_SLOT_STATE_END, payload,
+                                  sizeof(payload))) {
+            if (!netplay_peer_is_connected(session->remote_peer)) {
+                session_note_connection_lost(session);
+            }
+            return;
+        }
+        session->shared_state_send_done = true;
+        session_logf(session, "shared_state_end_sent bytes=%u",
+                     (unsigned)session->shared_state_send_size);
+    }
 }
 
 void netplay_session_poll(netplay_session *session)
@@ -1758,6 +2055,7 @@ void netplay_session_poll_ex(netplay_session *session,
         return;
     }
     process_transport(session, callbacks);
+    process_shared_state_send(session);
 }
 
 static bool run_solo_host_frame(netplay_session *session,
@@ -1773,6 +2071,91 @@ static bool run_solo_host_frame(netplay_session *session,
     session->frame_count++;
     session->confirmed_count = (uint32_t)session->frame_count;
     session->solo_frames++;
+    return true;
+}
+
+static void compute_delay_only_hash(netplay_session *session,
+                                    const netplay_session_callbacks *callbacks)
+{
+    if ((uint32_t)session->frame_count < session->next_hash_frame) {
+        return;
+    }
+    const uint32_t hash_frame = (uint32_t)session->frame_count;
+    session->next_hash_frame = hash_frame + NETPLAY_SYNC_INTERVAL;
+    const uint32_t hash = callbacks->core_state_hash
+                              ? callbacks->core_state_hash()
+                              : 0;
+    store_local_hash(session, hash_frame, hash);
+    uint8_t payload[NETPLAY_HASH_PAYLOAD_SIZE];
+    if (netplay_hash_payload_write(payload, hash_frame, hash) ==
+        NETPLAY_HASH_PAYLOAD_SIZE) {
+        session_send_message(session, NETPLAY_MSG_STATE_HASH, payload,
+                             NETPLAY_HASH_PAYLOAD_SIZE);
+    }
+    compare_hash(session, hash_frame);
+}
+
+static bool run_delay_only_frame(netplay_session *session,
+                                 const netplay_session_callbacks *callbacks)
+{
+    const uint32_t frame = (uint32_t)session->frame_count;
+    uint8_t input_payload[NETPLAY_INPUT_PAYLOAD_SIZE];
+    if (!session->delay_initial_sent) {
+        for (uint32_t f = 0; f < (uint32_t)session->input_delay; ++f) {
+            netplay_input_payload_write(input_payload, f, 0, 1, 0);
+            if (!session_send_message(session, NETPLAY_MSG_INPUT,
+                                      input_payload,
+                                      NETPLAY_INPUT_PAYLOAD_SIZE)) {
+                if (!netplay_peer_is_connected(session->remote_peer)) {
+                    session_note_connection_lost(session);
+                    return false;
+                }
+                return true;
+            }
+        }
+        session->delay_initial_sent = true;
+        session->local_seeded = true;
+    }
+
+    if (!session->delay_input_queued) {
+        const netplay_input physical = callbacks->get_input();
+        const uint32_t target_frame = frame + (uint32_t)session->input_delay;
+        store_local_input(session, target_frame, physical.buttons);
+        netplay_input_payload_write(input_payload, target_frame, 0, 1,
+                                    physical.buttons);
+        if (!session_send_message(session, NETPLAY_MSG_INPUT, input_payload,
+                                  NETPLAY_INPUT_PAYLOAD_SIZE)) {
+            if (!netplay_peer_is_connected(session->remote_peer)) {
+                session_note_connection_lost(session);
+                return false;
+            }
+            return true;
+        }
+        session->delay_input_queued = true;
+    }
+
+    uint16_t remote_buttons = 0;
+    if (!lookup_remote_input(session, frame, &remote_buttons)) {
+        return true; /* espera la entrada remota real de este frame */
+    }
+    uint16_t local_buttons = 0;
+    if (!lookup_local_input(session, frame, &local_buttons)) {
+        local_buttons = 0;
+    }
+    const uint32_t idx = history_index(frame);
+    session->sim_frames[idx] = frame;
+    session->sim_remote_buttons[idx] = remote_buttons;
+    session->sim_remote_real[idx] = true;
+    session->sim_valid[idx] = true;
+    const netplay_input local = make_input(0, local_buttons);
+    const netplay_input remote = make_input(1, remote_buttons);
+    session->repeating = false;
+    callbacks->set_input(&local, &remote, false);
+    callbacks->core_run();
+    session->frame_count++;
+    session->confirmed_count = (uint32_t)session->frame_count;
+    session->delay_input_queued = false;
+    compute_delay_only_hash(session, callbacks);
     return true;
 }
 
@@ -1792,6 +2175,16 @@ bool netplay_session_frame(netplay_session *session,
         session->state == NETPLAY_SESSION_CLOSING) {
         return false;
     }
+    if (!session->delay_mode_checked && callbacks->core_serialize_size) {
+        session->delay_mode_checked = true;
+        const size_t state_size = callbacks->core_serialize_size();
+        if (state_size > NETPLAY_ROLLBACK_MAX_STATE_SIZE) {
+            session->delay_only = true;
+            session_logf(session,
+                         "delay_only_mode state_size=%u (sin rollback por frame)",
+                         (unsigned)state_size);
+        }
+    }
 
     process_transport(session, callbacks);
     if (session->connection_lost || session->remote_closed ||
@@ -1807,12 +2200,28 @@ bool netplay_session_frame(netplay_session *session,
         return true;
     }
 
+    if (session->local_peer == NETPLAY_PEER_HOST &&
+        session->state == NETPLAY_SESSION_PLAYING &&
+        session->host_handshake_phase) {
+        if (!session_process_handshake(session, callbacks)) {
+            return false;
+        }
+        if (session->local_ready_sent && session->remote_ready) {
+            session->host_handshake_phase = false;
+            session->state = NETPLAY_SESSION_SYNCING;
+            netplay_set_state(NETPLAY_STATE_SYNCING);
+            session_logf(session, "handshake_ready_for_sync");
+            return true;
+        }
+        return run_solo_host_frame(session, callbacks);
+    }
+
     if (session->state == NETPLAY_SESSION_CONNECTING ||
         session->state == NETPLAY_SESSION_SYNCING) {
         if (!session_process_handshake(session, callbacks)) {
             return false;
         }
-        if (session->state == NETPLAY_SESSION_CONNECTING &&
+        if (session->state != NETPLAY_SESSION_CLOSING &&
             session->local_peer == NETPLAY_PEER_HOST &&
             session->local_ready_sent && session->remote_ready) {
             session->state = NETPLAY_SESSION_SYNCING;
@@ -1900,6 +2309,10 @@ bool netplay_session_frame(netplay_session *session,
             return true;
         }
         session->join_requested = false;
+    }
+
+    if (session->delay_only) {
+        return run_delay_only_frame(session, callbacks);
     }
 
     if (!session->local_seeded) {
@@ -2107,6 +2520,72 @@ bool netplay_session_kick(netplay_session *session, uint8_t peer_id)
     return true;
 }
 
+bool netplay_session_share_state(netplay_session *session,
+                                 const netplay_session_callbacks *callbacks,
+                                 uint8_t slot, uint8_t action)
+{
+    if (!session || !callbacks || !callbacks->core_serialize_size ||
+        !callbacks->core_serialize) {
+        return false;
+    }
+    if (session->local_peer != NETPLAY_PEER_HOST || slot >= 4 ||
+        action > NETPLAY_SLOT_STATE_ACTION_LOAD) {
+        return false;
+    }
+    if (session->state != NETPLAY_SESSION_PAUSED || session->shared_state_pending) {
+        return false;
+    }
+    if (!netplay_peer_is_connected(session->remote_peer)) {
+        return false;
+    }
+    const size_t state_size = callbacks->core_serialize_size();
+    if (state_size == 0 || state_size > NETPLAY_MAX_STATE_SIZE) {
+        session_logf(session, "shared_state_size_invalid size=%u",
+                     (unsigned)state_size);
+        return false;
+    }
+    uint8_t *buffer = (uint8_t *)malloc(state_size);
+    if (!buffer) {
+        session_logf(session, "shared_state_alloc_failed size=%u",
+                     (unsigned)state_size);
+        return false;
+    }
+    if (!callbacks->core_serialize(buffer, state_size)) {
+        free(buffer);
+        session_logf(session, "shared_state_serialize_failed");
+        return false;
+    }
+    free(session->shared_state_send_buffer);
+    session->shared_state_send_buffer = buffer;
+    session->shared_state_send_size = state_size;
+    session->shared_state_send_offset = 0;
+    session->shared_state_send_started = false;
+    session->shared_state_send_done = false;
+    session->shared_state_slot = slot;
+    session->shared_state_action = action;
+    session->shared_state_pending = true;
+    const bool localPaused = session->local_paused;
+    const bool remotePaused = session->remote_paused;
+    if (!session_reset_timeline(session)) {
+        free(session->shared_state_send_buffer);
+        session->shared_state_send_buffer = NULL;
+        session->shared_state_pending = false;
+        return false;
+    }
+    session->local_paused = localPaused;
+    session->remote_paused = remotePaused;
+    session->state = NETPLAY_SESSION_PAUSED;
+    netplay_set_state(NETPLAY_STATE_PAUSED);
+    session_logf(session, "shared_state_begin action=%u slot=%u bytes=%u",
+                 (unsigned)action, (unsigned)slot, (unsigned)state_size);
+    return true;
+}
+
+bool netplay_session_shared_state_pending(const netplay_session *session)
+{
+    return session && session->shared_state_pending;
+}
+
 bool netplay_session_send_profile_update(netplay_session *session,
                                          const netplay_session_callbacks *callbacks)
 {
@@ -2172,6 +2651,10 @@ void netplay_session_reset_host(netplay_session *session)
     session->sync_buffer = NULL;
     free(session->sync_send_buffer);
     session->sync_send_buffer = NULL;
+    free(session->shared_state_send_buffer);
+    session->shared_state_send_buffer = NULL;
+    free(session->shared_state_recv_buffer);
+    session->shared_state_recv_buffer = NULL;
     netplay_buffer_cleanup(&session->buf);
 
     memset(session, 0, sizeof(*session));
@@ -2362,8 +2845,9 @@ void netplay_session_update_auto_delay(netplay_session *session)
     if (session->local_peer != NETPLAY_PEER_HOST) {
         return;
     }
-    if (session->state == NETPLAY_SESSION_PLAYING ||
-        session->state == NETPLAY_SESSION_PAUSED) {
+    if (!session->host_handshake_phase &&
+        (session->state == NETPLAY_SESSION_PLAYING ||
+         session->state == NETPLAY_SESSION_PAUSED)) {
         return;
     }
     int target = (int)((session->last_rtt_ms + NETPLAY_FRAME_MS - 1) /

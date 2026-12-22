@@ -28,7 +28,7 @@
 /*
  * Version actual del protocolo.
  */
-#define NETPLAY_PROTOCOL_VERSION 4
+#define NETPLAY_PROTOCOL_VERSION 5
 
 /*
  * Longitud maxima del payload.
@@ -53,6 +53,10 @@
 #define NETPLAY_DELAY_PAYLOAD_SIZE 2
 #define NETPLAY_KICK_PAYLOAD_SIZE 1
 #define NETPLAY_JOIN_PAYLOAD_SIZE 4
+#define NETPLAY_SLOT_STATE_START_PAYLOAD_SIZE 6
+#define NETPLAY_SLOT_STATE_ACK_PAYLOAD_SIZE 2
+#define NETPLAY_SLOT_STATE_ACTION_SAVE 0
+#define NETPLAY_SLOT_STATE_ACTION_LOAD 1
 #define NETPLAY_PROFILE_PREFIX_SIZE NETPLAY_FINGERPRINT_HASH_SIZE
 #define NETPLAY_PROFILE_MAX 3072
 #define NETPLAY_PROFILE_PAYLOAD_MAX \
@@ -160,6 +164,12 @@ typedef enum {
 
     /* Fase 4: nombre local del usuario */
     NETPLAY_MSG_USERNAME,
+
+    /* Fase 4: sincronizacion de savestates (slots) host -> guest */
+    NETPLAY_MSG_SLOT_STATE_START,
+    NETPLAY_MSG_SLOT_STATE_CHUNK,
+    NETPLAY_MSG_SLOT_STATE_END,
+    NETPLAY_MSG_SLOT_STATE_ACK,
 
     NETPLAY_MSG_COUNT
 } netplay_msg_type;

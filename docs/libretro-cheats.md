@@ -72,3 +72,5 @@ core, no mediante la API Libretro de trucos. Por eso el panel de RetroU FBNeo
 - La UI/estado de trucos en el guest muestra los trucos locales, pero los
   aplicados en el core son los del perfil del host mientras dure la sesión
   online.
+- Protocolo de netplay actualizado a v5: Cemu y la SD deben usar el mismo
+  build; mezclar v4 y v5 provoca rechazo por versión de protocolo distinta.

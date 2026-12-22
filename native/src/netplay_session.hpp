@@ -53,6 +53,14 @@
 #define NETPLAY_MAX_STATE_SIZE (2u * 1024u * 1024u)
 
 /*
+ * Por encima de este tamano de estado (p. ej. Snes9x ~823 KiB) no se guarda
+ * un savestate completo por frame: se usa solo retardo de entrada y espera
+ * hasta recibir la entrada remota del frame, sin rollback ni serializacion
+ * por frame.
+ */
+#define NETPLAY_ROLLBACK_MAX_STATE_SIZE 131072u
+
+/*
  * Maximo de trozos para transferencia de estado.
  */
 #define NETPLAY_SESSION_MAX_SYNC_CHUNKS \
@@ -62,7 +70,7 @@
 /*
  * Trozos enviados por frame para no llenar el buffer del transporte.
  */
-#define NETPLAY_SESSION_SYNC_CHUNKS_PER_FRAME 4
+#define NETPLAY_SESSION_SYNC_CHUNKS_PER_FRAME 64
 
 /*
  * Retardo automatico: minimo 2 frames y duracion de frame de referencia.
@@ -120,6 +128,8 @@ typedef struct {
     bool (*get_fingerprint)(netplay_fingerprint *out);
     bool (*get_profile)(uint8_t *out, size_t out_cap, size_t *out_len);
     bool (*apply_profile)(const uint8_t *data, size_t len);
+    bool (*apply_shared_state)(const uint8_t *data, size_t len, uint8_t slot,
+                               uint8_t action);
 } netplay_session_callbacks;
 
 typedef void (*netplay_session_log_fn)(const char *message);
@@ -182,6 +192,12 @@ typedef struct {
     bool remote_closed;
     bool remote_kicked;
     bool sync_rejected;
+    bool preflight_only;        /* guest: valida sin enviar READY ni sincronizar */
+    bool host_handshake_phase;  /* host: valida al guest mientras sigue en solo */
+    bool delay_mode_checked;
+    bool delay_only;            /* estados grandes: sin rollback por frame */
+    bool delay_initial_sent;
+    bool delay_input_queued;
 
     /* Huella de conexion, perfil y autenticacion */
     netplay_fingerprint local_fingerprint;
@@ -268,6 +284,23 @@ typedef struct {
     bool remote_paused;
     uint32_t confirmed_count;
     uint32_t next_hash_frame;
+
+    /* Savestates de slots compartidos host -> guest */
+    bool shared_state_pending;
+    bool shared_state_send_started;
+    bool shared_state_send_done;
+    uint8_t shared_state_slot;
+    uint8_t shared_state_action;
+    uint8_t *shared_state_send_buffer;
+    size_t shared_state_send_size;
+    size_t shared_state_send_offset;
+    bool shared_state_recv_active;
+    uint8_t shared_state_recv_slot;
+    uint8_t shared_state_recv_action;
+    uint8_t *shared_state_recv_buffer;
+    size_t shared_state_recv_size;
+    size_t shared_state_recv_offset;
+    size_t shared_state_recv_total;
 
     /* Estado de pausa/entrada */
     bool has_last_remote_real;
@@ -364,6 +397,20 @@ void netplay_session_reset_host(netplay_session *session);
  */
 bool netplay_session_send_profile_update(netplay_session *session,
                                          const netplay_session_callbacks *callbacks);
+
+/*
+ * Iniciar el envio del estado actual del host al guest (slot/action 0=guardar,
+ * 1=cargar). El host debe estar pausado; el guest aplica el mismo estado y
+ * ambos reinician la linea de tiempo. Devuelve true si queda pendiente.
+ */
+bool netplay_session_share_state(netplay_session *session,
+                                 const netplay_session_callbacks *callbacks,
+                                 uint8_t slot, uint8_t action);
+
+/*
+ * Comprobar si hay una transferencia de savestate compartido pendiente.
+ */
+bool netplay_session_shared_state_pending(const netplay_session *session);
 
 /*
  * Comprobar si la sesion esta repitiendo frames (resimulacion).

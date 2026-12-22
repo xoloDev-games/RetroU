@@ -50,7 +50,7 @@ typedef ssize_t netplay_ssize_t;
 /*
  * Limites del transporte.
  */
-#define NETPLAY_TX_BUFFER_SIZE 16384
+#define NETPLAY_TX_BUFFER_SIZE 65536
 #define NETPLAY_RX_MESSAGE_SIZE 8192
 #define NETPLAY_HOST_IP_MAX 64
 #define NETPLAY_RETRY_UPDATES 60

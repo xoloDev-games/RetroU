@@ -211,6 +211,8 @@ static void netplaySessionLogCb(const char *message)
 
 static netplay_fingerprint g_netplayFingerprint;
 static bool g_netplayFingerprintValid = false;
+static bool g_netplayPreflightMode = false;
+static std::string g_netplaySnapPaths[4];
 static std::map<std::string, std::string> g_netplayProfileValues;
 static std::string g_netplayContentHash;
 static std::string g_netplayOnlineSaveDir;
@@ -304,6 +306,11 @@ static bool netplayApplyProfileCb(const uint8_t *data, size_t len)
         bootLog("netplay_profile_parse_failed");
         return false;
     }
+    if (g_netplayPreflightMode) {
+        bootLog(("netplay_preflight_profile_received bytes=" +
+                 std::to_string(len)).c_str());
+        return true;
+    }
     const std::string serialized = netplay_profile::serialize(hostProfile);
     std::string error;
     if (!g_netplayOnlineProfilePath.empty() &&
@@ -319,6 +326,37 @@ static bool netplayApplyProfileCb(const uint8_t *data, size_t len)
     }
     bootLog(("netplay_online_profile_saved path=" + g_netplayOnlineProfilePath +
              " options=" + std::to_string(hostProfile.size())).c_str());
+    return true;
+}
+
+static bool netplayApplySharedStateCb(const uint8_t *data, size_t len,
+                                      uint8_t slot, uint8_t action)
+{
+    if (!g_netplayCore || !data || len == 0 || slot >= 4 ||
+        g_netplaySnapPaths[slot].empty()) {
+        return false;
+    }
+    if (!g_netplayCore->netplayUnserialize(data, len)) {
+        bootLog("netplay_shared_state_unserialize_failed");
+        return false;
+    }
+    std::ofstream out(g_netplaySnapPaths[slot],
+                      std::ios::binary | std::ios::trunc);
+    if (!out) {
+        bootLog("netplay_shared_state_file_failed");
+        return false;
+    }
+    out.write(reinterpret_cast<const char *>(data),
+              static_cast<std::streamsize>(len));
+    out.flush();
+    if (!out) {
+        bootLog("netplay_shared_state_file_failed");
+        return false;
+    }
+    out.close();
+    bootLog(("netplay_shared_state_applied action=" + std::to_string(action) +
+             " slot=" + std::to_string(slot) + " bytes=" +
+             std::to_string(len)).c_str());
     return true;
 }
 #endif
@@ -2761,6 +2799,7 @@ int main()
     text::prewarm("MENU ONLINE", 24);
     text::prewarm("Mapear controles", 21);
     text::prewarm("Abandonar sala", 21);
+    text::prewarm("Salir del juego", 21);
     text::prewarm("ZL PARTIDA ONLINE   ZR CREAR SALA", 15);
     text::prewarm("Expulsar invitado", 20);
     text::prewarm("Cerrar sala", 20);
@@ -3223,9 +3262,10 @@ core.setPortDevices(n64Devices, slotChannels);
     netplayCallbacks.get_fingerprint = netplayGetFingerprintCb;
     netplayCallbacks.get_profile = netplayGetProfileCb;
     netplayCallbacks.apply_profile = netplayApplyProfileCb;
-    auto buildNetplayFingerprint = [&]() {
+    netplayCallbacks.apply_shared_state = netplayApplySharedStateCb;
+    auto buildNetplayFingerprintFor = [&](int romIndex) {
         g_netplayFingerprintValid = false;
-        if (activeRom < 0 || activeRom >= static_cast<int>(library.roms.size())) {
+        if (romIndex < 0 || romIndex >= static_cast<int>(library.roms.size())) {
             bootLog("netplay_fingerprint_failed sin_rom");
             return;
         }
@@ -3233,7 +3273,7 @@ core.setPortDevices(n64Devices, slotChannels);
             RETROU_CORE_SYSTEM + "/netplay-hash-cache.conf";
         std::string contentHash, error;
         if (!netplay_identity::cachedContentHash(cachePath,
-                library.roms[activeRom].path, contentHash, error)) {
+                library.roms[romIndex].path, contentHash, error)) {
             bootLog(("netplay_fingerprint_failed " + error).c_str());
             return;
         }
@@ -3267,6 +3307,111 @@ core.setPortDevices(n64Devices, slotChannels);
                      reinterpret_cast<const uint8_t *>(&g_netplayFingerprint),
                      sizeof(g_netplayFingerprint))).c_str());
     };
+    auto buildNetplayFingerprint = [&]() {
+        buildNetplayFingerprintFor(activeRom);
+    };
+    auto preflightProfileForRom = [&](int romIndex) {
+        std::map<std::string, std::string> effective;
+        if (romIndex >= 0 && romIndex < static_cast<int>(library.roms.size())) {
+            RomSettings options;
+            options.load(optionsPath(romIndex));
+            effective = options.coreValues(generalCoreOptions);
+            const std::string cachePath = library.sd_root + "/retrou/config/" +
+                RETROU_CORE_SYSTEM + "/netplay-hash-cache.conf";
+            std::string contentHash, hashError;
+            if (netplay_identity::cachedContentHash(cachePath,
+                    library.roms[romIndex].path, contentHash, hashError)) {
+                std::map<std::string, std::string> onlineProfile;
+                const std::string profilePath =
+                    netplay_persistence::onlineProfilePath(library.sd_root,
+                        RETROU_CORE_SYSTEM, contentHash);
+                if (netplay_profile::loadOnline(profilePath, onlineProfile)) {
+                    effective = onlineProfile;
+                }
+            }
+        }
+        return effective;
+    };
+    auto runGuestPreflight = [&](int romIndex, std::string &reason) -> bool {
+        reason.clear();
+        g_netplayPreflightMode = true;
+        g_netplayProfileValues = preflightProfileForRom(romIndex);
+        buildNetplayFingerprintFor(romIndex);
+        if (!g_netplayFingerprintValid) {
+            reason = "No se pudo preparar la huella de la ROM";
+            g_netplayPreflightMode = false;
+            return false;
+        }
+        netplay_config np;
+        memset(&np, 0, sizeof(np));
+        np.peer_id = NETPLAY_PEER_GUEST;
+        np.host_ip = netplayConfig.host.c_str();
+        np.host_port = netplayConfig.port;
+        np.input_delay = netplayConfig.delay;
+        np.has_password = netplayConfig.hasPassword;
+        if (netplayConfig.hasPassword) {
+            memcpy(np.password_hash, netplayConfig.passwordHash, 32);
+        }
+        {
+            const std::string name = normalizeNetplayUsername(netplayConfig.username);
+            snprintf(np.username, sizeof(np.username), "%.*s",
+                     NETPLAY_USERNAME_MAX, name.c_str());
+        }
+        if (!netplay_init(&np)) {
+            reason = "No se pudo iniciar la conexion de netplay";
+            g_netplayPreflightMode = false;
+            return false;
+        }
+        netplay_session preflight{};
+        if (!netplay_session_init(&preflight, &np)) {
+            netplay_cleanup();
+            reason = "No se pudo iniciar la validacion de netplay";
+            g_netplayPreflightMode = false;
+            return false;
+        }
+        preflight.preflight_only = true;
+        netplay_session_set_logger(&preflight, netplaySessionLogCb);
+        const Uint32 started = SDL_GetTicks();
+        bool ok = false;
+        while (SDL_GetTicks() - started < 5200u) {
+            if (!netplay_session_frame(&preflight, &netplayCallbacks)) {
+                if (preflight.sync_rejected || preflight.connection_lost ||
+                    preflight.remote_closed) {
+                    reason = preflight.reject_reason[0]
+                                 ? preflight.reject_reason
+                                 : (preflight.connection_lost
+                                        ? "Se perdio la conexion con el servidor"
+                                        : "El host rechazo la conexion");
+                }
+                break;
+            }
+            if (preflight.sync_rejected) {
+                reason = preflight.reject_reason[0]
+                             ? preflight.reject_reason
+                             : std::string("El host rechazo la conexion");
+                break;
+            }
+            if (preflight.remote_ready && preflight.auth_ok &&
+                preflight.fingerprint_base_checked &&
+                preflight.fingerprint_base_ok && preflight.profile_ok) {
+                ok = true;
+                break;
+            }
+            OSSleepTicks(OSMillisecondsToTicks(5));
+        }
+        if (!ok && reason.empty()) {
+            reason = preflight.reject_reason[0]
+                         ? preflight.reject_reason
+                         : std::string("Sala no encontrada o host no disponible");
+        }
+        netplay_session_cleanup(&preflight);
+        netplay_cleanup();
+        g_netplayPreflightMode = false;
+        bootLog((std::string(ok ? "netplay_preflight_ok reason="
+                               : "netplay_preflight_failed reason=") +
+                 (ok ? std::string("validada") : reason)).c_str());
+        return ok;
+    };
     auto startNetplay = [&]() {
         if (!netplayArmed || netplayActive) return;
         netplay_config np;
@@ -3286,6 +3431,7 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         netplayRemote = np.peer_id == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
         buildNetplayFingerprint();
+        for (int slot = 0; slot < 4; ++slot) g_netplaySnapPaths[slot] = snapPath(slot);
         if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()) &&
             !g_netplayContentHash.empty()) {
             g_netplayLocalSaveDir = core.saveDirectory();
@@ -3475,7 +3621,8 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         items.push_back(CoreMenuItem::Restart);
 #ifdef RETROU_NETPLAY
-        if (npHostRoom && netplaySession.ever_connected)
+        if (npHostRoom && netplaySession.ever_connected &&
+            !netplaySession.host_handshake_phase)
             items.push_back(CoreMenuItem::Kick);
         if (npHostRoom) items.push_back(CoreMenuItem::CloseRoom);
         else if (npGuestRoom) items.push_back(CoreMenuItem::LeaveRoom);
@@ -3502,6 +3649,8 @@ core.setPortDevices(n64Devices, slotChannels);
         return "";
     };
     bool coreMenu = false;
+    bool waitingRelease = false;
+    int slotMode = 0; // 0 = menu, 1 = guardar, 2 = cargar
 #ifdef RETROU_NETPLAY
     bool netplayClientMenu = false;
     int netplayClientMenuIndex = 0;
@@ -3557,12 +3706,65 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         resetHostRoom();
     };
+    auto guestLeaveRoom = [&]() {
+        const bool restartLocal = !netplayShareProgress;
+        bootLog(("netplay_client_leave restart=" +
+                 std::string(restartLocal ? "1" : "0")).c_str());
+        netplay_session_close(&netplaySession);
+        stopNetplay();
+        netplayClientMenu = false;
+        g_netplayClientMenuOpen = false;
+        coreMenu = false;
+        slotMode = 0;
+        if (restartLocal) {
+            const int index = activeRom;
+            beginFrame(kThemes[themeIndex].bgBottom);
+            text::drawText("Reiniciando...", 370.0f, 330.0f, 28,
+                           Color{255, 255, 255, 255});
+            endFrame();
+            core.unloadGame();
+            error.clear();
+            if (index >= 0 && prepareRomOptions(index) &&
+                core.loadGame(library.roms[index].path, error)) {
+#ifndef RETROU_N64_ENGINE
+                prepareRetroCheats(index);
+#endif
+                core.setInputEnabled(false);
+                waitingRelease = true;
+            } else {
+                inGame = false;
+                activeRom = -1;
+                restoreGlobalControls();
+                OSEnableHomeButtonMenu(TRUE);
+            }
+        } else {
+            core.setInputEnabled(false);
+            waitingRelease = true;
+        }
+    };
+    auto guestExitGame = [&]() {
+        bootLog("netplay_client_exit_game");
+        netplay_session_close(&netplaySession);
+        stopNetplay();
+        netplayClientMenu = false;
+        g_netplayClientMenuOpen = false;
+        beginFrame(kThemes[themeIndex].bgBottom);
+        text::drawText("Volviendo a la biblioteca...", 370.0f, 330.0f, 28,
+                       Color{255, 255, 255, 255});
+        endFrame();
+        core.unloadGame();
+        inGame = false;
+        coreMenu = false;
+        activeRom = -1;
+        restoreGlobalControls();
+        OSEnableHomeButtonMenu(TRUE);
+        waitingRelease = false;
+    };
 #endif
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
     bool scanToastStarted = false;
     Uint32 scanToastStartedAt = 0;
     int coreMenuIndex = 0;
-    int slotMode = 0; // 0 = menú, 1 = guardar, 2 = cargar
     int slotIndex = 0;
     std::array<Texture, 4> slotThumbs{{-1, -1, -1, -1}};
     auto slotThumbPath = [&](int slot) {
@@ -3575,7 +3777,6 @@ core.setPortDevices(n64Devices, slotChannels);
             slotThumbs[slot] = image::loadFromFile(slotThumbPath(slot).c_str());
         }
     };
-    bool waitingRelease = false;
     bool touchHeld = false;
     bool libraryTouch = false;
     bool touchMoved = false;
@@ -4455,9 +4656,9 @@ core.setPortDevices(n64Devices, slotChannels);
             } else if (netplayClientMenu) {
                 netplayInputConsumed = true;
                 if (navTrigger & VPAD_BUTTON_DOWN) {
-                    netplayClientMenuIndex = (netplayClientMenuIndex + 1) % 4;
+                    netplayClientMenuIndex = (netplayClientMenuIndex + 1) % 5;
                 } else if (navTrigger & VPAD_BUTTON_UP) {
-                    netplayClientMenuIndex = (netplayClientMenuIndex + 3) % 4;
+                    netplayClientMenuIndex = (netplayClientMenuIndex + 4) % 5;
                 } else if (navTrigger & VPAD_BUTTON_A) {
                     if (netplayClientMenuIndex == 0) {
                         netplayClientMenu = false;
@@ -4472,13 +4673,10 @@ core.setPortDevices(n64Devices, slotChannels);
                         mapDevice = 0;
                         profileMode = false;
                         mapRow = mapTop = mapCapture = 0;
+                    } else if (netplayClientMenuIndex == 3) {
+                        guestLeaveRoom();
                     } else {
-                        bootLog("netplay_client_leave");
-                        netplay_session_close(&netplaySession);
-                        stopNetplay();
-                        netplayClientMenu = false;
-                        g_netplayClientMenuOpen = false;
-                        waitingRelease = true;
+                        guestExitGame();
                     }
                 } else if (navTrigger & VPAD_BUTTON_B) {
                     netplayClientMenu = false;
@@ -4919,6 +5117,22 @@ core.setPortDevices(n64Devices, slotChannels);
                                 saveFrameThumbnail(core, slotThumbPath(slotIndex));
                                 refreshSlotThumbs();
                             }
+#if defined(RETROU_NETPLAY)
+                            if (ok && npMenuRoom && npMenuHost &&
+                                netplaySession.ever_connected &&
+                                netplay_peer_is_connected(netplayRemote) &&
+                                netplaySession.state == NETPLAY_SESSION_PAUSED) {
+                                const bool shared = netplay_session_share_state(
+                                    &netplaySession, &netplayCallbacks,
+                                    static_cast<uint8_t>(slotIndex),
+                                    saving ? NETPLAY_SLOT_STATE_ACTION_SAVE
+                                           : NETPLAY_SLOT_STATE_ACTION_LOAD);
+                                bootLog((std::string("netplay_slot_share_request action=") +
+                                         (saving ? "save" : "load") +
+                                         " slot=" + std::to_string(slotIndex) +
+                                         " ok=" + (shared ? "1" : "0")).c_str());
+                            }
+#endif
                             stateToast.complete(ok ? 1 : -1, SDL_GetTicks());
                             slotMode = 0;
                             }
@@ -5888,14 +6102,18 @@ core.setPortDevices(n64Devices, slotChannels);
                             text::drawText("Buscando sala...", 430.0f, 330.0f, 28,
                                            Color{255, 255, 255, 255});
                             endFrame();
-                            guestPreflightOk = netplay_probe_room(
-                                netplayConfig.host.c_str(), netplayConfig.port, 5000);
+                            std::string preflightReason;
+                            guestPreflightOk = runGuestPreflight(
+                                visible[focused], preflightReason);
                             if (!guestPreflightOk) {
-                                netplayErrorBanner = "Sala no encontrada o host no disponible";
+                                netplayErrorBanner = preflightReason.empty()
+                                                         ? std::string("Sala no encontrada o host no disponible")
+                                                         : preflightReason;
                                 netplayErrorUntil = SDL_GetTicks() + 8000;
                                 bootLog(("netplay_preflight_failed host=" +
                                          netplayConfig.host + " port=" +
-                                         std::to_string(netplayConfig.port)).c_str());
+                                         std::to_string(netplayConfig.port) + " reason=" +
+                                         preflightReason).c_str());
                             } else {
                                 bootLog(("netplay_preflight_ok host=" +
                                          netplayConfig.host + " port=" +
@@ -6038,8 +6256,10 @@ core.setPortDevices(n64Devices, slotChannels);
                 netplay_session_pause(&netplaySession);
                 netplaySessionPaused = true;
             } else if (!coreMenu && netplaySessionPaused) {
-                netplay_session_resume(&netplaySession);
-                netplaySessionPaused = false;
+                if (!netplay_session_shared_state_pending(&netplaySession)) {
+                    netplay_session_resume(&netplaySession);
+                    netplaySessionPaused = false;
+                }
             }
         }
 #endif
@@ -6085,6 +6305,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 } else if (netplaySession.ever_connected &&
                            netplaySession.state == NETPLAY_SESSION_PLAYING &&
+                           !netplaySession.host_handshake_phase &&
                            !netplayAnnouncedGuest) {
                     netplayAnnouncedGuest = true;
                     const std::string peerName = netplaySession.remote_username[0]
@@ -7136,22 +7357,25 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_NETPLAY
         if (netplayClientMenu) {
             drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 120});
-            drawRoundRect(420.0f, 190.0f, 440.0f, 350.0f, 18.0f, panel);
+            drawRoundRect(420.0f, 190.0f, 440.0f, 390.0f, 18.0f, panel);
             text::drawText("MENU ONLINE", 460.0f, 218.0f, 24, white);
-            const char *clientItems[4] = {"Continuar", "Invitar", "Mapear controles", "Abandonar sala"};
-            for (int i = 0; i < 4; ++i) {
+            const char *clientItems[5] = {"Continuar", "Invitar", "Mapear controles",
+                                          "Abandonar sala", "Salir del juego"};
+            for (int i = 0; i < 5; ++i) {
                 text::drawText(clientItems[i], 460.0f, 278.0f + i * 48.0f, 21,
                                netplayClientMenuIndex == i ? accent : muted);
             }
             text::drawText("Entrada neutral mientras el menu esta abierto",
-                           460.0f, 472.0f, 14, muted);
-            text::drawText("A  Aceptar    B  Cerrar", 460.0f, 498.0f, 14, muted);
+                           460.0f, 512.0f, 14, muted);
+            text::drawText("A  Aceptar    B  Cerrar", 460.0f, 538.0f, 14, muted);
         }
         if (inGame && !settingsOpen && !mapMode && !orderMode &&
             !romOptionsOpen && netplayActive && netplaySessionActive) {
             const netplay_session_state nps = netplay_session_get_state(&netplaySession);
             if (coreMenu || netplayClientMenu) {
-                const unsigned playerCount = netplaySession.ever_connected ? 2u : 1u;
+                const unsigned playerCount =
+                    (netplaySession.ever_connected &&
+                     !netplaySession.host_handshake_phase) ? 2u : 1u;
                 char hud[160];
                 std::snprintf(hud, sizeof(hud),
                               "Netplay  Ping %u ms  Retardo %d  Jugadores %u/2",

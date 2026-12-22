@@ -8,9 +8,11 @@
   Atari; en Atari multicore usa `atari_core_api.hpp` con símbolos aislados por
   prefijo (`atari2600_`, `atari5200_`, `atari7800_`). Añadir una función de core
   exige tocar `rpl_core.hpp`, `rpl_core.cpp`, `atari_core_api.hpp` y CMake.
-- `netplay_format.hpp`/`.cpp` define el protocolo v4. Un cambio de campos,
-  payloads o versión rompe la compatibilidad entre pares y requiere actualizar
-  `netplay_session.cpp` y las pruebas de formato/sesión.
+- `netplay_format.hpp`/`.cpp` define el protocolo v5. Un cambio de campos,
+  payloads o versión rompe la compatibilidad entre pares (Cemu y SD deben
+  actualizarse juntos) y requiere actualizar `netplay_session.cpp` y las
+  pruebas de formato/sesión. Los mensajes `SLOT_STATE_*` sincronizan slots
+  guardados/cargados por el host.
 - `native/src/netplay.cpp` no debe usar `getsockopt(SO_ERROR)` en `__WUT__`:
   Cemu hace `assert_dbg()` si el valor es distinto de cero. Tampoco basta
   `getpeername()`: en Windows/Cemu devuelve éxito con una dirección remota
@@ -34,7 +36,18 @@
   el guest aplica el perfil con `netplayApplyProfileCheats()` y no puede
   cambiarlos online. `NETPLAY_PROFILE_MAX`/`kMaxSerializedSize` son 3072.
 - SNES: `NETPLAY_MAX_STATE_SIZE` es 2 MiB; no volver a bajarlo por debajo de
-  823407 bytes o Snes9x falla con `state_too_large`.
+  823407 bytes o Snes9x falla con `state_too_large`. Estados mayores de
+  `NETPLAY_ROLLBACK_MAX_STATE_SIZE` usan `delay_only_mode` (sin rollback por
+  frame) para no serializar ~823 KiB a 60 fps; el NES mantiene rollback.
+- `host_handshake_phase`: el host valida AUTH/huella/perfil al guest mientras
+  sigue ejecutando `run_solo_host_frame`. Solo pasa a `SYNCING` cuando llega
+  READY real; los intentos fallidos/rechazados no pausan al host.
+  `preflight_only` en el guest permite el handshake de validación sin enviar
+  READY ni sincronizar. No romper esa condición al tocar el handshake.
+- La transferencia de savestates compartidos requiere pausa en ambos; el host
+  no debe reanudar hasta que `netplay_session_shared_state_pending()` sea
+  falso (ACK del guest). Al aplicar estado se reinicia la línea de tiempo
+  conservando `local_paused/remote_paused`.
 - La SRAM online sustituye temporalmente el directorio de guardado del core
   (`core.setSaveDirectory`); toda salida debe pasar por `stopNetplay` para
   vaciar el escritor asíncrono, restaurar la SRAM local y cerrar la sesión.

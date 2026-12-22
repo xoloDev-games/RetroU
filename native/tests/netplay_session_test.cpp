@@ -45,6 +45,7 @@
 #endif
 
 #define FAKE_STATE_SIZE 6000u
+#define FAKE_LARGE_STATE_SIZE 200000u
 #define RECORD_MAX 1024u
 #define CHECK_HASH_FRAME 120u
 #define DEFAULT_TOTAL_FRAMES 140u
@@ -59,12 +60,14 @@ enum FakeScenario {
     SCENARIO_PASSWORD_OK,
     SCENARIO_PASSWORD_BAD,
     SCENARIO_SOLO,
-    SCENARIO_TIMEOUT
+    SCENARIO_TIMEOUT,
+    SCENARIO_DELAY_ONLY
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
 static FakeScenario g_scenario = SCENARIO_NORMAL;
-static uint8_t g_state[FAKE_STATE_SIZE];
+static uint8_t g_state[FAKE_LARGE_STATE_SIZE];
+static size_t g_fake_state_size = FAKE_STATE_SIZE;
 static netplay_input g_pending_local;
 static netplay_input g_pending_remote;
 static bool g_pending_repeating = false;
@@ -232,30 +235,30 @@ static bool fake_apply_profile(const uint8_t *data, size_t len)
 
 static size_t fake_core_serialize_size(void)
 {
-    return FAKE_STATE_SIZE;
+    return g_fake_state_size;
 }
 
 static bool fake_core_serialize(void *out, size_t size)
 {
-    if (!out || size != FAKE_STATE_SIZE) {
+    if (!out || size != g_fake_state_size) {
         return false;
     }
-    memcpy(out, g_state, FAKE_STATE_SIZE);
+    memcpy(out, g_state, g_fake_state_size);
     return true;
 }
 
 static bool fake_core_unserialize(const void *in, size_t size)
 {
-    if (!in || size != FAKE_STATE_SIZE) {
+    if (!in || size != g_fake_state_size) {
         return false;
     }
-    memcpy(g_state, in, FAKE_STATE_SIZE);
+    memcpy(g_state, in, g_fake_state_size);
     return true;
 }
 
 static uint32_t fake_core_state_hash(void)
 {
-    return netplay_desync_calculate_state_hash(g_state, FAKE_STATE_SIZE);
+    return netplay_desync_calculate_state_hash(g_state, g_fake_state_size);
 }
 
 static void test_logger(const char *message)
@@ -265,7 +268,13 @@ static void test_logger(const char *message)
         fprintf(stderr, "[%s] %s\n", g_role == NETPLAY_PEER_HOST ? "host" : "guest", message);
     }
     if (strstr(message, "desync frame=")) g_log_desync = true;
-    if (strstr(message, "handshake_complete")) g_log_handshake = true;
+    if (strstr(message, "handshake_complete")) {
+        g_log_handshake = true;
+        /* El host puede jugar en solo durante el handshake; tras el START
+         * ambos reinician la linea de tiempo y deben empezar en el frame 0. */
+        write_le32(g_state, 0);
+        g_capture_counter = 0;
+    }
     if (strstr(message, "rollback earliest=")) g_log_rollback = true;
     if (strstr(message, "stall frame=")) g_log_stall = true;
     if (strstr(message, "sync_end_sent")) g_sync_end_count++;
@@ -292,6 +301,7 @@ static FakeScenario parse_scenario(const char *name)
     if (name && strcmp(name, "password_bad") == 0) return SCENARIO_PASSWORD_BAD;
     if (name && strcmp(name, "solo") == 0) return SCENARIO_SOLO;
     if (name && strcmp(name, "timeout") == 0) return SCENARIO_TIMEOUT;
+    if (name && strcmp(name, "delay_only") == 0) return SCENARIO_DELAY_ONLY;
     return SCENARIO_NORMAL;
 }
 
@@ -300,6 +310,9 @@ static int run_peer(netplay_peer_id role, int port, int delay,
 {
     g_role = role;
     g_scenario = scenario;
+    g_fake_state_size = scenario == SCENARIO_DELAY_ONLY
+                            ? FAKE_LARGE_STATE_SIZE
+                            : FAKE_STATE_SIZE;
     g_pending_local = netplay_input{};
     g_pending_remote = netplay_input{};
     g_pending_repeating = false;
@@ -321,7 +334,7 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     memset(g_record_remote, 0, sizeof(g_record_remote));
     memset(g_record_valid, 0, sizeof(g_record_valid));
     memset(g_state, 0, sizeof(g_state));
-    for (uint32_t i = 0; i < FAKE_STATE_SIZE; ++i) {
+    for (uint32_t i = 0; i < g_fake_state_size; ++i) {
         g_state[i] = (uint8_t)((i * 37u + 11u) & 0xFFu);
     }
     write_le32(g_state, 0);
@@ -785,7 +798,8 @@ int main(int argc, char **argv)
         {"contrasena correcta", 2, "password"},
         {"contrasena incorrecta", 2, "password_bad"},
         {"host inicia solo y guest en caliente", 2, "solo"},
-        {"guest sin sala existente", 2, "timeout"}
+        {"guest sin sala existente", 2, "timeout"},
+        {"delay only estado grande", 2, "delay_only"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);

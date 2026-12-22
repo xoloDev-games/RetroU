@@ -41,10 +41,36 @@
     autodisparar el kick de depuración).
   - Compiladas y stageadas las siete apps (seis Libretro/Atari + N64); suite
     host completa en verde (pendiente validación Cemu/Wii U).
+- Tercera ronda 22/12 (en curso):
+  - Preflight del guest ahora hace handshake real de solo lectura (AUTH,
+    huella, perfil) antes de cargar la ROM: contraseña incorrecta o ROM
+    distinta no inician ROM; el host valida en `host_handshake_phase`
+    ejecutando frames en solo, sin pausar ni mostrar Sincronizando. Solo
+    transiciona a SYNCING cuando el guest real envía READY.
+  - Savestates online: host guarda/carga un slot y envía el estado al guest
+    (`NETPLAY_MSG_SLOT_STATE_START/CHUNK/END/ACK`); el guest aplica/guarda el
+    mismo estado y ambos reinician la línea de tiempo conservando la pausa.
+    El host no reanuda hasta recibir ACK (`netplay_session_shared_state_pending`).
+  - SNES rendimiento: estado > `NETPLAY_ROLLBACK_MAX_STATE_SIZE` (128 KiB)
+    activa `delay_only_mode`: sin savestate por frame ni rollback; espera la
+    entrada remota real de cada frame y mantiene hashes cada 60 frames. El
+    NES conserva rollback normal. Sincronización usa 64 trozos/frame y búfer
+    TX de 64 KiB.
+  - Menú guest: 5 opciones (`Continuar, Invitar, Mapear controles, Abandonar
+    sala, Salir del juego`). «Abandonar sala» reinicia la ROM para cargar SRAM
+    local si el guardado es aparte; si es compartido sigue jugando normal.
+    «Salir del juego» desconecta y vuelve a la biblioteca.
+  - Compiladas y stageadas las siete apps (seis Libretro/Atari + N64) con
+    protocolo v5; suite host completa en verde, incluido el escenario nuevo
+    `delay only estado grande` (200000 bytes, activa `delay_only_mode`).
+  - Pendiente validación en Cemu/Wii U (ambos lados con build v5): rendimiento
+    SNES, preflight, savestates compartidos, menú guest y desconexiones.
 
 ## Decisiones técnicas recientes
-- Protocolo netplay v4: username local, host inicia en solo y guest entra en
-  caliente, Invitar en menús de host/guest, máximo 2 jugadores real.
+- Protocolo netplay v5 (v4 + mensajes `NETPLAY_MSG_SLOT_STATE_*` para
+  savestates compartidos host→guest). Cemu y SD deben usar el mismo build.
+  Username local, host inicia en solo y guest entra en caliente, Invitar en
+  menús de host/guest, máximo 2 jugadores real.
 - El username se guarda en `sd:/retrou/config/netplay-user.conf` y se comparte
   entre todas las apps; `netplay.conf` conserva el valor por app como respaldo.
 - En WUT/Cemu no se llama `getsockopt(SO_ERROR)` (Cemu hace assert si es != 0);
