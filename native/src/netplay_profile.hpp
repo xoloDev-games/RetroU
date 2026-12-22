@@ -18,7 +18,7 @@ namespace retrou {
 namespace netplay_profile {
 
 /* Tamano maximo del perfil serializado en un mensaje PROFILE. */
-constexpr size_t kMaxSerializedSize = 2048;
+constexpr size_t kMaxSerializedSize = 3072;
 constexpr size_t kMaxKeyLength = 128;
 constexpr size_t kMaxValueLength = 1024;
 

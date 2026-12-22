@@ -833,7 +833,9 @@ static void compare_hash(netplay_session *session, uint32_t frame)
 
 /* ---- Mensajes ---- */
 
-static void process_session_message(netplay_session *session, netplay_msg_type type,
+static void process_session_message(netplay_session *session,
+                                    const netplay_session_callbacks *callbacks,
+                                    netplay_msg_type type,
                                     const uint8_t *payload, size_t payload_len)
 {
     switch (type) {
@@ -932,6 +934,7 @@ static void process_session_message(netplay_session *session, netplay_msg_type t
                 return;
             }
             session->remote_closed = true;
+            session->remote_kicked = true;
             if (session->state != NETPLAY_SESSION_OFF) {
                 session->state = NETPLAY_SESSION_CLOSING;
                 netplay_set_state(NETPLAY_STATE_CLOSING);
@@ -970,6 +973,24 @@ static void process_session_message(netplay_session *session, netplay_msg_type t
             session->remote_profile_received = true;
             session_logf(session, "profile_received bytes=%u",
                          (unsigned)payload_len);
+            if (session->local_peer == NETPLAY_PEER_GUEST &&
+                session->profile_ok &&
+                (session->state == NETPLAY_SESSION_PLAYING ||
+                 session->state == NETPLAY_SESSION_PAUSED)) {
+                if (callbacks && callbacks->apply_profile &&
+                    payload_len >= NETPLAY_PROFILE_PREFIX_SIZE) {
+                    const uint8_t *data = payload + NETPLAY_PROFILE_PREFIX_SIZE;
+                    const size_t length = payload_len - NETPLAY_PROFILE_PREFIX_SIZE;
+                    if (callbacks->apply_profile(data, length)) {
+                        session_logf(session, "profile_update_applied bytes=%u",
+                                     (unsigned)length);
+                    } else {
+                        session_logf(session, "profile_update_apply_failed");
+                    }
+                } else {
+                    session_logf(session, "profile_update_apply_failed");
+                }
+            }
             break;
         }
         case NETPLAY_MSG_AUTH: {
@@ -1174,7 +1195,8 @@ static void process_session_message(netplay_session *session, netplay_msg_type t
     }
 }
 
-static void drain_messages(netplay_session *session)
+static void drain_messages(netplay_session *session,
+                           const netplay_session_callbacks *callbacks)
 {
     uint8_t message[NETPLAY_MAX_MESSAGE];
     unsigned guard = 0;
@@ -1194,7 +1216,7 @@ static void drain_messages(netplay_session *session)
             session_logf(session, "invalid_message len=%u", (unsigned)len);
             continue;
         }
-        process_session_message(session, (netplay_msg_type)header.type,
+        process_session_message(session, callbacks, (netplay_msg_type)header.type,
                                 payload, payload_len);
         if (session->sync_rejected || session->state == NETPLAY_SESSION_CLOSING) {
             break;
@@ -1202,7 +1224,8 @@ static void drain_messages(netplay_session *session)
     }
 }
 
-static void process_transport(netplay_session *session)
+static void process_transport(netplay_session *session,
+                              const netplay_session_callbacks *callbacks)
 {
     if (!session || session->state == NETPLAY_SESSION_OFF) {
         return;
@@ -1327,7 +1350,7 @@ static void process_transport(netplay_session *session)
     }
 
     if (connected && !session->connection_lost) {
-        drain_messages(session);
+        drain_messages(session, callbacks);
     }
 }
 
@@ -1725,10 +1748,16 @@ void netplay_session_set_logger(netplay_session *session, netplay_session_log_fn
 
 void netplay_session_poll(netplay_session *session)
 {
+    netplay_session_poll_ex(session, NULL);
+}
+
+void netplay_session_poll_ex(netplay_session *session,
+                             const netplay_session_callbacks *callbacks)
+{
     if (!session || session->state == NETPLAY_SESSION_OFF) {
         return;
     }
-    process_transport(session);
+    process_transport(session, callbacks);
 }
 
 static bool run_solo_host_frame(netplay_session *session,
@@ -1764,7 +1793,7 @@ bool netplay_session_frame(netplay_session *session,
         return false;
     }
 
-    process_transport(session);
+    process_transport(session, callbacks);
     if (session->connection_lost || session->remote_closed ||
         session->sync_rejected ||
         session->state == NETPLAY_SESSION_CLOSING) {
@@ -2076,6 +2105,101 @@ bool netplay_session_kick(netplay_session *session, uint8_t peer_id)
     netplay_set_state(NETPLAY_STATE_CLOSING);
     session_logf(session, "local_kick peer=%u", (unsigned)peer_id);
     return true;
+}
+
+bool netplay_session_send_profile_update(netplay_session *session,
+                                         const netplay_session_callbacks *callbacks)
+{
+    if (!session || !callbacks || !callbacks->get_profile) {
+        return false;
+    }
+    if (session->local_peer != NETPLAY_PEER_HOST) {
+        return false;
+    }
+    if (session->state != NETPLAY_SESSION_PLAYING &&
+        session->state != NETPLAY_SESSION_PAUSED) {
+        return false;
+    }
+    if (!netplay_peer_is_connected(session->remote_peer)) {
+        return false;
+    }
+    uint8_t serialized[NETPLAY_PROFILE_MAX];
+    size_t length = 0;
+    if (!callbacks->get_profile(serialized, sizeof(serialized), &length)) {
+        session_logf(session, "profile_update_get_failed");
+        return false;
+    }
+    if (length > NETPLAY_PROFILE_MAX ||
+        NETPLAY_PROFILE_PREFIX_SIZE + length > NETPLAY_PROFILE_PAYLOAD_MAX) {
+        session_logf(session, "profile_update_too_large bytes=%u",
+                     (unsigned)length);
+        return false;
+    }
+    uint8_t payload[NETPLAY_PROFILE_PAYLOAD_MAX];
+    memcpy(payload, session->local_fingerprint.profile,
+           NETPLAY_PROFILE_PREFIX_SIZE);
+    if (length > 0) {
+        memcpy(payload + NETPLAY_PROFILE_PREFIX_SIZE, serialized, length);
+    }
+    if (!session_send_message(session, NETPLAY_MSG_PROFILE, payload,
+                              NETPLAY_PROFILE_PREFIX_SIZE + length)) {
+        return false;
+    }
+    session_logf(session, "profile_update_sent bytes=%u", (unsigned)length);
+    return true;
+}
+
+void netplay_session_reset_host(netplay_session *session)
+{
+    if (!session || session->local_peer != NETPLAY_PEER_HOST) {
+        return;
+    }
+    char local_username[NETPLAY_USERNAME_MAX + 1];
+    memcpy(local_username, session->local_username, sizeof(local_username));
+    uint8_t local_password[NETPLAY_AUTH_PAYLOAD_SIZE];
+    memcpy(local_password, session->local_password, sizeof(local_password));
+    const bool has_password = session->has_password;
+    const int input_delay = session->input_delay;
+    const int forced_delay = session->forced_delay;
+    const uint8_t local_ports = session->local_ports;
+    const uint8_t local_gamepads = session->local_gamepads;
+    const uint16_t local_controls_flags = session->local_controls_flags;
+    const netplay_session_log_fn logger = session->logger;
+
+    free(session->scratch);
+    session->scratch = NULL;
+    free(session->sync_buffer);
+    session->sync_buffer = NULL;
+    free(session->sync_send_buffer);
+    session->sync_send_buffer = NULL;
+    netplay_buffer_cleanup(&session->buf);
+
+    memset(session, 0, sizeof(*session));
+    if (netplay_buffer_init(&session->buf) != NETPLAY_BUF_OK) {
+        session->state = NETPLAY_SESSION_OFF;
+        return;
+    }
+    session->local_peer = NETPLAY_PEER_HOST;
+    session->remote_peer = NETPLAY_PEER_GUEST;
+    session->state = NETPLAY_SESSION_PLAYING;
+    netplay_set_state(NETPLAY_STATE_PLAYING);
+    memcpy(session->local_username, local_username, sizeof(local_username));
+    memcpy(session->local_password, local_password, sizeof(local_password));
+    session->has_password = has_password;
+    session->input_delay = input_delay;
+    session->forced_delay = forced_delay;
+    session->delay_forced = forced_delay >= 0 ? 1 : 0;
+    session->last_auto_delay_sent = -1;
+    session->local_ports = local_ports ? local_ports : 2;
+    session->local_gamepads = local_gamepads ? local_gamepads : 1;
+    session->local_controls_flags = local_controls_flags;
+    session->ports = session->local_ports;
+    session->gamepads = session->local_gamepads;
+    session->controls_flags = 0;
+    session->next_hash_frame = NETPLAY_SYNC_INTERVAL;
+    session->connect_started_ms = session_now_ms();
+    session->logger = logger;
+    session_logf(session, "host_room_reset");
 }
 
 bool netplay_session_is_repeating(const netplay_session *session)

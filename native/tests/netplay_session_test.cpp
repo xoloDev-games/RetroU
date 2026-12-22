@@ -684,6 +684,8 @@ static int wait_child(intptr_t handle)
 
 static bool unit_checks(void)
 {
+    static_assert(NETPLAY_MAX_STATE_SIZE >= 823407u,
+                  "NETPLAY_MAX_STATE_SIZE debe cubrir el savestate de Snes9x");
     netplay_session session;
     netplay_config config;
     memset(&config, 0, sizeof(config));
@@ -691,16 +693,31 @@ static bool unit_checks(void)
     config.host_ip = "127.0.0.1";
     config.host_port = 54321;
     config.input_delay = 20;
+    snprintf(config.username, sizeof(config.username), "HostPrueba");
 
     if (!netplay_session_init(&session, &config)) return false;
     bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
               session.local_peer == NETPLAY_PEER_HOST &&
               session.remote_peer == NETPLAY_PEER_GUEST &&
               session.input_delay == NETPLAY_MAX_DELAY &&
-              !netplay_session_is_repeating(&session);
+              !netplay_session_is_repeating(&session) &&
+              NETPLAY_MAX_STATE_SIZE >= 823407u;
     netplay_session_force_delay(&session, 5);
     ok = ok && session.input_delay == 5 && session.delay_forced == 1 &&
          session.auto_delay == 0;
+    session.ever_connected = true;
+    session.connection_lost = true;
+    snprintf(session.remote_username, sizeof(session.remote_username), "GuestPrueba");
+    netplay_session_reset_host(&session);
+    ok = ok && session.state == NETPLAY_SESSION_PLAYING &&
+         session.local_peer == NETPLAY_PEER_HOST &&
+         session.remote_peer == NETPLAY_PEER_GUEST &&
+         !session.ever_connected && !session.connection_lost &&
+         !session.remote_closed && !session.remote_kicked &&
+         session.remote_username[0] == '\0' &&
+         strcmp(session.local_username, "HostPrueba") == 0 &&
+         session.input_delay == 5 && session.delay_forced == 1 &&
+         session.forced_delay == 5;
     netplay_session_cleanup(&session);
     if (!ok) return false;
 

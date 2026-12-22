@@ -385,11 +385,16 @@ Verificación local 2026-12-21 (fases 2.5–4):
 - Usuario compartido entre todas las apps en `sd:/retrou/config/netplay-user.conf`;
   por defecto `Invitado`. Se puede editar en Crear sala y Unirse a sala, y el
   host también lo usa. `netplay.conf` conserva `username=` por app como respaldo.
-- El cierre de Cemu al unirse a una sala inexistente se debía a que su
-  implementación de `getsockopt(SO_ERROR)` hace `assert_dbg` cuando el error es
-  distinto de cero. En `__WUT__` ya no se usa `SO_ERROR`; el guest comprueba la
-  conexión con `getpeername` y, si no hay sala, la sesión cierra a los 5 s con
-  «Sala no encontrada o host no disponible».
+- El cierre de Cemu al unirse a una sala inexistente se debía a que en
+  Windows/Cemu `getpeername()` devuelve éxito con la dirección remota aunque el
+  `connect()` no bloqueante siga pendiente o rechazado; el guest llamaba a
+  `setsockopt(TCP_NODELAY)` sobre un socket aún no conectado y Cemu hace
+  `assert_dbg` cuando el `setsockopt` del host falla. En `__WUT__` ya no se usa
+  `getsockopt(SO_ERROR)` y `getpeername()` se confirma con un `send()` de 0
+  bytes (`socket_peer_ready()`); si no hay sala, la sesión cierra a los 5 s con
+  «Sala no encontrada o host no disponible». (Los minidumps de 16:45, 19:26 y
+  21:18 muestran la misma excepción original `0x80000003` en `CEMU+0x324dba`,
+  dentro de `nsysnetExport_setsockopt`.)
 - Menú rápido con orden dinámico (`CoreMenuItem`): `Invitar` es la segunda opción
   tras `Continuar`; `Trucos` va después de `Ajustes` como en N64; `Cerrar sala`,
   `Salir del juego` y `Cerrar aplicación` son las últimas opciones (el guest
@@ -399,6 +404,64 @@ Verificación local 2026-12-21 (fases 2.5–4):
 - Pruebas host: `netplay_session_test` añade el escenario de guest sin sala
   existente (timeout de 5 s) y sigue en verde (12 escenarios). Las seis apps
   Libretro/Atari compilan y quedan stageadas.
+
+## Segunda ronda de correcciones (2026-12-21)
+
+Cambios incluidos tras las pruebas en NES/SNES:
+
+- **Preflight del guest:** antes de cargar la ROM, el guest hace
+  `netplay_probe_room()` contra host:puerto con el timeout de 5 s. Si no existe
+  la sala o no se puede conectar, no se inicia la ROM: se queda en la biblioteca
+  con el aviso «Sala no encontrada o host no disponible» y los logs
+  `netplay_preflight_failed`/`netplay_preflight_ok`.
+- **Rechazo y sala del host:** si el guest es rechazado (contraseña, ROM,
+  protocolo/core/BIOS/perfil, sincronización), el host registra
+  `netplay_host_peer_rejected` y reinicia su sesión a sala abierta en solo
+  (`netplay_host_room_waiting`) sin mostrar el motivo en pantalla; el motivo
+  solo se muestra en el guest. El host conserva el listener y admite otro guest.
+- **Expulsar invitado:** el host muestra `<<usuario>> ha sido expulsado del
+  servidor` y el guest `has sido expulsado del servidor`; ambos quedan
+  cubiertos por `netplay_host_kick`/`netplay_guest_kicked`. La sala del host
+  sigue abierta esperando otro invitado.
+- **Mensajes de unión:** el host mantiene `<<usuario>> se ha conectado a la
+  partida`; el guest ya no muestra ningún mensaje de unión (solo lo registra en
+  `netplay_guest_connected`).
+- **HUD y avisos:** la línea `Netplay Ping ... Retardo ... Jugadores ...` solo
+  se dibuja con el menú rápido abierto (host `coreMenu`; guest
+  `netplayClientMenu`). Se eliminó «Sala abierta. Esperando invitado...». Los
+  estados `Conectando...`, `Sincronizando...` y `Juego en pausa` siguen
+  visibles.
+- **Desconexiones:** si el host pierde al guest muestra `Se perdio la conexion
+  con <<usuario>>` (o `<<usuario>> ha abandonado la sala` si fue cierre normal)
+  y sigue en sala en solo; el guest que pierde al host muestra `Se perdio la
+  conexion con el servidor`. La SRAM online se vacía/restaura con los respaldos
+  atómicos existentes (`netplay_online_sram_flush`, `netplay_local_sram_restored`
+  y rotación `.bak.1..3` cuando aplica).
+- **Perfil/trucos online:** el perfil serializado admite claves `cheat.N` con
+  los códigos activos del host (límite de perfil ampliado a 3072 bytes). El host
+  las envía en la conexión y, si cambia trucos durante la partida, reenvía
+  `PROFILE` (`netplay_profile_update_sent` / `profile_update_applied`) para que
+  el guest aplique los mismos trucos antes de reanudar. El guest no puede
+  cambiar trucos mientras está en partida online. El guest aplica el perfil y
+  guarda el perfil online (incluidos los trucos) como antes.
+- **Descarga de trucos:** mientras hay una ROM en ejecución ya no se ofrece
+  «Descargar trucos» en el panel (Libretro y N64); las descargas pendientes se
+  cancelan al lanzar el juego (`prepareLaunch`/`prepareRetroCheats`). En la
+  biblioteca (antes de lanzar) sigue disponible.
+- **SNES `state_too_large`:** `NETPLAY_MAX_STATE_SIZE` sube de 64 KiB a 2 MiB
+  para cubrir el savestate de Snes9x (823407 bytes en el log). La transferencia
+  usa los mismos trozos de 1 KiB (4 por frame).
+- **Opciones de depuración:** al guardar sala desde la UI se limpian `kick_at`
+  y `join_at` para que no queden activos en sesiones normales; si un
+  `netplay.conf` antiguo conserva `kick_at=900`, conviene borrar la línea. El
+  `force_delay` sigue disponible para la prueba de retardo forzado.
+- `netplay_session_reset_host()` y `netplay_drop_connection()` mantienen el
+  listener del host al caer/rechazar/expulsar un guest.
+- Verificación local: suite host completa en verde (`netplay_session_test`
+  incluye comprobación de `reset_host` y del límite de estado SNES; pruebas de
+  trucos actualizadas) y las siete apps recompiladas y stageadas (seis
+  Libretro/Atari + N64 con el panel de trucos actualizado). Pendiente de
+  validar en Cemu/Wii U.
 
 ## Límites conocidos de Fase 1.11
 

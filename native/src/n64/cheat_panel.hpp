@@ -116,6 +116,7 @@ public:
     void open(const std::string &root, const std::string &rom, bool playing) {
         const auto nextId = n64CheatId(rom);
         if (nextId != id_) notice.clear();
+        playing_ = playing;
         if (nextId != id_ || !playing) {
             id_ = nextId;
             dir_ = root + "/retrou/config/n64/cheats";
@@ -126,6 +127,7 @@ public:
     }
 
     void prepareLaunch(const std::string &root, const std::string &rom) {
+        stopDownloads();
         open(root, rom, false);
         queuedId_.clear();
         apply();
@@ -141,30 +143,41 @@ public:
         n64_engine_set_cheats(codes.data(), static_cast<unsigned>(codes.size()));
     }
 
-    int count() const { return static_cast<int>(list_.size()) + 3; }
+    bool isPlaying() const { return playing_; }
+
+    int count() const { return static_cast<int>(list_.size()) + (playing_ ? 2 : 3); }
     int first() const { return std::max(0, cursor - 5); }
 
     std::string label(int row) const {
-        if (row == 0) return job_.valid() ? "Descargando trucos..." : "Descargar trucos";
-        if (row == 1) return checked(enabled_) + "Activar trucos";
+        const int enableRow = playing_ ? 0 : 1;
+        const int cheatOffset = playing_ ? 1 : 2;
+        if (!playing_ && row == 0) return job_.valid() ? "Descargando trucos..." : "Descargar trucos";
+        if (row == enableRow) return checked(enabled_) + "Activar trucos";
         if (row == count() - 1) return checked(automatic_) + "Activar automáticamente";
-        return checked(selected_.count(row - 2) != 0) + list_[row - 2].name;
+        const int index = row - cheatOffset;
+        if (index < 0 || index >= static_cast<int>(list_.size())) return std::string();
+        return checked(selected_.count(static_cast<size_t>(index)) != 0) + list_[index].name;
     }
 
     void move(int step) { cursor = std::clamp(cursor + step, 0, count() - 1); }
 
     void select(bool playing, uint32_t now) {
-        if (cursor == 0) { download(now); return; }
+        (void)playing;
+        if (!playing_ && cursor == 0) { download(now); return; }
         if (list_.empty()) { toast("No hay trucos compatibles", true, now); return; }
+        const int enableRow = playing_ ? 0 : 1;
+        const int cheatOffset = playing_ ? 1 : 2;
         const auto oldSelected = selected_;
         const bool oldEnabled = enabled_, oldAutomatic = automatic_;
-        if (cursor == 1) {
+        if (cursor == enableRow) {
             enabled_ = !enabled_;
         } else if (cursor == count() - 1) {
             automatic_ = !automatic_;
         } else {
-            const auto index = static_cast<size_t>(cursor - 2);
-            if (!selected_.erase(index)) selected_.insert(index);
+            const int index = cursor - cheatOffset;
+            if (index < 0 || index >= static_cast<int>(list_.size())) return;
+            const auto idx = static_cast<size_t>(index);
+            if (!selected_.erase(idx)) selected_.insert(idx);
         }
         size_t codes = 0;
         for (auto index : selected_) codes += list_[index].codes.size();
@@ -175,8 +188,8 @@ public:
             toast(codes > 1024 ? "Demasiados códigos seleccionados" : "No se pudo guardar la selección", true, now);
             return;
         }
-        if (playing) apply();
-        else if (cursor == 1) {
+        if (playing_) apply();
+        else if (cursor == enableRow) {
             queuedId_ = id_;
             queuedEnabled_ = enabled_;
         }
@@ -281,6 +294,7 @@ private:
     }
 
     std::string id_, dir_, jobId_, fingerprint_, queuedId_;
+    bool playing_ = false;
     std::vector<N64Cheat> list_;
     std::set<size_t> selected_;
     bool enabled_ = false, automatic_ = false, queuedEnabled_ = false;

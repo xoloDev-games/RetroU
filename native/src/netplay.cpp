@@ -38,6 +38,8 @@ typedef int netplay_ssize_t;
 #include <fcntl.h>
 #ifdef __WUT__
 #include <nsysnet/_socket.h>
+#include <coreinit/time.h>
+#include <coreinit/thread.h>
 #endif
 typedef int netplay_socket;
 typedef ssize_t netplay_ssize_t;
@@ -225,7 +227,35 @@ static bool socket_peer_ready(netplay_socket fd)
 #else
     socklen_t addrlen = sizeof(address);
 #endif
-    return getpeername(fd, (struct sockaddr *)&address, &addrlen) == 0;
+    if (getpeername(fd, (struct sockaddr *)&address, &addrlen) != 0) {
+        return false;
+    }
+#if defined(__WUT__) || defined(_WIN32)
+    /* En Windows (y en Cemu, que hereda su semantica) getpeername() puede
+     * devolver exito con la direccion remota aunque el connect() no bloqueante
+     * siga pendiente o haya sido rechazado. Un send() de 0 bytes solo devuelve
+     * 0 si el socket esta realmente conectado; asi no llamamos a
+     * setsockopt(TCP_NODELAY) antes de tiempo (Cemu hace assert_dbg si el host
+     * setsockopt falla). */
+    if (socket_send(fd, "", 0) != 0) {
+        return false;
+    }
+#endif
+    return true;
+}
+
+static void platform_sleep_ms(int ms)
+{
+    if (ms <= 0) {
+        return;
+    }
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#elif defined(__WUT__)
+    OSSleepTicks(OSMillisecondsToTicks((uint32_t)ms));
+#else
+    usleep((useconds_t)ms * 1000u);
+#endif
 }
 
 /*
@@ -613,6 +643,64 @@ void netplay_cleanup(void)
     memset(&netplay, 0, sizeof(netplay));
     netplay.listen_fd = NETPLAY_INVALID_SOCKET;
     netplay.conn.fd = NETPLAY_INVALID_SOCKET;
+}
+
+void netplay_drop_connection(void)
+{
+    if (!netplay.initialized) {
+        return;
+    }
+    if (netplay.connected) {
+        flush_tx();
+    }
+    connection_close(&netplay.conn);
+    netplay.connected = false;
+    netplay.retry_updates = 0;
+}
+
+bool netplay_probe_room(const char *host_ip, int host_port, int timeout_ms)
+{
+    if (!host_ip || host_ip[0] == '\0' || host_port <= 0 || host_port > 65535) {
+        return false;
+    }
+    const bool ownPlatform = !netplay.platform_ready;
+    if (ownPlatform && !platform_socket_init()) {
+        return false;
+    }
+
+    bool ok = false;
+    netplay_socket fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (socket_is_valid(fd)) {
+        socket_set_nonblocking(fd);
+        struct sockaddr_in address;
+        memset(&address, 0, sizeof(address));
+        address.sin_family = AF_INET;
+        address.sin_port = htons(static_cast<uint16_t>(host_port));
+        address.sin_addr.s_addr = inet_addr(host_ip);
+        if (address.sin_addr.s_addr != INADDR_NONE) {
+            int result = connect(fd, (struct sockaddr *)&address, sizeof(address));
+            if (result == 0) {
+                ok = true;
+            } else if (socket_error_connect_pending()) {
+                const int attempts = timeout_ms > 0 ? (timeout_ms + 19) / 20 : 1;
+                for (int i = 0; i < attempts; ++i) {
+                    if (socket_peer_ready(fd)) {
+                        ok = true;
+                        break;
+                    }
+                    if (i + 1 < attempts) {
+                        platform_sleep_ms(20);
+                    }
+                }
+            }
+        }
+        NETPLAY_close_socket(fd);
+    }
+
+    if (ownPlatform) {
+        platform_socket_cleanup();
+    }
+    return ok;
 }
 
 /*

@@ -12,11 +12,29 @@
   payloads o versión rompe la compatibilidad entre pares y requiere actualizar
   `netplay_session.cpp` y las pruebas de formato/sesión.
 - `native/src/netplay.cpp` no debe usar `getsockopt(SO_ERROR)` en `__WUT__`:
-  Cemu aborta si el valor es distinto de cero. El guest se detecta con
-  `getpeername`; la sesión cierra con timeout de 5 s (`connection_timeout`).
+  Cemu hace `assert_dbg()` si el valor es distinto de cero. Tampoco basta
+  `getpeername()`: en Windows/Cemu devuelve éxito con una dirección remota
+  aunque el `connect()` no bloqueante siga pendiente o rechazado, y entonces
+  `socket_set_nodelay()` provoca el `assert_dbg()` de
+  `nsysnetExport_setsockopt` en Cemu (excepción original `0x324dba`). Hay que
+  confirmar la conexión real (p. ej. `send(fd, "", 0) == 0`) antes de
+  `mark_connected()`/`setsockopt(TCP_NODELAY)`; la sesión cierra con timeout
+  de 5 s (`connection_timeout`).
 - `netplay_session` arranca al host en `PLAYING` (juego solo) y al guest en
   `CONNECTING`; al conectar un guest el host pasa por handshake/sync en caliente.
-  Cualquier cambio en estados, timeline o callbacks afecta a 11 escenarios host.
+  Cualquier cambio en estados, timeline o callbacks afecta a 12 escenarios host.
+  `netplay_session_reset_host()` reinicia la sesión del host conservando
+  listener/usuario/contraseña/retardo; el host no debe llamar a `stopNetplay()`
+  al rechazar, expulsar o perder un guest. El guest distingue `remote_kicked`.
+- El preflight del guest (`netplay_probe_room`) se ejecuta antes de
+  `core.loadGame`; si falla no se inicia la ROM. El host sigue escuchando tras
+  cerrarse la conexión de prueba (`handleHostPeerDrop` + reset de sala).
+- Trucos online: el perfil de netplay incluye claves `cheat.N`; el host
+  reenvía `PROFILE` al cambiar trucos (`netplay_session_send_profile_update`);
+  el guest aplica el perfil con `netplayApplyProfileCheats()` y no puede
+  cambiarlos online. `NETPLAY_PROFILE_MAX`/`kMaxSerializedSize` son 3072.
+- SNES: `NETPLAY_MAX_STATE_SIZE` es 2 MiB; no volver a bajarlo por debajo de
+  823407 bytes o Snes9x falla con `state_too_large`.
 - La SRAM online sustituye temporalmente el directorio de guardado del core
   (`core.setSaveDirectory`); toda salida debe pasar por `stopNetplay` para
   vaciar el escritor asíncrono, restaurar la SRAM local y cerrar la sesión.
@@ -25,6 +43,10 @@
   efectivo se normaliza (máx. 24, vacío = `Invitado`).
 - Los menús de opciones y rápidos usan `CoreMenuItem` dinámico: no volver a
   asumir índices fijos (`Guardar=1`, `Reiniciar=4`, etc.).
+- Paneles de trucos (`libretro_cheat_panel.hpp`, `n64/cheat_panel.hpp`): con
+  `playing=true` no existe la fila de descarga y las filas se desplazan;
+  `prepareLaunch` llama a `stopDownloads()`. Si se añade otra opción al panel,
+  mantener el mapeo de filas para ambos modos.
 - `libretro_cheat_panel.hpp` llama a `retro_cheat_reset/set` mediante
   `RplCore`; FBNeo/Atari son no-op en el core Libretro. El catálogo está fijado
   a `libretro-database` `2e90a30e...`; MSX convierte `address/value` a MFC.

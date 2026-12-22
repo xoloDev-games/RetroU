@@ -73,6 +73,19 @@ bool netplay_init(const netplay_config *config);
 void netplay_cleanup(void);
 
 /*
+ * Cerrar solo la conexion con el par actual sin cerrar el listener del host.
+ * El host queda listo para aceptar otro invitado.
+ */
+void netplay_drop_connection(void);
+
+/*
+ * Comprobar si hay una sala aceptando conexiones TCP en host_ip:port.
+ * Se usa antes de lanzar la ROM como guest para no arrancar el juego si la
+ * sala no existe o no responde dentro de timeout_ms.
+ */
+bool netplay_probe_room(const char *host_ip, int host_port, int timeout_ms);
+
+/*
  * Avanzar el transporte sin bloquear (aceptar, conectar, leer, escribir).
  *
  * Debe llamarse periodicamente mientras haya una sesion activa.

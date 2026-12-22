@@ -75,7 +75,9 @@ int main(int argc, char **argv) {
     N64CheatPanel reloaded;
     reloaded.prepareLaunch(root.string(), rom);
     assert(active.size() == 2);
-    reloaded.cursor = 1;
+    reloaded.open(root.string(), rom, true);
+    assert(reloaded.count() == 3); // activar, 1 truco, automatico (sin descarga en juego)
+    reloaded.cursor = 0;
     reloaded.select(true, 0);
     assert(active.empty());
     std::cout << "OK: ROM byte orders, exact region, GameShark parsing, one-shot and automatic activation\n";

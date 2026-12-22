@@ -48,8 +48,9 @@
 
 /*
  * Tamano maximo del estado para sincronizacion.
+ * Snes9x ronda los 823 KiB de savestate; se deja margen para 2 MiB.
  */
-#define NETPLAY_MAX_STATE_SIZE 65536
+#define NETPLAY_MAX_STATE_SIZE (2u * 1024u * 1024u)
 
 /*
  * Maximo de trozos para transferencia de estado.
@@ -179,6 +180,7 @@ typedef struct {
     bool ever_connected;
     bool connection_lost;
     bool remote_closed;
+    bool remote_kicked;
     bool sync_rejected;
 
     /* Huella de conexion, perfil y autenticacion */
@@ -310,6 +312,13 @@ void netplay_session_set_logger(netplay_session *session, netplay_session_log_fn
 void netplay_session_poll(netplay_session *session);
 
 /*
+ * Igual que netplay_session_poll pero con callbacks vivos para aplicar
+ * actualizaciones de perfil/trucos mientras la partida esta en curso.
+ */
+void netplay_session_poll_ex(netplay_session *session,
+                             const netplay_session_callbacks *callbacks);
+
+/*
  * Ejecutar el siguiente frame de la sesion.
  *
  * Devuelve true mientras la sesion siga viva (incluidos espera de conexion,
@@ -339,9 +348,22 @@ void netplay_session_resume(netplay_session *session);
 void netplay_session_close(netplay_session *session);
 
 /*
- * Expulsar al par y cerrar la sala (solo host).
+ * Enviar KICK al par (solo host). El llamador decide si cierra la sala o
+ * reinicia la sesion para esperar otro invitado.
  */
 bool netplay_session_kick(netplay_session *session, uint8_t peer_id);
+
+/*
+ * Dejar la sesion del host como sala abierta en solo, lista para otro guest.
+ * Conserva usuario, contrasena, retardo y logger; libera el estado del peer.
+ */
+void netplay_session_reset_host(netplay_session *session);
+
+/*
+ * Enviar una actualizacion de perfil (opciones/trucos) al guest en partida.
+ */
+bool netplay_session_send_profile_update(netplay_session *session,
+                                         const netplay_session_callbacks *callbacks);
 
 /*
  * Comprobar si la sesion esta repitiendo frames (resimulacion).

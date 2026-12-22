@@ -101,7 +101,9 @@ int main(int argc, char **argv)
     assert(codes.size() == 1 && codes[0] == "05EE:09");
 
     panel.open(root.string(), "Super Mario Bros. 3 (USA)", "nes", "nes", true);
-    panel.cursor = 3;
+    assert(panel.count() == 4); // activar, 2 trucos, automatico (sin descarga en juego)
+    assert(panel.label(0) == "[X] Activar trucos");
+    panel.cursor = 2;
     panel.select(true, 0);
     panel.collectEnabled(codes);
     assert(codes.size() == 2);

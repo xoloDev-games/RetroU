@@ -57,3 +57,18 @@ core, no mediante la API Libretro de trucos. Por eso el panel de RetroU FBNeo
 - Pendiente de validar en Wii U: descarga real, aplicación en cada core
   (FCEUmm, Snes9x, mGBA y blueMSX), activación en caliente y persistencia por
   ROM.
+
+## Ajustes 2026-12-21 (segunda ronda)
+
+- Con la ROM en ejecución el panel ya no muestra la fila «Descargar trucos» ni
+  permite iniciar descargas (también en N64); las descargas pendientes se
+  cancelan al lanzar la ROM. La descarga desde la biblioteca (`X` → Trucos)
+  sigue disponible.
+- En partida online NES/SNES el host es autoritativo en trucos: sus códigos
+  activos viajan como claves `cheat.N` dentro del perfil de netplay, se aplican
+  en el guest antes de sincronizar el estado y se reenvían si el host los
+  cambia durante la partida (antes de reanudar). El guest no puede modificar
+  trucos durante una partida online.
+- La UI/estado de trucos en el guest muestra los trucos locales, pero los
+  aplicados en el core son los del perfil del host mientras dure la sesión
+  online.
