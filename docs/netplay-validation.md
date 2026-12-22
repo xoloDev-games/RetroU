@@ -508,3 +508,39 @@ Protocolo v5 (requiere actualizar Cemu y SD al mismo build):
   añade HUD de estado y menús de sala, sin menú completo de opciones online.
 - Si se supera la ventana de rollback se detiene el avance del core (`stall`)
   hasta recibir entrada remota; no se bloquea la interfaz.
+
+## Cuarta ronda (2026-12-22): protocolo v6
+
+Requiere actualizar Cemu y SD al mismo build (v5/v6 incompatibles).
+
+- **Sincronizando sin esperar al dialogo SRAM:** el guest bloquea el envio de
+  `READY` (`netplay_session_block_ready`) hasta que el usuario elige
+  ?Compartir progreso del host? o ?Guardar aparte?. El dialogo se abre al
+  iniciar la sesion del guest. Mientras tanto el host permanece en
+  `host_handshake_phase`, ejecutando frames en solo y sin mostrar
+  ?Sincronizando...?; solo pasa a `SYNCING` cuando llega el `READY` real.
+  La transferencia breve del estado ocurre despues, ya sin dialogo pendiente.
+- **Velocidad real del core SNES en `delay_only`:** el bucle de sesion sigue un
+  reloj real de ~59,94 Hz (`NETPLAY_DELAY_ONLY_FRAME_US = 16683`). Si falta la
+  entrada remota de un frame, la espera no pierde tiempo de emulacion: al
+  llegar se recuperan los frames atrasados en rafaga (hasta 3 por vuelta,
+  presentando solo el ultimo, con deuda maxima de 8 frames). Antes se ejecutaba
+  como maximo un frame por vuelta y cada espera ralentizaba el juego de forma
+  permanente. El reloj se reinicia en pausa/reanudacion y al reiniciar la linea
+  de tiempo.
+- **Retardo automatico:** el host solo lo ajusta durante
+  `host_handshake_phase`, con margen de +1 frame sobre `ceil(rtt / 17 ms)` para
+  absorber jitter de red/sondeo sin faltar entradas cada frame. Ya no se mide
+  RTT ni se reajusta durante `SYNCING`, pausa o savestates compartidos, por lo
+  que el HUD no muestra valores inflados (p. ej. 283 ms tras cargar estado).
+- **Menos trabajo por frame en juego:** se omite la subida/presentacion de la
+  textura si el core no genero un frame nuevo (`RplCore::frameSerial()`), el
+  hash de estado SNES procesa 4 bytes por iteracion y los logs `rtt_ms` de
+  juego se espacian a 30 s (incluyen `waits`/`catchups`) en lugar de escribir
+  a SD cada segundo.
+- **Pruebas host:** `netplay_session_test` anade el escenario
+  `READY bloqueado hasta elegir SRAM` y una inyeccion de atasco de 100 ms en
+  `delay only estado grande` que exige `delay_catchups > 0`; suite completa en
+  verde. Las siete apps se compilan y stagean. Pendiente de validar en
+  Cemu/Wii U con ambos lados v6: ausencia de congelamiento largo al unirse,
+  suavidad/velocidad SNES online, HUD de ping y regresion NES/savestates.

@@ -28,7 +28,7 @@
 /*
  * Version actual del protocolo.
  */
-#define NETPLAY_PROTOCOL_VERSION 5
+#define NETPLAY_PROTOCOL_VERSION 6
 
 /*
  * Longitud maxima del payload.

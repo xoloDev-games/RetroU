@@ -68,3 +68,21 @@
 - Los datos de usuario viven siempre en `sd:/retrou/`; no usar `retroarch/`.
   Los cambios de código/scripts requieren autorización explícita previa salvo
   investigación de solo lectura (regla general de `AGENTS.md`).
+
+- Netplay v6: `netplay_format.hpp` es version 6; actualizar ambos pares.
+- Ready gate: el guest arranca con `ready_gate_blocked` y
+  `netplaySramDialogOpen=true`; al elegir SRAM se llama
+  `netplay_session_block_ready(false)`. El host no debe salir de
+  `host_handshake_phase` hasta recibir READY. `preflight_only` sigue sin READY.
+- `delay_only` (SNES): `run_delay_only_scheduler()` usa reloj real
+  (`session_now_us`) y recupera hasta 3 frames por vuelta; no volver a ejecutar
+  un unico frame por llamada ni perder frames cuando falte input remoto.
+  `session_clear_timeline`/pausa resetean `delay_clock_started`.
+- Ping/auto-delay: `session_ping_allowed()` excluye pausa/sync/estado compartido;
+  `netplay_session_update_auto_delay()` solo actua en `host_handshake_phase` y
+  anade +1 frame de margen. El HUD usa `last_rtt_ms` ya filtrado.
+- Subida de frame: `RplCore::frameSerial()` se incrementa por frame ejecutado;
+  `gx2_core_test_main.cpp` solo llama `uploadFrame` si cambio el serial (excepto
+  N64, que no usa `RplCore`). No resetear el serial al cargar ROM.
+- Logs de juego: `rtt_ms` se limita a cada 30 s durante PLAYING para no escribir
+  a SD cada segundo (I/O sincrono en Wii U); los logs de sync/pausa siguen.

@@ -63,6 +63,7 @@ public:
     const void *frameData() const { return frame_data_; }
     uint32_t frameWidth() const { return frame_width_; }
     uint32_t frameHeight() const { return frame_height_; }
+    uint64_t frameSerial() const { return frame_serial_; }
     size_t framePitch() const { return frame_pitch_; }
     uint32_t pixelFormat() const { return pixel_format_; }
     void setSaveDirectory(const std::string &path) { save_directory_ = path; }
@@ -213,6 +214,7 @@ private:
     unsigned texture_width_ = 0;
     unsigned texture_height_ = 0;
     const void *frame_data_ = nullptr;
+    uint64_t frame_serial_ = 0;
     unsigned frame_width_ = 0;
     unsigned frame_height_ = 0;
     size_t frame_pitch_ = 0;

@@ -73,6 +73,17 @@
 #define NETPLAY_SESSION_SYNC_CHUNKS_PER_FRAME 64
 
 /*
+ * Avance en modo delay-only (estados grandes, p. ej. Snes9x).
+ * El core sigue un reloj real de ~59,94 Hz; si un frame se retrasa por
+ * esperar entrada remota, se recupera en la siguiente vuelta en rafaga
+ * acotada en lugar de perderse (lo que ralentizaba la emulacion).
+ */
+#define NETPLAY_DELAY_ONLY_FRAME_US 16683ull
+#define NETPLAY_DELAY_ONLY_MAX_CATCHUP 3
+#define NETPLAY_DELAY_ONLY_MAX_BACKLOG_FRAMES 8
+#define NETPLAY_DELAY_ONLY_EARLY_TOLERANCE_US 2000ull
+
+/*
  * Retardo automatico: minimo 2 frames y duracion de frame de referencia.
  */
 #define NETPLAY_AUTO_DELAY_MIN 2
@@ -198,6 +209,12 @@ typedef struct {
     bool delay_only;            /* estados grandes: sin rollback por frame */
     bool delay_initial_sent;
     bool delay_input_queued;
+    bool delay_clock_started;
+    bool delay_waiting;
+    uint64_t delay_next_frame_us;
+    int delay_waits;
+    int delay_catchups;
+    bool ready_gate_blocked;    /* guest: no enviar READY hasta elegir SRAM */
 
     /* Huella de conexion, perfil y autenticacion */
     netplay_fingerprint local_fingerprint;
@@ -266,6 +283,7 @@ typedef struct {
     bool last_rtt_valid;
     uint32_t ping_sent_ms;
     uint32_t last_ping_ms;
+    uint32_t last_rtt_log_ms;
     uint32_t last_rtt_ms;
     uint8_t auto_delay;
     uint8_t delay_forced;
@@ -451,6 +469,12 @@ bool netplay_session_receive_join_state(netplay_session *session,
  * Forzar el retardo de entrada (solo host). Se anuncia al par al conectar.
  */
 void netplay_session_force_delay(netplay_session *session, int delay);
+
+/*
+ * Bloquear/desbloquear el envio de READY del guest. Se usa para que el
+ * host no entre en SYNCING mientras el guest decide el modo de guardado.
+ */
+void netplay_session_block_ready(netplay_session *session, bool blocked);
 
 /*
  * Calcular latencia automatica y ajustar retardo.

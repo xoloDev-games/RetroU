@@ -15,6 +15,20 @@
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
 
+## Netplay v6 - 2026-12-22
+
+Protocolo v6 (Cemu y SD deben usar el mismo build). El guest no envia READY
+hasta elegir el modo de guardado SRAM, de modo que el host sigue jugando en
+solo sin Sincronizando durante la validacion/decision; el SYNCING breve
+ocurre despues. En SNES delay_only avanza con reloj real ~59,94 Hz y recupera
+hasta 3 frames atrasados por vuelta (presentando solo el ultimo) en lugar de
+perder frames cuando falta input remoto. Autoretiro con +1 frame de margen solo
+en host_handshake_phase; ping/auto-delay ignorados en pausa/sync. Se evita
+re-subir textura si el core no genero frame (RplCore::frameSerial) y se
+espacian logs de juego a 30 s. Suite host con escenario de READY bloqueado y
+catch-up delay-only en verde; siete apps stageadas. Pendiente validar en
+Cemu/Wii U (NET-6). Registro: docs/netplay-validation.md.
+
 ## Netplay — 2026-12-21
 
 Fase 2/2.5 integrada en la app NES/SNES: `netplay_format`/`netplay_session`

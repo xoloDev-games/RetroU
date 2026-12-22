@@ -3495,7 +3495,9 @@ core.setPortDevices(n64Devices, slotChannels);
             netplayKickSent = false;
             netplayEverPlayed = false;
             netplaySramChosen = (np.peer_id == NETPLAY_PEER_HOST);
-            netplaySramDialogOpen = false;
+            netplaySramDialogOpen = (np.peer_id == NETPLAY_PEER_GUEST);
+            netplay_session_block_ready(&netplaySession,
+                                        np.peer_id == NETPLAY_PEER_GUEST);
             netplayShareProgress = (np.peer_id == NETPLAY_PEER_HOST)
                                        ? !netplayConfig.separateSave
                                        : false;
@@ -3783,6 +3785,9 @@ core.setPortDevices(n64Devices, slotChannels);
     float touchStartX = 0, touchStartY = 0, touchLastX = 0, touchLastY = 0;
     int touchStartFocus = -1;
     Texture frameTex = -1;
+#ifndef RETROU_N64_ENGINE
+    uint64_t lastUploadedFrameSerial = 0;
+#endif
     // GBA-PERF-1: coste de subir el frame del core y de presentarlo, para
     // atribuir los picos de run_max sin tocar la cadencia.
     double uiUploadMs = 0, uiUploadMaxMs = 0, uiPresentMs = 0, uiPresentMaxMs = 0;
@@ -4691,6 +4696,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     if (navTrigger & VPAD_BUTTON_B) netplayShareProgress = false;
                     netplaySramChosen = true;
                     netplaySramDialogOpen = false;
+                    netplay_session_block_ready(&netplaySession, false);
                     bootLog(netplayShareProgress
                                 ? "netplay_sram_choice mode=share_host"
                                 : "netplay_sram_choice mode=separate");
@@ -6427,13 +6433,25 @@ core.setPortDevices(n64Devices, slotChannels);
             pendingUploadMs = 0;
             if (core.hasFrame()) {
                 const bool rgb565 = core.pixelFormat() == RETRO_PIXEL_FORMAT_RGB565;
-                const auto uploadStarted = SDL_GetPerformanceCounter();
-                frameTex = uploadFrame(frameTex, core.frameData(),
-                                       static_cast<int>(core.frameWidth()),
-                                       static_cast<int>(core.frameHeight()),
-                                       static_cast<int>(core.framePitch()), rgb565);
-                pendingUploadMs = (SDL_GetPerformanceCounter() - uploadStarted) * 1000.0 /
-                                  SDL_GetPerformanceFrequency();
+                bool uploadNeeded = frameTex < 0;
+#ifndef RETROU_N64_ENGINE
+                const uint64_t serial = core.frameSerial();
+                uploadNeeded = uploadNeeded || serial != lastUploadedFrameSerial;
+#endif
+                if (uploadNeeded) {
+                    const auto uploadStarted = SDL_GetPerformanceCounter();
+                    frameTex = uploadFrame(frameTex, core.frameData(),
+                                           static_cast<int>(core.frameWidth()),
+                                           static_cast<int>(core.frameHeight()),
+                                           static_cast<int>(core.framePitch()), rgb565);
+                    pendingUploadMs = (SDL_GetPerformanceCounter() - uploadStarted) * 1000.0 /
+                                      SDL_GetPerformanceFrequency();
+#ifndef RETROU_N64_ENGINE
+                    lastUploadedFrameSerial = serial;
+#endif
+                } else {
+                    pendingUploadMs = 0;
+                }
                 if (frameTex >= 0) {
                     const float srcW = static_cast<float>(core.frameWidth());
                     const float srcH = static_cast<float>(core.frameHeight());
@@ -7389,9 +7407,11 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText(hud, 32.0f, 27.0f, 15, white);
             }
             const char *npText = nullptr;
-            if (nps == NETPLAY_SESSION_CONNECTING) npText = "Conectando...";
-            else if (nps == NETPLAY_SESSION_SYNCING) npText = "Sincronizando...";
-            else if (nps == NETPLAY_SESSION_PAUSED) npText = "Juego en pausa";
+            if (!netplaySramDialogOpen) {
+                if (nps == NETPLAY_SESSION_CONNECTING) npText = "Conectando...";
+                else if (nps == NETPLAY_SESSION_SYNCING) npText = "Sincronizando...";
+                else if (nps == NETPLAY_SESSION_PAUSED) npText = "Juego en pausa";
+            }
             if (npText) {
                 const int textWidth = text::measureText(npText, 22);
                 drawRoundRect(640.0f - 170.0f, 62.0f, 340.0f, 48.0f, 12.0f,

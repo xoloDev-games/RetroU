@@ -843,7 +843,18 @@ uint32_t RplCore::netplayStateHash() const
         }
         hash ^= region;
         hash *= 16777619u;
-        for (size_t i = 0; i < size; ++i) {
+        size_t i = 0;
+        for (; i + 4 <= size; i += 4) {
+            hash ^= data[i];
+            hash *= 16777619u;
+            hash ^= data[i + 1];
+            hash *= 16777619u;
+            hash ^= data[i + 2];
+            hash *= 16777619u;
+            hash ^= data[i + 3];
+            hash *= 16777619u;
+        }
+        for (; i < size; ++i) {
             hash ^= data[i];
             hash *= 16777619u;
         }
@@ -1395,6 +1406,7 @@ void RplCore::runFrame()
                     capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
             }
             run_();
+            ++frame_serial_;
         }
         render_enabled_ = true;
 #else
@@ -1408,6 +1420,7 @@ void RplCore::runFrame()
                 capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
         }
         run_();
+        ++frame_serial_;
 #endif
         // GBA-PERF-1: metricas para todos los cores Libretro; solo medicion,
         // la cadencia (frame_clock en FBNeo, 1 retro_run en el resto) no cambia.

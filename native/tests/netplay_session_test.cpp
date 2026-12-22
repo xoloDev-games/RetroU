@@ -61,7 +61,8 @@ enum FakeScenario {
     SCENARIO_PASSWORD_BAD,
     SCENARIO_SOLO,
     SCENARIO_TIMEOUT,
-    SCENARIO_DELAY_ONLY
+    SCENARIO_DELAY_ONLY,
+    SCENARIO_READY_GATE
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
@@ -90,6 +91,7 @@ static bool g_log_profile_applied = false;
 static bool g_log_auth_ok = false;
 static bool g_log_username = false;
 static bool g_log_hot = false;
+static bool g_log_ready_unblocked = false;
 static std::string g_appliedProfile;
 
 static unsigned long now_ms(void)
@@ -288,6 +290,7 @@ static void test_logger(const char *message)
     if (strstr(message, "auth_ok")) g_log_auth_ok = true;
     if (strstr(message, "username_received")) g_log_username = true;
     if (strstr(message, "guest_connecting_hot")) g_log_hot = true;
+    if (strstr(message, "ready_unblocked")) g_log_ready_unblocked = true;
 }
 
 static FakeScenario parse_scenario(const char *name)
@@ -302,6 +305,7 @@ static FakeScenario parse_scenario(const char *name)
     if (name && strcmp(name, "solo") == 0) return SCENARIO_SOLO;
     if (name && strcmp(name, "timeout") == 0) return SCENARIO_TIMEOUT;
     if (name && strcmp(name, "delay_only") == 0) return SCENARIO_DELAY_ONLY;
+    if (name && strcmp(name, "ready_gate") == 0) return SCENARIO_READY_GATE;
     return SCENARIO_NORMAL;
 }
 
@@ -329,6 +333,7 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     g_log_auth_ok = false;
     g_log_username = false;
     g_log_hot = false;
+    g_log_ready_unblocked = false;
     g_appliedProfile.clear();
     memset(g_record_local, 0, sizeof(g_record_local));
     memset(g_record_remote, 0, sizeof(g_record_remote));
@@ -369,6 +374,11 @@ static int run_peer(netplay_peer_id role, int port, int delay,
         return 1;
     }
     netplay_session_set_logger(&session, test_logger);
+    bool ready_gate_active = false;
+    if (role == NETPLAY_PEER_GUEST && scenario == SCENARIO_READY_GATE) {
+        netplay_session_block_ready(&session, true);
+        ready_gate_active = true;
+    }
 
     netplay_session_callbacks callbacks;
     memset(&callbacks, 0, sizeof(callbacks));
@@ -393,6 +403,8 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     bool kick_end = false;
     bool bad_end = false;
     bool timeout_end = false;
+    bool stall_injected = false;
+    unsigned long gate_released_ms = 0;
     if (role == NETPLAY_PEER_HOST && scenario != SCENARIO_SOLO) {
         /* En el resto de escenarios el host espera la conexion antes de
          * avanzar, para validar el handshake desde el frame 0. */
@@ -440,6 +452,25 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                                 session.frame_count < 20;
         if (slow_guest) {
             sleep_ms(25);
+        }
+        if (ready_gate_active && now_ms() - start >= 250u) {
+            if (session.local_ready_sent) {
+                fprintf(stderr, "READY enviado antes de desbloquear SRAM\n");
+                failed = true;
+                break;
+            }
+            netplay_session_block_ready(&session, false);
+            ready_gate_active = false;
+            gate_released_ms = now_ms();
+        }
+        if (scenario == SCENARIO_DELAY_ONLY && role == NETPLAY_PEER_GUEST &&
+            !stall_injected &&
+            netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
+            session.frame_count >= 30) {
+            /* Simula un atasco de red/ventana: la emulacion debe recuperar
+             * el tiempo perdido en rafaga, no quedarse lenta. */
+            sleep_ms(100);
+            stall_injected = true;
         }
         if (!netplay_session_frame(&session, &callbacks)) {
             if (scenario == SCENARIO_KICK) {
@@ -586,10 +617,30 @@ static int run_peer(netplay_peer_id role, int port, int delay,
             ok = false;
         }
     }
-    if (scenario == SCENARIO_SOLO && role == NETPLAY_PEER_HOST) {
+    if ((scenario == SCENARIO_SOLO || scenario == SCENARIO_READY_GATE) &&
+        role == NETPLAY_PEER_HOST) {
         if (!g_log_hot || session.solo_frames == 0) {
             fprintf(stderr, "host no jugo en solo antes del guest (hot=%d solo=%u)\n",
                     g_log_hot ? 1 : 0, (unsigned)session.solo_frames);
+            ok = false;
+        }
+    }
+    if (scenario == SCENARIO_READY_GATE) {
+        if (role == NETPLAY_PEER_GUEST &&
+            (!g_log_ready_unblocked || ready_gate_active ||
+             gate_released_ms == 0)) {
+            fprintf(stderr, "gate de READY no se desbloqueo correctamente\n");
+            ok = false;
+        }
+        if (role == NETPLAY_PEER_HOST && session.host_handshake_phase) {
+            fprintf(stderr, "host no completo handshake tras desbloquear READY\n");
+            ok = false;
+        }
+    }
+    if (scenario == SCENARIO_DELAY_ONLY && role == NETPLAY_PEER_GUEST) {
+        if (session.delay_catchups <= 0) {
+            fprintf(stderr, "scheduler delay-only no recupero frames (catchups=%d waits=%d)\n",
+                    session.delay_catchups, session.delay_waits);
             ok = false;
         }
     }
@@ -799,7 +850,8 @@ int main(int argc, char **argv)
         {"contrasena incorrecta", 2, "password_bad"},
         {"host inicia solo y guest en caliente", 2, "solo"},
         {"guest sin sala existente", 2, "timeout"},
-        {"delay only estado grande", 2, "delay_only"}
+        {"delay only estado grande", 2, "delay_only"},
+        {"READY bloqueado hasta elegir SRAM", 2, "ready_gate"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);

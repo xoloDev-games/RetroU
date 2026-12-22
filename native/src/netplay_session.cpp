@@ -69,6 +69,51 @@ static uint32_t session_now_ms(void)
 #endif
 }
 
+static uint64_t session_now_us(void)
+{
+#ifdef _WIN32
+    static LARGE_INTEGER frequency{};
+    if (frequency.QuadPart == 0) {
+        QueryPerformanceFrequency(&frequency);
+    }
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    if (frequency.QuadPart <= 0) {
+        return static_cast<uint64_t>(GetTickCount64()) * 1000ull;
+    }
+    const uint64_t ticks = static_cast<uint64_t>(now.QuadPart);
+    const uint64_t freq = static_cast<uint64_t>(frequency.QuadPart);
+    return (ticks / freq) * 1000000ull +
+           ((ticks % freq) * 1000000ull) / freq;
+#elif defined(__WUT__)
+    return static_cast<uint64_t>(OSTicksToMicroseconds(OSGetSystemTime()));
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+        return 0;
+    }
+    return static_cast<uint64_t>(ts.tv_sec) * 1000000ull +
+           static_cast<uint64_t>(ts.tv_nsec / 1000u);
+#endif
+}
+
+static bool session_ping_allowed(const netplay_session *session)
+{
+    if (!session) {
+        return false;
+    }
+    if (session->state != NETPLAY_SESSION_PLAYING) {
+        return false;
+    }
+    if (session->local_paused || session->remote_paused) {
+        return false;
+    }
+    if (session->shared_state_pending || session->shared_state_recv_active) {
+        return false;
+    }
+    return true;
+}
+
 static uint32_t history_index(uint32_t frame)
 {
     return frame % NETPLAY_SESSION_HISTORY;
@@ -405,6 +450,14 @@ static void session_clear_timeline(netplay_session *session)
     session->remote_paused = false;
     session->delay_initial_sent = false;
     session->delay_input_queued = false;
+    session->delay_clock_started = false;
+    session->delay_waiting = false;
+    session->delay_next_frame_us = 0;
+    session->delay_waits = 0;
+    session->delay_catchups = 0;
+    session->ping_outstanding = false;
+    session->last_ping_ms = 0;
+    session->last_rtt_log_ms = 0;
     session->has_last_remote_real = false;
     session->last_remote_real_frame = 0;
     session->last_remote_real_buttons = 0;
@@ -779,7 +832,8 @@ static bool session_process_handshake(netplay_session *session,
         ready = ready && session->fingerprint_base_checked &&
                 session->fingerprint_base_ok && session->profile_ok;
     }
-    if (ready && !session->local_ready_sent && !session->preflight_only) {
+    if (ready && !session->local_ready_sent && !session->preflight_only &&
+        !session->ready_gate_blocked) {
         if (session_send_message(session, NETPLAY_MSG_READY, NULL, 0)) {
             session->local_ready_sent = true;
             session_logf(session, "ready_sent");
@@ -959,6 +1013,7 @@ static void process_session_message(netplay_session *session,
             break;
         case NETPLAY_MSG_PAUSE:
             session->remote_paused = true;
+            session->delay_clock_started = false;
             if (session->state != NETPLAY_SESSION_OFF &&
                 session->state != NETPLAY_SESSION_CLOSING &&
                 session->state != NETPLAY_SESSION_PAUSED) {
@@ -973,6 +1028,7 @@ static void process_session_message(netplay_session *session,
                 session->state == NETPLAY_SESSION_PAUSED) {
                 session->state = NETPLAY_SESSION_PLAYING;
                 netplay_set_state(NETPLAY_STATE_PLAYING);
+                session->delay_clock_started = false;
                 session_logf(session, "remote_resume");
             }
             break;
@@ -1386,14 +1442,27 @@ static void process_session_message(netplay_session *session,
             break;
         case NETPLAY_MSG_PONG:
             if (session->ping_outstanding) {
+                session->ping_outstanding = false;
+                if (!session_ping_allowed(session)) {
+                    break;
+                }
                 const uint32_t now = session_now_ms();
                 const uint32_t rtt = now >= session->ping_sent_ms
                                          ? now - session->ping_sent_ms
                                          : 0;
                 session->last_rtt_ms = rtt;
                 session->last_rtt_valid = true;
-                session->ping_outstanding = false;
-                session_logf(session, "rtt_ms=%u", (unsigned)rtt);
+                /* Durante el juego se evita escribir al log cada segundo
+                 * (I/O sincrono en SD puede causar tirones). */
+                if (session->host_handshake_phase ||
+                    session->last_rtt_log_ms == 0 ||
+                    now - session->last_rtt_log_ms >= 30000u) {
+                    session->last_rtt_log_ms = now;
+                    session_logf(session,
+                                 "rtt_ms=%u waits=%d catchups=%d",
+                                 (unsigned)rtt, session->delay_waits,
+                                 session->delay_catchups);
+                }
                 netplay_session_update_auto_delay(session);
             }
             break;
@@ -1535,9 +1604,14 @@ static void process_transport(netplay_session *session,
             }
         }
         const uint32_t now = session_now_ms();
-        if (!session->ping_outstanding &&
-            (session->last_ping_ms == 0 ||
-             now - session->last_ping_ms >= 1000u)) {
+        if (!session_ping_allowed(session)) {
+            /* No medir latencia durante sync/pausa/estado compartido:
+             * incluiria la pausa local y falsearia HUD y retardo. */
+            session->ping_outstanding = false;
+            session->last_ping_ms = 0;
+        } else if (!session->ping_outstanding &&
+                   (session->last_ping_ms == 0 ||
+                    now - session->last_ping_ms >= 1000u)) {
             if (session_send_message(session, NETPLAY_MSG_PING, NULL, 0)) {
                 session->ping_outstanding = true;
                 session->ping_sent_ms = now;
@@ -2095,8 +2169,14 @@ static void compute_delay_only_hash(netplay_session *session,
     compare_hash(session, hash_frame);
 }
 
-static bool run_delay_only_frame(netplay_session *session,
-                                 const netplay_session_callbacks *callbacks)
+typedef enum {
+    DELAY_STEP_ERROR = 0,
+    DELAY_STEP_WAITING,
+    DELAY_STEP_RAN
+} delay_step_result;
+
+static delay_step_result run_delay_only_step(
+    netplay_session *session, const netplay_session_callbacks *callbacks)
 {
     const uint32_t frame = (uint32_t)session->frame_count;
     uint8_t input_payload[NETPLAY_INPUT_PAYLOAD_SIZE];
@@ -2108,9 +2188,9 @@ static bool run_delay_only_frame(netplay_session *session,
                                       NETPLAY_INPUT_PAYLOAD_SIZE)) {
                 if (!netplay_peer_is_connected(session->remote_peer)) {
                     session_note_connection_lost(session);
-                    return false;
+                    return DELAY_STEP_ERROR;
                 }
-                return true;
+                return DELAY_STEP_WAITING;
             }
         }
         session->delay_initial_sent = true;
@@ -2127,16 +2207,16 @@ static bool run_delay_only_frame(netplay_session *session,
                                   NETPLAY_INPUT_PAYLOAD_SIZE)) {
             if (!netplay_peer_is_connected(session->remote_peer)) {
                 session_note_connection_lost(session);
-                return false;
+                return DELAY_STEP_ERROR;
             }
-            return true;
+            return DELAY_STEP_WAITING;
         }
         session->delay_input_queued = true;
     }
 
     uint16_t remote_buttons = 0;
     if (!lookup_remote_input(session, frame, &remote_buttons)) {
-        return true; /* espera la entrada remota real de este frame */
+        return DELAY_STEP_WAITING; /* espera la entrada remota real */
     }
     uint16_t local_buttons = 0;
     if (!lookup_local_input(session, frame, &local_buttons)) {
@@ -2156,6 +2236,64 @@ static bool run_delay_only_frame(netplay_session *session,
     session->confirmed_count = (uint32_t)session->frame_count;
     session->delay_input_queued = false;
     compute_delay_only_hash(session, callbacks);
+    return DELAY_STEP_RAN;
+}
+
+/*
+ * Modo delay-only (SNES): el core avanza segun reloj real a ~59,94 Hz.
+ * Si falta la entrada remota de un frame, la espera no consume tiempo de
+ * emulacion: al llegar la entrada se recuperan los frames atrasados en
+ * rafaga (hasta MAX_CATCHUP por vuelta, presentando solo el ultimo) para
+ * mantener la velocidad real del core sin serializar el estado por frame.
+ */
+static bool run_delay_only_scheduler(
+    netplay_session *session, const netplay_session_callbacks *callbacks)
+{
+    uint64_t now = session_now_us();
+    const uint64_t period = NETPLAY_DELAY_ONLY_FRAME_US;
+    const uint64_t tolerance = NETPLAY_DELAY_ONLY_EARLY_TOLERANCE_US;
+    if (!session->delay_clock_started) {
+        session->delay_clock_started = true;
+        session->delay_next_frame_us = now;
+        session_logf(session, "delay_only_clock_started frame=%d",
+                     session->frame_count);
+    }
+    if (now + tolerance < session->delay_next_frame_us) {
+        return true; /* aun no toca el siguiente frame */
+    }
+
+    const uint64_t max_backlog = period * NETPLAY_DELAY_ONLY_MAX_BACKLOG_FRAMES;
+    if (session->delay_next_frame_us + max_backlog < now) {
+        session->delay_next_frame_us = now - max_backlog;
+    }
+
+    int ran = 0;
+    while (ran < NETPLAY_DELAY_ONLY_MAX_CATCHUP) {
+        if (ran > 0) {
+            now = session_now_us();
+            if (now + tolerance < session->delay_next_frame_us) {
+                break;
+            }
+        }
+        const delay_step_result result =
+            run_delay_only_step(session, callbacks);
+        if (result == DELAY_STEP_ERROR) {
+            return false;
+        }
+        if (result == DELAY_STEP_WAITING) {
+            if (!session->delay_waiting) {
+                session->delay_waiting = true;
+                session->delay_waits++;
+            }
+            break;
+        }
+        session->delay_waiting = false;
+        ++ran;
+        session->delay_next_frame_us += period;
+    }
+    if (ran > 1) {
+        session->delay_catchups++;
+    }
     return true;
 }
 
@@ -2312,7 +2450,7 @@ bool netplay_session_frame(netplay_session *session,
     }
 
     if (session->delay_only) {
-        return run_delay_only_frame(session, callbacks);
+        return run_delay_only_scheduler(session, callbacks);
     }
 
     if (!session->local_seeded) {
@@ -2443,6 +2581,7 @@ void netplay_session_pause(netplay_session *session)
     }
     if (!session->local_paused) {
         session->local_paused = true;
+        session->delay_clock_started = false;
         if (netplay_peer_is_connected(session->remote_peer)) {
             session_send_message(session, NETPLAY_MSG_PAUSE, NULL, 0);
         }
@@ -2472,6 +2611,7 @@ void netplay_session_resume(netplay_session *session)
     if (!session->remote_paused) {
         session->state = NETPLAY_SESSION_PLAYING;
         netplay_set_state(NETPLAY_STATE_PLAYING);
+        session->delay_clock_started = false;
     }
 }
 
@@ -2836,6 +2976,17 @@ void netplay_session_force_delay(netplay_session *session, int delay)
     session_logf(session, "force_delay delay=%d", delay);
 }
 
+void netplay_session_block_ready(netplay_session *session, bool blocked)
+{
+    if (!session) {
+        return;
+    }
+    session->ready_gate_blocked = blocked;
+    if (!blocked && session->local_peer == NETPLAY_PEER_GUEST) {
+        session_logf(session, "ready_unblocked");
+    }
+}
+
 void netplay_session_update_auto_delay(netplay_session *session)
 {
     if (!session || session->delay_forced || !session->last_rtt_valid) {
@@ -2845,13 +2996,16 @@ void netplay_session_update_auto_delay(netplay_session *session)
     if (session->local_peer != NETPLAY_PEER_HOST) {
         return;
     }
-    if (!session->host_handshake_phase &&
-        (session->state == NETPLAY_SESSION_PLAYING ||
-         session->state == NETPLAY_SESSION_PAUSED)) {
+    /* Solo se ajusta durante la validacion del guest (antes de sincronizar).
+     * Un cambio de retardo a mitad de partida desalinearia las lineas de
+     * tiempo de ambos pares. */
+    if (!session->host_handshake_phase) {
         return;
     }
+    /* ceil(rtt/frame) + 1 frame de margen para absorber jitter de red y de
+     * sondeo sin que falten entradas cada frame. */
     int target = (int)((session->last_rtt_ms + NETPLAY_FRAME_MS - 1) /
-                       NETPLAY_FRAME_MS);
+                       NETPLAY_FRAME_MS) + 1;
     if (target < NETPLAY_AUTO_DELAY_MIN) {
         target = NETPLAY_AUTO_DELAY_MIN;
     }
