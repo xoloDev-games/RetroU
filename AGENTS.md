@@ -1,5 +1,20 @@
 # AGENTS.md — RetroU
 
+
+## Reglas permanentes de contexto (obligatorias)
+
+1. **Inicio / Post-compactación:** Antes de explorar archivos, lee únicamente
+   `memory-bank/activeContext.md`, `memory-bank/architecture.md` y consulta
+   `.context/deps.json`. No leas archivos completos para "recordar" el proyecto.
+2. **Análisis de impacto antes de editar:** Antes de modificar una función o
+   archivo, consulta `.context/deps.json` y `memory-bank/impactNotes.md` para
+   identificar todos los archivos que lo importan o dependen de él.
+3. **Cierre de tarea:** Al terminar cambios importantes (o antes de compactar),
+   actualiza `memory-bank/activeContext.md` (y `memory-bank/impactNotes.md` si
+   surgió algún acoplamiento nuevo) y regenera `.context/deps.json` si cambiaron
+   imports o firmas de funciones. Si falta el índice, ejecuta
+   `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
+
 ## Netplay — 2026-12-21
 
 Fase 2/2.5 integrada en la app NES/SNES: `netplay_format`/`netplay_session`
