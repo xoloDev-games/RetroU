@@ -195,6 +195,7 @@ static bool socket_error_connect_pending(void)
 #endif
 }
 
+#ifndef __WUT__
 static int socket_get_so_error(netplay_socket fd)
 {
 #ifdef _WIN32
@@ -213,6 +214,7 @@ static int socket_get_so_error(netplay_socket fd)
     return error;
 #endif
 }
+#endif
 
 static bool socket_peer_ready(netplay_socket fd)
 {
@@ -445,16 +447,24 @@ static void update_guest_connection(void)
     }
 
     if (netplay.conn.connecting) {
-        int error = socket_get_so_error(netplay.conn.fd);
+#ifdef __WUT__
+        /* En Wii U/Cemu no usar getsockopt(SO_ERROR): Cemu aborta con un
+         * SO_ERROR distinto de cero. getpeername distingue conectado de
+         * pendiente/rechazado; si no conecta, el timeout de la sesion cierra
+         * la espera a los 5 s. */
         if (socket_peer_ready(netplay.conn.fd)) {
-            if (error == 0) {
-                mark_connected();
-            } else {
-                connection_lost();
-            }
-        } else if (error != 0) {
-            connection_lost();
+            mark_connected();
         }
+#else
+        int error = socket_get_so_error(netplay.conn.fd);
+        if (error != 0) {
+            connection_lost();
+            return;
+        }
+        if (socket_peer_ready(netplay.conn.fd)) {
+            mark_connected();
+        }
+#endif
         return;
     }
 

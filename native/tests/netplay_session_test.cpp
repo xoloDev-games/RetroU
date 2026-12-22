@@ -58,7 +58,8 @@ enum FakeScenario {
     SCENARIO_PROFILE,
     SCENARIO_PASSWORD_OK,
     SCENARIO_PASSWORD_BAD,
-    SCENARIO_SOLO
+    SCENARIO_SOLO,
+    SCENARIO_TIMEOUT
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
@@ -290,6 +291,7 @@ static FakeScenario parse_scenario(const char *name)
     if (name && strcmp(name, "password") == 0) return SCENARIO_PASSWORD_OK;
     if (name && strcmp(name, "password_bad") == 0) return SCENARIO_PASSWORD_BAD;
     if (name && strcmp(name, "solo") == 0) return SCENARIO_SOLO;
+    if (name && strcmp(name, "timeout") == 0) return SCENARIO_TIMEOUT;
     return SCENARIO_NORMAL;
 }
 
@@ -377,6 +379,7 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     bool kick_sent = false;
     bool kick_end = false;
     bool bad_end = false;
+    bool timeout_end = false;
     if (role == NETPLAY_PEER_HOST && scenario != SCENARIO_SOLO) {
         /* En el resto de escenarios el host espera la conexion antes de
          * avanzar, para validar el handshake desde el frame 0. */
@@ -434,6 +437,10 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                 bad_end = true;
                 break;
             }
+            if (scenario == SCENARIO_TIMEOUT) {
+                timeout_end = true;
+                break;
+            }
             failed = true;
             fprintf(stderr, "netplay_session_frame devolvio false\n");
             break;
@@ -447,6 +454,23 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     if (scenario == SCENARIO_PASSWORD_BAD && !bad_end) {
         fprintf(stderr, "contrasena incorrecta no cerro la sesion\n");
         failed = true;
+    }
+    if (scenario == SCENARIO_TIMEOUT) {
+        if (!timeout_end || session.reject_code != NETPLAY_REJECT_OTHER ||
+            strstr(session.reject_reason, "Sala no encontrada") == nullptr) {
+            fprintf(stderr, "timeout de sala inexistente incorrecto (end=%d code=%u reason=%s)\n",
+                    timeout_end ? 1 : 0, (unsigned)session.reject_code,
+                    session.reject_reason);
+            failed = true;
+        }
+        if (!failed) {
+            printf("  guest sin sala: timeout de %u ms con aviso '%s' OK\n",
+                   (unsigned)NETPLAY_CONNECT_TIMEOUT_MS,
+                   session.reject_reason);
+        }
+        netplay_session_cleanup(&session);
+        netplay_cleanup();
+        return failed ? 1 : 0;
     }
     if (failed) {
         netplay_session_cleanup(&session);
@@ -743,7 +767,8 @@ int main(int argc, char **argv)
         {"perfil host a guest", 2, "profile"},
         {"contrasena correcta", 2, "password"},
         {"contrasena incorrecta", 2, "password_bad"},
-        {"host inicia solo y guest en caliente", 2, "solo"}
+        {"host inicia solo y guest en caliente", 2, "solo"},
+        {"guest sin sala existente", 2, "timeout"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);
@@ -755,6 +780,21 @@ int main(int argc, char **argv)
         snprintf(total_text, sizeof(total_text), "%d", DEFAULT_TOTAL_FRAMES);
 
         printf("Escenario: %s\n", runs[i].name);
+        if (strcmp(runs[i].scenario, "timeout") == 0) {
+            intptr_t guest = _spawnl(_P_NOWAIT, self, self, "guest", port_text,
+                                     delay_text, runs[i].scenario, total_text,
+                                     (char *)NULL);
+            if (guest == -1) {
+                fprintf(stderr, "No se pudo lanzar el guest\n");
+                return 1;
+            }
+            const int guest_status = wait_child(guest);
+            if (guest_status != 0) {
+                fprintf(stderr, "Fallo %s: guest=%d\n", runs[i].name, guest_status);
+                return 1;
+            }
+            continue;
+        }
         intptr_t host = _spawnl(_P_NOWAIT, self, self, "host", port_text,
                                 delay_text, runs[i].scenario, total_text,
                                 (char *)NULL);

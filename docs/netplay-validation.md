@@ -380,6 +380,26 @@ Verificación local 2026-12-21 (fases 2.5–4):
   SRAM, y confirmación SNES. Fase 5 (UPnP/NAT-PMP y diagnóstico de red) no está
   implementada.
 
+## Correcciones de la ronda 2026-12-21
+
+- Usuario compartido entre todas las apps en `sd:/retrou/config/netplay-user.conf`;
+  por defecto `Invitado`. Se puede editar en Crear sala y Unirse a sala, y el
+  host también lo usa. `netplay.conf` conserva `username=` por app como respaldo.
+- El cierre de Cemu al unirse a una sala inexistente se debía a que su
+  implementación de `getsockopt(SO_ERROR)` hace `assert_dbg` cuando el error es
+  distinto de cero. En `__WUT__` ya no se usa `SO_ERROR`; el guest comprueba la
+  conexión con `getpeername` y, si no hay sala, la sesión cierra a los 5 s con
+  «Sala no encontrada o host no disponible».
+- Menú rápido con orden dinámico (`CoreMenuItem`): `Invitar` es la segunda opción
+  tras `Continuar`; `Trucos` va después de `Ajustes` como en N64; `Cerrar sala`,
+  `Salir del juego` y `Cerrar aplicación` son las últimas opciones (el guest
+  conserva `Abandonar sala` antes de salir/cerrar).
+- El toast de sala creada/configurada desaparece al pulsar `A` para iniciar una
+  ROM desde la biblioteca.
+- Pruebas host: `netplay_session_test` añade el escenario de guest sin sala
+  existente (timeout de 5 s) y sigue en verde (12 escenarios). Las seis apps
+  Libretro/Atari compilan y quedan stageadas.
+
 ## Límites conocidos de Fase 1.11
 
 - Sin resincronización automática tras desync; se registra y continúa (la
