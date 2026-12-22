@@ -17,6 +17,16 @@ huella, sesión SMB3 con sync de 13837 bytes/14 trozos, retardo automático 3,
 controles 2/2, unión en caliente en frame 300 y expulsión; sin desync/stall.
 Queda pendiente SNES, force_delay, perfil distinto y paquete corrupto.
 
+Ronda posterior (2026-12-21): protocolo v4 con nombre de usuario (`username=`),
+aviso `<<Usuario>> se ha conectado a la partida`, host que inicia la ROM en
+solo y guest que entra en caliente, sala automática (IP detectada y puerto;
+contraseña, máximo 2 real y Avanzadas con puerto/Partida aparte), y sección
+«Invitar» en los menús de host y guest. Trucos Libretro en NES/SNES/GBA/MSX:
+`libretro_cheat_panel.hpp` reutiliza el flujo del panel N64 (libretro-database
+fijado, descarga/validación, selección, activación y automático por ROM);
+FBNeo y Atari muestran «Trucos no disponibles» porque sus cores no implementan
+`retro_cheat_set`. Todo pendiente de validar en Wii U.
+
 Fases 2.5–4 implementadas el mismo día (protocolo v3): perfil host→guest
 (`PROFILE`, hash en fingerprint, guardado/applicación online), contraseña por
 sala (`AUTH` SHA-256), `REJECT` con motivo legible, persistencia online de SRAM

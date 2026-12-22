@@ -29,6 +29,9 @@ typedef uint32_t netplay_peer_id;
 #define NETPLAY_PEER_HOST 1
 #define NETPLAY_PEER_GUEST 2
 
+/* Nombre local de usuario para anunciar la conexion. */
+#define NETPLAY_USERNAME_MAX 24
+
 /*
  * Estados de la sesion.
  */
@@ -51,6 +54,7 @@ typedef struct {
     int input_delay;
     bool has_password;
     uint8_t password_hash[32];
+    char username[NETPLAY_USERNAME_MAX + 1];
 } netplay_config;
 
 /*
@@ -136,6 +140,12 @@ int netplay_get_peer_count(void);
  * Devuelve true si el par esta conectado, false en caso contrario.
  */
 bool netplay_peer_is_connected(netplay_peer_id peer);
+
+/*
+ * Detectar la IP local de la consola/equipo para mostrarla al invitar.
+ * No requiere netplay_init. Devuelve false si no hay interfaz disponible.
+ */
+bool netplay_local_ip(char *out, size_t out_cap);
 
 /*
  * Obtener el retraso de entrada actual en frames.

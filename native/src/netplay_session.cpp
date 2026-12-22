@@ -714,7 +714,9 @@ static bool session_process_handshake(netplay_session *session,
         }
     }
 
-    bool ready = session->local_auth_sent && session->auth_ok;
+    bool ready = session->local_auth_sent && session->auth_ok &&
+                 session->local_username_sent &&
+                 session->remote_username_received;
     if (session->fingerprint_enabled) {
         ready = ready && session->fingerprint_base_checked &&
                 session->fingerprint_base_ok && session->profile_ok;
@@ -982,6 +984,19 @@ static void process_session_message(netplay_session *session, netplay_msg_type t
             }
             break;
         }
+        case NETPLAY_MSG_USERNAME: {
+            char name[NETPLAY_USERNAME_MAX + 1];
+            if (netplay_username_payload_read(payload, payload_len, name)) {
+                snprintf(session->remote_username,
+                         sizeof(session->remote_username), "%s", name);
+                session->remote_username_received = true;
+                session_logf(session, "username_received name=%s", name);
+            } else {
+                session_logf(session, "bad_username_payload len=%u",
+                             (unsigned)payload_len);
+            }
+            break;
+        }
         case NETPLAY_MSG_REJECT: {
             uint8_t code = 0;
             char text[NETPLAY_REJECT_TEXT_MAX + 1];
@@ -1201,6 +1216,14 @@ static void process_transport(netplay_session *session)
 
     if (connected && !session->ever_connected) {
         session->ever_connected = true;
+        if (session->local_peer == NETPLAY_PEER_HOST &&
+            (session->state == NETPLAY_SESSION_PLAYING ||
+             session->state == NETPLAY_SESSION_PAUSED)) {
+            /* El host ya estaba jugando solo: iniciar handshake en caliente. */
+            session->state = NETPLAY_SESSION_CONNECTING;
+            session_logf(session, "guest_connecting_hot solo_frames=%u",
+                         (unsigned)session->solo_frames);
+        }
         netplay_set_state(NETPLAY_STATE_SYNCING);
         session_logf(session, "connected local=%u remote=%u",
                      (unsigned)session->local_peer,
@@ -1241,6 +1264,20 @@ static void process_transport(netplay_session *session)
                                          NETPLAY_AUTH_PAYLOAD_SIZE)) {
                     session->local_auth_sent = true;
                     session_logf(session, "auth_sent");
+                }
+            }
+        }
+        if (!session->local_username_sent) {
+            uint8_t namePayload[NETPLAY_USERNAME_PAYLOAD_SIZE];
+            if (netplay_username_payload_write(namePayload,
+                                               session->local_username) ==
+                NETPLAY_USERNAME_PAYLOAD_SIZE) {
+                if (session_send_message(session, NETPLAY_MSG_USERNAME,
+                                         namePayload,
+                                         NETPLAY_USERNAME_PAYLOAD_SIZE)) {
+                    session->local_username_sent = true;
+                    session_logf(session, "username_sent name=%s",
+                                 session->local_username);
                 }
             }
         }
@@ -1621,11 +1658,14 @@ bool netplay_session_init(netplay_session *session, const netplay_config *config
         return false;
     }
 
-    session->state = NETPLAY_SESSION_CONNECTING;
     session->local_peer = config->peer_id;
     session->remote_peer = config->peer_id == NETPLAY_PEER_HOST
                                ? NETPLAY_PEER_GUEST
                                : NETPLAY_PEER_HOST;
+    /* El host inicia la ROM de inmediato; los invitados entran en caliente. */
+    session->state = config->peer_id == NETPLAY_PEER_HOST
+                         ? NETPLAY_SESSION_PLAYING
+                         : NETPLAY_SESSION_CONNECTING;
     int delay = config->input_delay;
     if (delay < NETPLAY_MIN_DELAY) delay = NETPLAY_MIN_DELAY;
     if (delay > NETPLAY_MAX_DELAY) delay = NETPLAY_MAX_DELAY;
@@ -1642,6 +1682,15 @@ bool netplay_session_init(netplay_session *session, const netplay_config *config
         memcpy(session->local_password, config->password_hash,
                sizeof(session->local_password));
     }
+    if (config->username[0] != '\0') {
+        snprintf(session->local_username, sizeof(session->local_username),
+                 "%.*s", NETPLAY_USERNAME_MAX, config->username);
+    } else {
+        snprintf(session->local_username, sizeof(session->local_username),
+                 "%s", config->peer_id == NETPLAY_PEER_HOST ? "Anfitrion"
+                                                            : "Invitado");
+    }
+    session->solo_frames = 0;
     session->ports = 2;
     session->gamepads = 1;
     session->controls_flags = 0;
@@ -1682,6 +1731,22 @@ void netplay_session_poll(netplay_session *session)
     process_transport(session);
 }
 
+static bool run_solo_host_frame(netplay_session *session,
+                                const netplay_session_callbacks *callbacks)
+{
+    session->local_seeded = true;
+    const netplay_input physical = callbacks->get_input();
+    const netplay_input local = make_input(0, physical.buttons);
+    const netplay_input remote = make_input(1, 0);
+    session->repeating = false;
+    callbacks->set_input(&local, &remote, false);
+    callbacks->core_run();
+    session->frame_count++;
+    session->confirmed_count = (uint32_t)session->frame_count;
+    session->solo_frames++;
+    return true;
+}
+
 bool netplay_session_frame(netplay_session *session,
                            const netplay_session_callbacks *callbacks)
 {
@@ -1706,6 +1771,10 @@ bool netplay_session_frame(netplay_session *session,
         return false;
     }
     if (!netplay_peer_is_connected(session->remote_peer)) {
+        if (session->local_peer == NETPLAY_PEER_HOST &&
+            session->state == NETPLAY_SESSION_PLAYING) {
+            return run_solo_host_frame(session, callbacks);
+        }
         return true;
     }
 

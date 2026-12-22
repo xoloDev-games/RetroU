@@ -73,6 +73,11 @@ public:
     CoreOptions &coreOptions() { return core_options_; }
     const CoreOptions &coreOptions() const { return core_options_; }
     bool resetGame() { if (!game_loaded_ || !reset_) return false; reset_(); return true; }
+    void cheatReset() { if (cheat_reset_) cheat_reset_(); }
+    void cheatSet(unsigned index, bool enabled, const char *code) {
+        if (cheat_set_) cheat_set_(index, enabled, code);
+    }
+    bool cheatsSupported() const { return cheat_set_ != nullptr; }
     unsigned diskCount() const { return disk_.get_num_images ? disk_.get_num_images() : 0; }
     unsigned diskIndex() const { return disk_.get_image_index ? disk_.get_image_index() : 0; }
     bool setDisk(unsigned index);
@@ -188,11 +193,15 @@ private:
     using UnserializeFn = bool (*)(const void *, size_t);
     using GetMemoryDataFn = void *(*)(unsigned);
     using GetMemorySizeFn = size_t (*)(unsigned);
+    using CheatResetFn = void (*)();
+    using CheatSetFn = void (*)(unsigned, bool, const char *);
     SerializeSizeFn serialize_size_ = nullptr;
     SerializeFn serialize_ = nullptr;
     UnserializeFn unserialize_ = nullptr;
     GetMemoryDataFn get_memory_data_ = nullptr;
     GetMemorySizeFn get_memory_size_ = nullptr;
+    CheatResetFn cheat_reset_ = nullptr;
+    CheatSetFn cheat_set_ = nullptr;
     std::string sramPath() const;
     using SetControllerFn = void (*)(unsigned, unsigned);
 

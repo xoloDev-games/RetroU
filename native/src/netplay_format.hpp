@@ -28,7 +28,7 @@
 /*
  * Version actual del protocolo.
  */
-#define NETPLAY_PROTOCOL_VERSION 3
+#define NETPLAY_PROTOCOL_VERSION 4
 
 /*
  * Longitud maxima del payload.
@@ -58,6 +58,10 @@
 #define NETPLAY_PROFILE_PAYLOAD_MAX \
     (NETPLAY_PROFILE_PREFIX_SIZE + NETPLAY_PROFILE_MAX)
 #define NETPLAY_AUTH_PAYLOAD_SIZE 32
+#ifndef NETPLAY_USERNAME_MAX
+#define NETPLAY_USERNAME_MAX 24
+#endif
+#define NETPLAY_USERNAME_PAYLOAD_SIZE 32
 #define NETPLAY_REJECT_PAYLOAD_SIZE 128
 #define NETPLAY_REJECT_TEXT_MAX 126
 
@@ -153,6 +157,9 @@ typedef enum {
     NETPLAY_MSG_PROFILE,
     NETPLAY_MSG_AUTH,
     NETPLAY_MSG_REJECT,
+
+    /* Fase 4: nombre local del usuario */
+    NETPLAY_MSG_USERNAME,
 
     NETPLAY_MSG_COUNT
 } netplay_msg_type;
@@ -282,6 +289,11 @@ size_t netplay_reject_payload_write(uint8_t *out, uint8_t code,
     const char *text);
 bool netplay_reject_payload_read(const uint8_t *payload, size_t len,
     uint8_t *code, char text[NETPLAY_REJECT_TEXT_MAX + 1]);
+
+/* Fase 4: nombre local del usuario (ASCII/UTF-8, hasta 24 bytes). */
+size_t netplay_username_payload_write(uint8_t *out, const char *name);
+bool netplay_username_payload_read(const uint8_t *payload, size_t len,
+    char name[NETPLAY_USERNAME_MAX + 1]);
 
 /*
  * Fase 2: inicio de sincronizacion (tamanio del estado en bytes).

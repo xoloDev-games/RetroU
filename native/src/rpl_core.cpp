@@ -969,6 +969,8 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     unserialize_ = api->unserialize;
     get_memory_data_ = api->get_memory_data;
     get_memory_size_ = api->get_memory_size;
+    cheat_reset_ = api->cheat_reset;
+    cheat_set_ = api->cheat_set;
 #else
     api_version_ = retro_api_version;
     init_ = retro_init;
@@ -991,6 +993,8 @@ bool RplCore::loadStaticCore(SDL_Renderer *tv, SDL_Renderer *drc, std::string &e
     unserialize_ = retro_unserialize;
     get_memory_data_ = retro_get_memory_data;
     get_memory_size_ = retro_get_memory_size;
+    cheat_reset_ = retro_cheat_reset;
+    cheat_set_ = retro_cheat_set;
 #endif
     loaded_ = true;
 

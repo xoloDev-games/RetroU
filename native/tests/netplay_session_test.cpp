@@ -57,7 +57,8 @@ enum FakeScenario {
     SCENARIO_KICK,
     SCENARIO_PROFILE,
     SCENARIO_PASSWORD_OK,
-    SCENARIO_PASSWORD_BAD
+    SCENARIO_PASSWORD_BAD,
+    SCENARIO_SOLO
 };
 
 static netplay_peer_id g_role = NETPLAY_PEER_NONE;
@@ -83,6 +84,8 @@ static bool g_log_remote_kick = false;
 static bool g_log_profile_sent = false;
 static bool g_log_profile_applied = false;
 static bool g_log_auth_ok = false;
+static bool g_log_username = false;
+static bool g_log_hot = false;
 static std::string g_appliedProfile;
 
 static unsigned long now_ms(void)
@@ -273,6 +276,8 @@ static void test_logger(const char *message)
     if (strstr(message, "profile_sent")) g_log_profile_sent = true;
     if (strstr(message, "profile_applied")) g_log_profile_applied = true;
     if (strstr(message, "auth_ok")) g_log_auth_ok = true;
+    if (strstr(message, "username_received")) g_log_username = true;
+    if (strstr(message, "guest_connecting_hot")) g_log_hot = true;
 }
 
 static FakeScenario parse_scenario(const char *name)
@@ -284,6 +289,7 @@ static FakeScenario parse_scenario(const char *name)
     if (name && strcmp(name, "profile") == 0) return SCENARIO_PROFILE;
     if (name && strcmp(name, "password") == 0) return SCENARIO_PASSWORD_OK;
     if (name && strcmp(name, "password_bad") == 0) return SCENARIO_PASSWORD_BAD;
+    if (name && strcmp(name, "solo") == 0) return SCENARIO_SOLO;
     return SCENARIO_NORMAL;
 }
 
@@ -306,6 +312,8 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     g_log_profile_sent = false;
     g_log_profile_applied = false;
     g_log_auth_ok = false;
+    g_log_username = false;
+    g_log_hot = false;
     g_appliedProfile.clear();
     memset(g_record_local, 0, sizeof(g_record_local));
     memset(g_record_remote, 0, sizeof(g_record_remote));
@@ -323,6 +331,8 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     config.host_ip = "127.0.0.1";
     config.host_port = port;
     config.input_delay = delay;
+    snprintf(config.username, sizeof(config.username), "%s",
+             role == NETPLAY_PEER_HOST ? "HostTest" : "GuestTest");
     if (scenario == SCENARIO_PASSWORD_OK) {
         config.has_password = true;
         memset(config.password_hash, 0x5A, sizeof(config.password_hash));
@@ -367,8 +377,22 @@ static int run_peer(netplay_peer_id role, int port, int delay,
     bool kick_sent = false;
     bool kick_end = false;
     bool bad_end = false;
+    if (role == NETPLAY_PEER_HOST && scenario != SCENARIO_SOLO) {
+        /* En el resto de escenarios el host espera la conexion antes de
+         * avanzar, para validar el handshake desde el frame 0. */
+        const unsigned long wait_start = now_ms();
+        while (!netplay_peer_is_connected(session.remote_peer) &&
+               now_ms() - wait_start < 10000u) {
+            netplay_session_poll(&session);
+            if (session.sync_rejected || session.connection_lost) break;
+            sleep_ms(2);
+        }
+    }
     while (now_ms() - start < 15000u) {
+        const bool synced = role == NETPLAY_PEER_HOST ? session.sync_send_done
+                                                      : session.sync_applied;
         if (scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD &&
+            synced &&
             netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
             session.frame_count >= total_frames + 12 &&
             session.confirmed_count >= (uint32_t)total_frames) {
@@ -516,6 +540,22 @@ static int run_peer(netplay_peer_id role, int port, int delay,
         fprintf(stderr, "contrasena correcta no aceptada\n");
         ok = false;
     }
+    if (scenario != SCENARIO_PASSWORD_BAD) {
+        const char *want = role == NETPLAY_PEER_HOST ? "GuestTest" : "HostTest";
+        if (!g_log_username || !session.remote_username_received ||
+            strcmp(session.remote_username, want) != 0) {
+            fprintf(stderr, "nombre remoto incorrecto: '%s' (esperado '%s')\n",
+                    session.remote_username, want);
+            ok = false;
+        }
+    }
+    if (scenario == SCENARIO_SOLO && role == NETPLAY_PEER_HOST) {
+        if (!g_log_hot || session.solo_frames == 0) {
+            fprintf(stderr, "host no jugo en solo antes del guest (hot=%d solo=%u)\n",
+                    g_log_hot ? 1 : 0, (unsigned)session.solo_frames);
+            ok = false;
+        }
+    }
     if (scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD) {
         if (session.confirmed_count < (uint32_t)total_frames) {
             fprintf(stderr, "confirmed_count insuficiente: %u\n",
@@ -555,8 +595,8 @@ static int run_peer(netplay_peer_id role, int port, int delay,
                                       : (uint32_t)total_frames;
     const netplay_peer_id other = role == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST
                                                            : NETPLAY_PEER_HOST;
-    if (scenario != SCENARIO_JOIN && scenario != SCENARIO_KICK &&
-        scenario != SCENARIO_PASSWORD_BAD) {
+    if (scenario != SCENARIO_JOIN && scenario != SCENARIO_SOLO &&
+        scenario != SCENARIO_KICK && scenario != SCENARIO_PASSWORD_BAD) {
         for (uint32_t frame = 0; frame < check_frames; ++frame) {
             if (!g_record_valid[frame]) {
                 fprintf(stderr, "frame %u no simulado\n", (unsigned)frame);
@@ -629,7 +669,7 @@ static bool unit_checks(void)
     config.input_delay = 20;
 
     if (!netplay_session_init(&session, &config)) return false;
-    bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_CONNECTING &&
+    bool ok = netplay_session_get_state(&session) == NETPLAY_SESSION_PLAYING &&
               session.local_peer == NETPLAY_PEER_HOST &&
               session.remote_peer == NETPLAY_PEER_GUEST &&
               session.input_delay == NETPLAY_MAX_DELAY &&
@@ -702,7 +742,8 @@ int main(int argc, char **argv)
         {"expulsion del host", 2, "kick"},
         {"perfil host a guest", 2, "profile"},
         {"contrasena correcta", 2, "password"},
-        {"contrasena incorrecta", 2, "password_bad"}
+        {"contrasena incorrecta", 2, "password_bad"},
+        {"host inicia solo y guest en caliente", 2, "solo"}
     };
 
     const int base_port = 46000 + (int)(GetTickCount() % 10000u);

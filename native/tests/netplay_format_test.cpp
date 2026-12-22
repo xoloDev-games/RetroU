@@ -333,6 +333,37 @@ static bool test_auth_reject_payloads(void)
 }
 
 /*
+ * Fase 4: username acotado y con terminador.
+ */
+static bool test_username_payload(void)
+{
+    uint8_t payload[NETPLAY_USERNAME_PAYLOAD_SIZE];
+    char name[NETPLAY_USERNAME_MAX + 1];
+    if (netplay_username_payload_write(payload, "Jugador123") !=
+        NETPLAY_USERNAME_PAYLOAD_SIZE) {
+        return false;
+    }
+    if (!netplay_username_payload_read(payload, sizeof(payload), name) ||
+        strcmp(name, "Jugador123") != 0) {
+        return false;
+    }
+    char longName[128];
+    memset(longName, 'A', sizeof(longName));
+    longName[sizeof(longName) - 1] = '\0';
+    if (netplay_username_payload_write(payload, longName) !=
+        NETPLAY_USERNAME_PAYLOAD_SIZE) {
+        return false;
+    }
+    if (!netplay_username_payload_read(payload, sizeof(payload), name) ||
+        strlen(name) != NETPLAY_USERNAME_MAX) {
+        return false;
+    }
+    return !netplay_username_payload_read(payload,
+                                          NETPLAY_USERNAME_PAYLOAD_SIZE - 1,
+                                          name);
+}
+
+/*
  * Fase 2: sync start/end y tamanio little-endian.
  */
 static bool test_sync_start_end_payloads(void)
@@ -499,6 +530,7 @@ int main(void)
     RUN_TEST("payload truncado", test_payload_read_truncated);
     RUN_TEST("fingerprint Fase 2", test_fingerprint_payload);
     RUN_TEST("auth/reject Fase 2.5", test_auth_reject_payloads);
+    RUN_TEST("username Fase 4", test_username_payload);
     RUN_TEST("sync start/end Fase 2", test_sync_start_end_payloads);
     RUN_TEST("sync chunk Fase 2", test_sync_chunk_payload);
     RUN_TEST("controles/retardo/union Fase 2", test_phase2_control_payloads);

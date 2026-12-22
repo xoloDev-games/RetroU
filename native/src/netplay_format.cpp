@@ -394,6 +394,39 @@ bool netplay_reject_payload_read(const uint8_t *payload, size_t len,
     return true;
 }
 
+/* ---- username payload ---- */
+
+size_t netplay_username_payload_write(uint8_t *out, const char *name)
+{
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, NETPLAY_USERNAME_PAYLOAD_SIZE);
+    if (name) {
+        size_t length = strlen(name);
+        if (length > NETPLAY_USERNAME_MAX) {
+            length = NETPLAY_USERNAME_MAX;
+        }
+        memcpy(out, name, length);
+    }
+    return NETPLAY_USERNAME_PAYLOAD_SIZE;
+}
+
+bool netplay_username_payload_read(const uint8_t *payload, size_t len,
+    char name[NETPLAY_USERNAME_MAX + 1])
+{
+    if (!payload || !name || len != NETPLAY_USERNAME_PAYLOAD_SIZE) {
+        return false;
+    }
+    size_t length = 0;
+    while (length < NETPLAY_USERNAME_MAX && payload[length] != '\0') {
+        length++;
+    }
+    memcpy(name, payload, length);
+    name[length] = '\0';
+    return true;
+}
+
 /* ---- sync chunk payload ---- */
 
 size_t netplay_sync_chunk_payload_write(uint8_t *out, uint32_t offset,

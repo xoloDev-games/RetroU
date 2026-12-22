@@ -4,6 +4,14 @@ v0.10.1: el actualizador omite la aplicación desde la que se ejecuta (Aroma
 mantiene en uso su archivo) y actualiza el resto; la UI la marca «en uso, se
 omite» y avisa. Así se actualiza lo demás desde una app y esa desde otra.
 
+### Trucos Libretro (2026-12-21)
+
+`libretro_cheat_panel.hpp` y `libretro_cheat_catalog.hpp` añaden el panel de
+trucos a NES/SNES/GBA/MSX (también GB/GBC en la app GBA): descarga `.cht` de
+libretro-database en una revisión fijada, selección, activación en caliente y
+modo automático por ROM. FBNeo y Atari indican que su core no implementa
+`retro_cheat_set`. Guía: `../docs/libretro-cheats.md`.
+
 ### v0.10.0
 
 v0.10.0: volumen del juego hasta 180 % (satura a int16 y avisa del recorte),

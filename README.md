@@ -21,6 +21,12 @@ guardados con las ROMs `.gba`. Incluye medición de rendimiento en RAM.
 N64 conserva sus trucos, perfiles gráficos y opciones de vídeo de v0.7.0.
 [Formatos, uso y pruebas](docs/n64-graphics-video-cheats.md).
 
+NES, SNES, GBA/GB/GBC y MSX incluyen «Trucos» en `X` → Opciones de la ROM y en
+el menú rápido (`HOME`), con descarga desde libretro-database, selección y
+activación automática por ROM. FBNeo y Atari muestran «Trucos no disponibles»
+porque sus cores no implementan `retro_cheat_set`.
+[Detalle y límites](docs/libretro-cheats.md).
+
 v0.5.2: entrada Pocket `.ngp`/`.ngc` identificada por tamaño/CRC y
 empaquetada temporalmente para FBNeo, conservando el original. Sonic `.ngc`
 cargó correctamente en Cemu y Wii U WUHB/Aroma. [Resultado y pruebas restantes](docs/pocket-raw-validation.md).

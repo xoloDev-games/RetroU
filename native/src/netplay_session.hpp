@@ -205,6 +205,13 @@ typedef struct {
     char reject_reason[NETPLAY_REJECT_TEXT_MAX + 1];
     bool remote_rejected;
 
+    /* Nombre local del usuario (protocolo v4). */
+    char local_username[NETPLAY_USERNAME_MAX + 1];
+    char remote_username[NETPLAY_USERNAME_MAX + 1];
+    bool local_username_sent;
+    bool remote_username_received;
+    uint32_t solo_frames;
+
     /* Envio de estado (host) */
     uint8_t *sync_send_buffer;
     uint32_t sync_send_size;

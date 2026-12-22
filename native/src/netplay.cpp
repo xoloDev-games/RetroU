@@ -613,6 +613,55 @@ void netplay_update(void)
     netplay_pump();
 }
 
+bool netplay_local_ip(char *out, size_t out_cap)
+{
+    if (!out || out_cap < 8) {
+        return false;
+    }
+    out[0] = '\0';
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        return false;
+    }
+#elif defined(__WUT__)
+    socket_lib_init();
+#endif
+    bool ok = false;
+    netplay_socket fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (socket_is_valid(fd)) {
+        struct sockaddr_in target;
+        memset(&target, 0, sizeof(target));
+        target.sin_family = AF_INET;
+        target.sin_port = htons(53);
+        target.sin_addr.s_addr = inet_addr("8.8.8.8");
+        if (connect(fd, (struct sockaddr *)&target, sizeof(target)) == 0) {
+            struct sockaddr_in local;
+            memset(&local, 0, sizeof(local));
+#ifdef _WIN32
+            int local_len = sizeof(local);
+#else
+            socklen_t local_len = sizeof(local);
+#endif
+            if (getsockname(fd, (struct sockaddr *)&local, &local_len) == 0) {
+                const char *ip = inet_ntoa(local.sin_addr);
+                if (ip && ip[0] && strcmp(ip, "0.0.0.0") != 0 &&
+                    strlen(ip) < out_cap) {
+                    strcpy(out, ip);
+                    ok = true;
+                }
+            }
+        }
+        NETPLAY_close_socket(fd);
+    }
+#ifdef _WIN32
+    WSACleanup();
+#elif defined(__WUT__)
+    socket_lib_finish();
+#endif
+    return ok;
+}
+
 /*
  * Enviar datos a un par.
  */

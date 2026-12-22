@@ -315,16 +315,30 @@ Persistencia online (Fase 3):
 Interfaz (Fase 4):
 
 - En la biblioteca, `X` abre el menú «Opciones de la ROM» replicado de N64:
-  «Añadir/Quitar de favoritos» y «Partida online» (esta última solo en apps con
-  netplay, NES/SNES); sin opción de trucos por ahora. N64 conserva su menú de
-  favoritos + Trucos. Desde «Partida online» se entra a Crear sala / Unirse a
-  sala / Salir. El pie de biblioteca muestra `X OPCIONES`.
-- Crear sala: puerto (1–65535), contraseña opcional (teclado en pantalla),
-  «Partida aparte» sí/no, aviso de privacidad y texto informativo de que UPnP
-  no está incluido (abrir el puerto TCP manualmente). Jugadores limitados por
-  el core (2 en NES/SNES).
-- Unirse a sala: IP/host, puerto, contraseña, última sala recordada y guardado
-  de hasta 5 salas recientes en `netplay-rooms.conf`.
+  «Añadir/Quitar de favoritos», «Trucos» y «Partida online» (esta última solo
+  en apps con netplay, NES/SNES). N64 conserva su menú de favoritos + Trucos.
+  Desde «Partida online» se entra a Crear sala / Unirse a sala / Salir. El pie
+  de biblioteca muestra `X OPCIONES`.
+- Crear sala automática: detecta la IP local y muestra IP y puerto; deja
+  editables la contraseña y el máximo de jugadores (2 reales: host + invitado),
+  con una pantalla «Avanzadas…» para el puerto y «Partida aparte» sí/no. Aviso
+  de privacidad y texto informativo de que UPnP no está incluido (abrir el
+  puerto TCP manualmente).
+- Unirse a sala: nombre de usuario local (`username=` en `netplay.conf`, por
+  defecto `Invitado`), IP/host, puerto, contraseña, última sala recordada y
+  guardado de hasta 5 salas recientes en `netplay-rooms.conf`.
+- Protocolo v4: el nombre de usuario se intercambia con `NETPLAY_MSG_USERNAME`
+  y forma parte de la barrera de listos. El host inicia la ROM de inmediato y
+  juega en solo; cuando entra un guest se ejecuta el handshake y la
+  transferencia de estado en caliente, reanudando ambos desde el estado actual.
+- Menús de sala: el host tiene «Invitar», «Expulsar invitado» (si hay guest) y
+  «Cerrar sala»; el guest tiene «Invitar» y «Abandonar sala». La sección
+  «Invitar» muestra IP, puerto, contraseña (si se definió en esta sesión; si
+  solo hay hash, indica «definida en netplay.conf») y máximo de jugadores.
+- Aviso al conectar: `<<Usuario>> se ha conectado a la partida` en el host y
+  confirmación en el guest, mediante banner temporal.
+- El host no espera a un guest para avanzar; el timeout de conexión de 5 s
+  sigue aplicando solo al guest que no encuentra la sala.
 - `netplay.conf` añade `password=` (texto que se convierte a SHA-256) o
   `password_sha256=` (64 hex) y `separate_save=0/1`. La UI guarda el hash y
   recientes; nunca escribe contraseña en claro. `enabled` ya no autostartea:
@@ -348,11 +362,12 @@ Interfaz (Fase 4):
 
 Verificación local 2026-12-21 (fases 2.5–4):
 
-- `netplay_format_test`: 16/16 (fingerprint estructurado, auth/reject,
-  sync, controles, retardo, unión, cabeceras inválidas).
-- `netplay_session_test`: 10 escenarios en loopback: retardos 0/2/10,
+- `netplay_format_test`: 17/17 (fingerprint estructurado, auth/reject,
+  username v4, sync, controles, retardo, unión, cabeceras inválidas).
+- `netplay_session_test`: 11 escenarios en loopback: retardos 0/2/10,
   rollback, desync, unión en caliente, expulsión, intercambio de perfil,
-  contraseña correcta y contraseña incorrecta.
+  contraseña correcta, contraseña incorrecta y host iniciando solo con guest
+  entrando en caliente.
 - `netplay_identity_test` y `netplay_persistence_test`: SHA-256/caché, perfil
   canónico/parseo/capa, rutas online, escritura atómica, rotación de 3
   respaldos, copia segura, escritor asíncrono y flush.
