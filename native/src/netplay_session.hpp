@@ -477,6 +477,34 @@ void netplay_session_force_delay(netplay_session *session, int delay);
 void netplay_session_block_ready(netplay_session *session, bool blocked);
 
 /*
+ * Diagnostico: sub-etapa actual del bucle de netplay para el watchdog.
+ * Sin efecto funcional si no se instala hook.
+ */
+typedef void (*netplay_stage_hook_fn)(unsigned stage);
+void netplay_session_set_stage_hook(netplay_stage_hook_fn hook);
+
+#define NETPLAY_STAGE_NONE 0u
+#define NETPLAY_STAGE_FRAME_ENTER 1u
+#define NETPLAY_STAGE_TRANSPORT 2u
+#define NETPLAY_STAGE_TRANSPORT_PUMP 3u
+#define NETPLAY_STAGE_TRANSPORT_PEER 4u
+#define NETPLAY_STAGE_TRANSPORT_SEND 5u
+#define NETPLAY_STAGE_TRANSPORT_DRAIN 6u
+#define NETPLAY_STAGE_TRANSPORT_MESSAGE 7u
+#define NETPLAY_STAGE_HANDSHAKE 8u
+#define NETPLAY_STAGE_SOLO_INPUT 9u
+#define NETPLAY_STAGE_SOLO_SET_INPUT 10u
+#define NETPLAY_STAGE_SOLO_CORE 11u
+#define NETPLAY_STAGE_DELAY_SEND_INPUT 12u
+#define NETPLAY_STAGE_DELAY_LOOKUP 13u
+#define NETPLAY_STAGE_DELAY_CORE 14u
+#define NETPLAY_STAGE_DELAY_HASH 15u
+#define NETPLAY_STAGE_SYNC_SEND 16u
+#define NETPLAY_STAGE_SYNC_APPLY 17u
+#define NETPLAY_STAGE_SYNC_CAPTURE 18u
+#define NETPLAY_STAGE_JOIN_HANDLE 19u
+
+/*
  * Calcular latencia automatica y ajustar retardo.
  */
 void netplay_session_update_auto_delay(netplay_session *session);

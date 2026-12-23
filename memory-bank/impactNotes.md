@@ -86,3 +86,12 @@
   N64, que no usa `RplCore`). No resetear el serial al cargar ROM.
 - Logs de juego: `rtt_ms` se limita a cada 30 s durante PLAYING para no escribir
   a SD cada segundo (I/O sincrono en Wii U); los logs de sync/pausa siguen.
+
+- Checkpoint SRAM sin heap: `RplCore::copySramTo()` escribe en
+  `g_netplaySramBuffer` (128 KiB estatico) con `memcpy`; no volver a usar
+  `copySram(std::vector&)` en el bucle de juego (en Cemu se bloqueo la
+  asignacion de 8 KiB al reanudar tras el menu). `AsyncSramWriter` reserva
+  `pending_`/`writeBuffer_` en `start()` y los reutiliza.
+- Watchdog `sub=`: `g_coreSubstage` se actualiza desde hooks de
+  `netplay_session`, callbacks de red/checkpoint y `RplCore`. Mantener las
+  sub-etapas al tocar estos caminos; ampliar `debugSubstageName` si se anaden.

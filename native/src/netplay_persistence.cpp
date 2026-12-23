@@ -224,6 +224,9 @@ void AsyncSramWriter::start(const std::string &path)
         std::lock_guard<std::mutex> lock(mutex_);
         path_ = path;
         pending_.clear();
+        pending_.reserve(131072);
+        writeBuffer_.clear();
+        writeBuffer_.reserve(131072);
         pendingValid_ = false;
         writing_ = false;
         stopping_ = false;
@@ -243,8 +246,11 @@ void AsyncSramWriter::submit(const void *data, size_t len)
         if (stopping_ || !thread_.joinable()) {
             return;
         }
-        pending_.assign(static_cast<const uint8_t *>(data),
-                        static_cast<const uint8_t *>(data) + len);
+        if (pending_.capacity() < len) {
+            pending_.reserve(len);
+        }
+        pending_.resize(len);
+        memcpy(pending_.data(), data, len);
         pendingValid_ = true;
         busy_.store(true);
     }
@@ -275,7 +281,6 @@ void AsyncSramWriter::stop()
 void AsyncSramWriter::worker()
 {
     for (;;) {
-        std::vector<uint8_t> bytes;
         std::string path;
         {
             std::unique_lock<std::mutex> lock(mutex_);
@@ -285,14 +290,21 @@ void AsyncSramWriter::worker()
             if (stopping_ && !pendingValid_) {
                 break;
             }
-            bytes.swap(pending_);
+            const size_t len = pending_.size();
+            if (writeBuffer_.capacity() < len) {
+                writeBuffer_.reserve(len);
+            }
+            writeBuffer_.resize(len);
+            if (len > 0) {
+                memcpy(writeBuffer_.data(), pending_.data(), len);
+            }
             pendingValid_ = false;
             writing_ = true;
             path = path_;
         }
         std::string error;
-        const bool ok = writeFileAtomic(path, bytes.data(), bytes.size(), true,
-                                        &error);
+        const bool ok = writeFileAtomic(path, writeBuffer_.data(),
+                                        writeBuffer_.size(), true, &error);
         {
             std::lock_guard<std::mutex> lock(mutex_);
             writing_ = false;

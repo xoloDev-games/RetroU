@@ -384,6 +384,7 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
     if (netplay_repeating_ || !audio_device_ || !data || frames == 0) {
         return;
     }
+    if (debug_stage_hook_) debug_stage_hook_(210u); // audio_enter
 
     // GBA runs at 59.7275 Hz while the UI clock is near 60 Hz. Pace the
     // producer to the audio device instead of accumulating half a second
@@ -394,11 +395,13 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
 #else
         10u;
 #endif
+    if (debug_stage_hook_) debug_stage_hook_(211u); // audio_wait
     const uint32_t wait_start = SDL_GetTicks();
     while (SDL_GetQueuedAudioSize(audio_device_) > target_bytes &&
            SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING &&
            SDL_GetTicks() - wait_start < 100u) SDL_Delay(1);
     perf_audio_wait_ms_ += SDL_GetTicks() - wait_start;
+    if (debug_stage_hook_) debug_stage_hook_(212u); // audio_after_wait
     /* Recover if the output device stalled rather than growing without bound. */
     const uint32_t max_bytes = static_cast<uint32_t>(audio_device_rate_) * 4u / 2u;
     if (SDL_GetQueuedAudioSize(audio_device_) > max_bytes) {
@@ -420,6 +423,7 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
 #endif
     if (sample_rate_ != audio_device_rate_) {
         if (audio_resample_kernel_.empty()) return;
+        if (debug_stage_hook_) debug_stage_hook_(213u); // audio_resample
         if (audio_resample_buffer_.empty()) {
             audio_resample_buffer_.reserve((frames + kAudioSincTaps) * 2);
             for (int i = 0; i < kAudioSincHistory; ++i) {
@@ -456,14 +460,18 @@ void RplCore::queueAudio(const int16_t *data, size_t frames)
                                          audio_resample_buffer_.begin() + consumed * 2);
             audio_resample_position_ -= consumed;
         }
+        if (debug_stage_hook_) debug_stage_hook_(214u); // audio_queue_resampled
         if (!converted.empty() && SDL_QueueAudio(audio_device_, converted.data(),
                            static_cast<uint32_t>(converted.size() * sizeof(int16_t))) != 0)
             log(std::string("SDL_QueueAudio failed: ") + SDL_GetError());
+        if (debug_stage_hook_) debug_stage_hook_(215u); // audio_queued
         return;
     }
     if (audio_volume_ == 100) {
+        if (debug_stage_hook_) debug_stage_hook_(216u); // audio_queue_direct
         SDL_QueueAudio(audio_device_, data,
                        static_cast<uint32_t>(frames * 2 * sizeof(int16_t)));
+        if (debug_stage_hook_) debug_stage_hook_(215u); // audio_queued
     } else {
         // El volumen puede superar el 100 % (hasta 180 % por decisión del
         // usuario). El escalado se satura a int16 para que el recorte sea
@@ -1282,13 +1290,34 @@ bool RplCore::loadSram()
 bool RplCore::copySram(std::vector<uint8_t> &out) const
 {
     out.clear();
+    if (debug_stage_hook_) debug_stage_hook_(220u); // sram_mem_size
     if (!get_memory_data_ || !get_memory_size_) return false;
     const size_t size = get_memory_size_(RETRO_MEMORY_SAVE_RAM);
     if (size == 0) return false;
+    if (debug_stage_hook_) debug_stage_hook_(221u); // sram_mem_data
     const uint8_t *data = static_cast<const uint8_t *>(
         get_memory_data_(RETRO_MEMORY_SAVE_RAM));
     if (!data) return false;
+    if (debug_stage_hook_) debug_stage_hook_(222u); // sram_assign
     out.assign(data, data + size);
+    return true;
+}
+
+bool RplCore::copySramTo(uint8_t *out, size_t capacity, size_t *sizeOut) const
+{
+    if (!out || !sizeOut || capacity == 0) return false;
+    *sizeOut = 0;
+    if (!get_memory_data_ || !get_memory_size_) return false;
+    if (debug_stage_hook_) debug_stage_hook_(220u); // sram_mem_size
+    const size_t size = get_memory_size_(RETRO_MEMORY_SAVE_RAM);
+    if (size == 0 || size > capacity) return false;
+    if (debug_stage_hook_) debug_stage_hook_(221u); // sram_mem_data
+    const uint8_t *data = static_cast<const uint8_t *>(
+        get_memory_data_(RETRO_MEMORY_SAVE_RAM));
+    if (!data) return false;
+    if (debug_stage_hook_) debug_stage_hook_(222u); // sram_memcpy
+    memcpy(out, data, size);
+    *sizeOut = size;
     return true;
 }
 
@@ -1405,7 +1434,9 @@ void RplCore::runFrame()
                 audio_buffer_status_.callback(SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING,
                     capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
             }
+            if (debug_stage_hook_) debug_stage_hook_(201u); // core_run
             run_();
+            if (debug_stage_hook_) debug_stage_hook_(202u); // core_after_run
             ++frame_serial_;
         }
         render_enabled_ = true;
@@ -1419,7 +1450,9 @@ void RplCore::runFrame()
             audio_buffer_status_.callback(SDL_GetAudioDeviceStatus(audio_device_) == SDL_AUDIO_PLAYING,
                 capacity ? std::min(100u, queued * 100u / capacity) : 0, queued < low);
         }
+        if (debug_stage_hook_) debug_stage_hook_(201u); // core_run
         run_();
+        if (debug_stage_hook_) debug_stage_hook_(202u); // core_after_run
         ++frame_serial_;
 #endif
         // GBA-PERF-1: metricas para todos los cores Libretro; solo medicion,

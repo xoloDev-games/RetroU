@@ -52,6 +52,7 @@ public:
     bool loadSram();
     bool saveSram();
     bool copySram(std::vector<uint8_t> &out) const;
+    bool copySramTo(uint8_t *out, size_t capacity, size_t *sizeOut) const;
     bool restoreSram(const std::vector<uint8_t> &data);
     bool saveState(const std::string &path);
     bool loadState(const std::string &path);
@@ -118,6 +119,7 @@ public:
         }
     }
     void setNetplayHost(bool host) { netplay_host_ = host; }
+    void setDebugStageHook(void (*hook)(unsigned)) { debug_stage_hook_ = hook; }
     netplay_input captureNetplayInput();
     void setNetplayInput(const netplay_input *local, const netplay_input *remote,
                          bool repeating);
@@ -303,6 +305,7 @@ private:
     bool netplay_injected_ = false;
     bool netplay_sampling_ = false;
     bool netplay_repeating_ = false;
+    void (*debug_stage_hook_)(unsigned) = nullptr;
     uint16_t netplay_local_buttons_ = 0;
     uint16_t netplay_remote_buttons_ = 0;
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)

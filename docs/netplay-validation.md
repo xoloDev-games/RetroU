@@ -544,3 +544,24 @@ Requiere actualizar Cemu y SD al mismo build (v5/v6 incompatibles).
   verde. Las siete apps se compilan y stagean. Pendiente de validar en
   Cemu/Wii U con ambos lados v6: ausencia de congelamiento largo al unirse,
   suavidad/velocidad SNES online, HUD de ping y regresion NES/savestates.
+
+
+## Quinta ronda (2026-12-23): cuelgue de checkpoint SRAM en Cemu
+
+- La instrumentacion `sub=` del watchdog localizo el cuelgue del host Cemu en
+  `stage=core sub=checkpoint_copy_sram(103)`: justo al reanudar tras el menu
+  rapido, al vencer el checkpoint de 30 s se llamaba a `core.copySram(std::vector)`
+  y su asignacion dinamica de 8 KiB quedaba bloqueada consumiendo CPU.
+- Se anade `RplCore::copySramTo()`: copia la SRAM a un bufer estatico de 128 KiB
+  mediante `memcpy`, sin `std::vector` ni heap. El checkpoint de juego y el flush
+  de `stopNetplay` usan ese camino.
+- `AsyncSramWriter` reserva `pending_` y `writeBuffer_` (128 KiB) una sola vez en
+  `start()`, y `submit()`/`worker()` reutilizan la capacidad sin asignar en cada
+  checkpoint. Se anaden sub-etapas de respaldo `sram_get_size`/`sram_get_data`/
+  `sram_copy` en el watchdog.
+- Verificado por el usuario el 2026-12-23 en Cemu host (solo actualizo Cemu, guest
+  Wii U con v6) vs NES: sesion SNES larga (~22 000 frames de UI, >6 min) con
+  pausa/reanudacion, checkpoints, sync y cambios de perfil/cheats, sin
+  `UI stalled` ni congelamiento. Cerro Cemu directamente sin salida limpia del
+  juego. Observacion: con retardo automatico 2 se acumulan `waits`/`catchups`
+  (~1000 en la sesion); si se perciben micro-tirones, subir el minimo a 3.

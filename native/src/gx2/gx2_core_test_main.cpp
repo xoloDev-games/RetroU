@@ -42,6 +42,11 @@ using FrontendCore = N64FrontendCore;
 using FrontendCore = retrou::RplCore;
 #endif
 
+static std::atomic<unsigned> g_coreSubstage{0};
+#ifdef RETROU_NETPLAY
+static uint8_t g_netplaySramBuffer[131072];
+#endif
+
 #include <SDL.h>
 #include <atomic>
 #include <coreinit/debug.h>
@@ -150,11 +155,13 @@ static retrou::RplCore *g_netplayCore = nullptr;
 
 static void netplayCoreRunCb()
 {
+    g_coreSubstage.store(110u, std::memory_order_relaxed);
     if (g_netplayCore) g_netplayCore->runFrame();
 }
 
 static void netplayCoreResetCb()
 {
+    g_coreSubstage.store(118u, std::memory_order_relaxed);
     if (g_netplayCore) g_netplayCore->resetGame();
 }
 
@@ -165,16 +172,19 @@ static size_t netplaySerializeSizeCb()
 
 static bool netplaySerializeCb(void *data, size_t size)
 {
+    g_coreSubstage.store(114u, std::memory_order_relaxed);
     return g_netplayCore && g_netplayCore->netplaySerialize(data, size);
 }
 
 static bool netplayUnserializeCb(const void *data, size_t size)
 {
+    g_coreSubstage.store(115u, std::memory_order_relaxed);
     return g_netplayCore && g_netplayCore->netplayUnserialize(data, size);
 }
 
 static uint32_t netplayStateHashCb()
 {
+    g_coreSubstage.store(113u, std::memory_order_relaxed);
     return g_netplayCore ? g_netplayCore->netplayStateHash() : 0;
 }
 
@@ -190,6 +200,7 @@ static bool g_netplayClientMenuOpen = false;
 
 static netplay_input netplayGetInputCb()
 {
+    g_coreSubstage.store(111u, std::memory_order_relaxed);
     if (g_netplayClientMenuOpen || !g_netplayCore) {
         return netplayNeutralInput();
     }
@@ -199,6 +210,7 @@ static netplay_input netplayGetInputCb()
 static void netplaySetInputCb(const netplay_input *local, const netplay_input *remote,
                               bool repeating)
 {
+    g_coreSubstage.store(112u, std::memory_order_relaxed);
     if (g_netplayCore) g_netplayCore->setNetplayInput(local, remote, repeating);
 }
 
@@ -284,6 +296,7 @@ static std::map<std::string, std::string> netplayProfileCoreOptions(
 
 static bool netplayGetProfileCb(uint8_t *out, size_t out_cap, size_t *out_len)
 {
+    g_coreSubstage.store(117u, std::memory_order_relaxed);
     if (!out || !out_len) {
         return false;
     }
@@ -332,6 +345,7 @@ static bool netplayApplyProfileCb(const uint8_t *data, size_t len)
 static bool netplayApplySharedStateCb(const uint8_t *data, size_t len,
                                       uint8_t slot, uint8_t action)
 {
+    g_coreSubstage.store(116u, std::memory_order_relaxed);
     if (!g_netplayCore || !data || len == 0 || slot >= 4 ||
         g_netplaySnapPaths[slot].empty()) {
         return false;
@@ -1662,6 +1676,62 @@ static std::atomic<int> g_uiVpadError{0};
 static void uiStage(UiStage stage) { g_uiStage.store(static_cast<unsigned>(stage), std::memory_order_relaxed); }
 static std::atomic<bool> g_gameplayActive{false};
 
+static const char *debugSubstageName(unsigned stage)
+{
+    switch (stage) {
+    case 0u: return "none";
+    case 1u: return "netplay_frame_enter";
+    case 2u: return "netplay_transport";
+    case 3u: return "netplay_pump";
+    case 4u: return "netplay_peer_check";
+    case 5u: return "netplay_send_msg";
+    case 6u: return "netplay_drain";
+    case 7u: return "netplay_message";
+    case 8u: return "netplay_handshake";
+    case 9u: return "netplay_solo_input";
+    case 10u: return "netplay_solo_set_input";
+    case 11u: return "netplay_solo_core";
+    case 12u: return "netplay_delay_send_input";
+    case 13u: return "netplay_delay_lookup";
+    case 14u: return "netplay_delay_core";
+    case 15u: return "netplay_delay_hash";
+    case 16u: return "netplay_sync_send";
+    case 17u: return "netplay_sync_apply";
+    case 18u: return "netplay_sync_capture";
+    case 19u: return "netplay_join_handle";
+    case 100u: return "netplay_frame_call";
+    case 101u: return "netplay_frame_returned";
+    case 102u: return "netplay_peer_drop";
+    case 103u: return "checkpoint_copy_sram";
+    case 104u: return "checkpoint_hash";
+    case 105u: return "checkpoint_submit";
+    case 106u: return "checkpoint_log";
+    case 110u: return "core_run_cb";
+    case 111u: return "get_input_cb";
+    case 112u: return "set_input_cb";
+    case 113u: return "state_hash_cb";
+    case 114u: return "serialize_cb";
+    case 115u: return "unserialize_cb";
+    case 116u: return "apply_shared_state_cb";
+    case 117u: return "get_profile_cb";
+    case 118u: return "core_reset_cb";
+    case 119u: return "stop_netplay";
+    case 201u: return "rpl_core_run";
+    case 202u: return "rpl_core_after_run";
+    case 210u: return "rpl_audio_enter";
+    case 211u: return "rpl_audio_wait";
+    case 212u: return "rpl_audio_after_wait";
+    case 213u: return "rpl_audio_resample";
+    case 214u: return "rpl_audio_queue_resampled";
+    case 215u: return "rpl_audio_queued";
+    case 216u: return "rpl_audio_queue_direct";
+    case 220u: return "sram_get_size";
+    case 221u: return "sram_get_data";
+    case 222u: return "sram_copy";
+    default: return "unknown";
+    }
+}
+
 // A separate observer can report a blocked UI even when that loop cannot log.
 // No GPU/input calls, recovery attempts or per-frame filesystem writes here.
 class UiWatchdog {
@@ -1689,10 +1759,12 @@ public:
                 if (now - reported < interval || (stalled ? stallReports >= 64 : normalReports >= 360)) continue;
                 reported = now;
                 if (stalled) ++stallReports; else ++normalReports;
-                char line[384];
-                std::snprintf(line, sizeof(line), "UI %s app=%s frame=%u stage=%s vpad_error=%d buttons=%08x input_events=%u download=%d done=%d progress=%d/%d failed=%d\n",
+                char line[512];
+                const unsigned substage = g_coreSubstage.load(std::memory_order_relaxed);
+                std::snprintf(line, sizeof(line), "UI %s app=%s frame=%u stage=%s sub=%s(%u) vpad_error=%d buttons=%08x input_events=%u download=%d done=%d progress=%d/%d failed=%d\n",
                     stalled ? "stalled" : "alive", RETROU_CORE_SYSTEM, frame,
                     stage < sizeof(names) / sizeof(names[0]) ? names[stage] : "unknown",
+                    debugSubstageName(substage), substage,
                     g_uiVpadError.load(), g_uiButtons.load(), g_uiInputEvents.load(), int(g_downloading.load()),
                     int(g_downloadDone.load()), g_downloadProgress.load(), g_downloadTotal.load(), g_downloadFailures.load());
                 OSReport("%s", line); // Emit first, even if filesystem I/O is the blocked service.
@@ -2806,6 +2878,14 @@ int main()
 #endif
 
     FrontendCore core;
+#ifdef RETROU_NETPLAY
+    netplay_session_set_stage_hook([](unsigned stage) {
+        g_coreSubstage.store(stage, std::memory_order_relaxed);
+    });
+    core.setDebugStageHook([](unsigned stage) {
+        g_coreSubstage.store(stage, std::memory_order_relaxed);
+    });
+#endif
 #ifndef RETROU_N64_ENGINE
     LibretroCheatPanel retroCheatPanel;
     bool retroCheatsOpen = false;
@@ -3533,11 +3613,16 @@ core.setPortDevices(n64Devices, slotChannels);
         }
     };
     auto stopNetplay = [&]() {
-        if (!netplayActive && !netplaySessionActive) return;
+        g_coreSubstage.store(119u, std::memory_order_relaxed);
+        if (!netplayActive && !netplaySessionActive) {
+            g_coreSubstage.store(0u, std::memory_order_relaxed);
+            return;
+        }
         if (onlineSramWriterStarted) {
-            std::vector<uint8_t> sram;
-            if (core.copySram(sram) && !sram.empty()) {
-                onlineSramWriter.submit(sram.data(), sram.size());
+            size_t sramSize = 0;
+            if (core.copySramTo(g_netplaySramBuffer, sizeof(g_netplaySramBuffer),
+                                &sramSize) && sramSize > 0) {
+                onlineSramWriter.submit(g_netplaySramBuffer, sramSize);
             }
             const bool flushed = onlineSramWriter.flush();
             onlineSramWriter.stop();
@@ -3599,6 +3684,7 @@ core.setPortDevices(n64Devices, slotChannels);
         netplayActive = false;
         netplayWasConnected = false;
         netplayRemote = NETPLAY_PEER_NONE;
+        g_coreSubstage.store(0u, std::memory_order_relaxed);
     };
 #endif
     enum class CoreMenuItem {
@@ -6282,6 +6368,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     /* El guest elige modo de guardado antes de iniciar el handshake. */
                 } else if (!netplay_session_frame(&netplaySession, &netplayCallbacks)) {
                     if (netplaySession.local_peer == NETPLAY_PEER_HOST) {
+                        g_coreSubstage.store(102u, std::memory_order_relaxed);
                         handleHostPeerDrop();
                         if (netplayActive && netplaySessionActive)
                             netplay_session_frame(&netplaySession, &netplayCallbacks);
@@ -6335,20 +6422,29 @@ core.setPortDevices(n64Devices, slotChannels);
                     if (netplaySession.frame_count == (int)netplaySession.confirmed_count &&
                         npNow - netplayLastCheckpointTick >= 30000u) {
                         netplayLastCheckpointTick = npNow;
-                        std::vector<uint8_t> sram;
-                        if (core.copySram(sram) && !sram.empty()) {
+                        size_t sramSize = 0;
+                        g_coreSubstage.store(103u, std::memory_order_relaxed);
+                        const bool haveSram = core.copySramTo(
+                            g_netplaySramBuffer, sizeof(g_netplaySramBuffer),
+                            &sramSize);
+                        if (haveSram && sramSize > 0) {
+                            g_coreSubstage.store(104u, std::memory_order_relaxed);
                             const uint64_t h = netplay_persistence::hashBytes(
-                                sram.data(), sram.size());
+                                g_netplaySramBuffer, sramSize);
                             if (h != netplayLastSramHash) {
                                 netplayLastSramHash = h;
                                 if (onlineSramWriterStarted) {
-                                    onlineSramWriter.submit(sram.data(), sram.size());
+                                    g_coreSubstage.store(105u, std::memory_order_relaxed);
+                                    onlineSramWriter.submit(g_netplaySramBuffer,
+                                                            sramSize);
                                 }
+                                g_coreSubstage.store(106u, std::memory_order_relaxed);
                                 bootLog(("netplay_checkpoint bytes=" +
-                                         std::to_string(sram.size()) + " hash=" +
+                                         std::to_string(sramSize) + " hash=" +
                                          std::to_string(h)).c_str());
                             }
                         }
+                        g_coreSubstage.store(0u, std::memory_order_relaxed);
                     }
                 }
             } else {

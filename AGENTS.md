@@ -15,6 +15,17 @@
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
 
+## Fix congelacion Cemu - 2026-12-23
+
+El host SNES en Cemu se congelaba al vencer el checkpoint de 30 s tras
+reanudar del menu: `sub=checkpoint_copy_sram` mostro el bloqueo en la
+asignacion dinamica de `copySram(std::vector)`. El checkpoint usa ahora
+`copySramTo()` con bufer estatico de 128 KiB y `AsyncSramWriter` reserva
+sus buferes en `start()`. Verificado por el usuario en Cemu host + Wii U
+guest v6 (>6 min sin UI stalled, con pausa/reanudacion y checkpoints);
+NET-6 marcado OK en PENDIENTES.md. Queda como observacion que retardo=2
+acumula waits/catchups; valorar minimo 3 si hay micro-tirones.
+
 ## Netplay v6 - 2026-12-22
 
 Protocolo v6 (Cemu y SD deben usar el mismo build). El guest no envia READY

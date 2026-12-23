@@ -39,6 +39,20 @@
 
 #define SESSION_UNKNOWN_FRAME 0xFFFFFFFFu
 
+static netplay_stage_hook_fn g_stage_hook = NULL;
+
+void netplay_session_set_stage_hook(netplay_stage_hook_fn hook)
+{
+    g_stage_hook = hook;
+}
+
+static void session_stage(unsigned stage)
+{
+    if (g_stage_hook) {
+        g_stage_hook(stage);
+    }
+}
+
 static void session_logf(const netplay_session *session, const char *fmt, ...)
 {
     if (!session || !session->logger || !fmt) {
@@ -216,6 +230,7 @@ static netplay_input make_input(uint8_t port, uint16_t buttons)
 static bool session_send_message(netplay_session *session, netplay_msg_type type,
                                  const uint8_t *payload, size_t payload_len)
 {
+    session_stage(NETPLAY_STAGE_TRANSPORT_SEND);
     uint8_t message[NETPLAY_HEADER_SIZE + NETPLAY_MAX_PAYLOAD];
     const size_t total = netplay_message_write(message, sizeof(message), type,
                                                payload, payload_len);
@@ -495,6 +510,7 @@ static bool session_reset_timeline(netplay_session *session)
 static bool session_prepare_state_send(netplay_session *session,
                                        const netplay_session_callbacks *callbacks)
 {
+    session_stage(NETPLAY_STAGE_SYNC_CAPTURE);
     if (!callbacks->core_serialize_size || !callbacks->core_serialize) {
         return false;
     }
@@ -539,6 +555,7 @@ static bool session_prepare_state_send(netplay_session *session,
 
 static bool session_process_sync_send(netplay_session *session)
 {
+    session_stage(NETPLAY_STAGE_SYNC_SEND);
     if (!session->sync_start_sent) {
         if (!session_send_sync_start(session, session->sync_send_size)) {
             if (!netplay_peer_is_connected(session->remote_peer)) {
@@ -606,6 +623,7 @@ static bool session_process_sync_send(netplay_session *session)
 static bool session_apply_received_state(netplay_session *session,
                                          const netplay_session_callbacks *callbacks)
 {
+    session_stage(NETPLAY_STAGE_SYNC_APPLY);
     if (session->sync_state != NETPLAY_SYNC_COMPLETE || session->sync_applied) {
         return true;
     }
@@ -657,6 +675,7 @@ static bool session_apply_received_state(netplay_session *session,
 static bool session_process_handshake(netplay_session *session,
                                       const netplay_session_callbacks *callbacks)
 {
+    session_stage(NETPLAY_STAGE_HANDSHAKE);
     /* Contrasena: cada lado conoce la suya y valida la del par. */
     if (session->remote_auth_received && !session->remote_auth_checked) {
         session->remote_auth_checked = true;
@@ -1493,6 +1512,7 @@ static void drain_messages(netplay_session *session,
             session_logf(session, "invalid_message len=%u", (unsigned)len);
             continue;
         }
+        session_stage(NETPLAY_STAGE_TRANSPORT_MESSAGE);
         process_session_message(session, callbacks, (netplay_msg_type)header.type,
                                 payload, payload_len);
         if (session->sync_rejected || session->state == NETPLAY_SESSION_CLOSING) {
@@ -1508,7 +1528,10 @@ static void process_transport(netplay_session *session,
         return;
     }
 
+    session_stage(NETPLAY_STAGE_TRANSPORT);
+    session_stage(NETPLAY_STAGE_TRANSPORT_PUMP);
     netplay_update();
+    session_stage(NETPLAY_STAGE_TRANSPORT_PEER);
     const bool connected = netplay_peer_is_connected(session->remote_peer);
     if (session->ever_connected && !connected && !session->connection_lost) {
         session_note_connection_lost(session);
@@ -1639,6 +1662,7 @@ static void process_transport(netplay_session *session,
     }
 
     if (connected && !session->connection_lost) {
+        session_stage(NETPLAY_STAGE_TRANSPORT_DRAIN);
         drain_messages(session, callbacks);
     }
 }
@@ -2136,11 +2160,14 @@ static bool run_solo_host_frame(netplay_session *session,
                                 const netplay_session_callbacks *callbacks)
 {
     session->local_seeded = true;
+    session_stage(NETPLAY_STAGE_SOLO_INPUT);
     const netplay_input physical = callbacks->get_input();
     const netplay_input local = make_input(0, physical.buttons);
     const netplay_input remote = make_input(1, 0);
     session->repeating = false;
+    session_stage(NETPLAY_STAGE_SOLO_SET_INPUT);
     callbacks->set_input(&local, &remote, false);
+    session_stage(NETPLAY_STAGE_SOLO_CORE);
     callbacks->core_run();
     session->frame_count++;
     session->confirmed_count = (uint32_t)session->frame_count;
@@ -2198,6 +2225,7 @@ static delay_step_result run_delay_only_step(
     }
 
     if (!session->delay_input_queued) {
+        session_stage(NETPLAY_STAGE_DELAY_SEND_INPUT);
         const netplay_input physical = callbacks->get_input();
         const uint32_t target_frame = frame + (uint32_t)session->input_delay;
         store_local_input(session, target_frame, physical.buttons);
@@ -2214,6 +2242,7 @@ static delay_step_result run_delay_only_step(
         session->delay_input_queued = true;
     }
 
+    session_stage(NETPLAY_STAGE_DELAY_LOOKUP);
     uint16_t remote_buttons = 0;
     if (!lookup_remote_input(session, frame, &remote_buttons)) {
         return DELAY_STEP_WAITING; /* espera la entrada remota real */
@@ -2231,10 +2260,12 @@ static delay_step_result run_delay_only_step(
     const netplay_input remote = make_input(1, remote_buttons);
     session->repeating = false;
     callbacks->set_input(&local, &remote, false);
+    session_stage(NETPLAY_STAGE_DELAY_CORE);
     callbacks->core_run();
     session->frame_count++;
     session->confirmed_count = (uint32_t)session->frame_count;
     session->delay_input_queued = false;
+    session_stage(NETPLAY_STAGE_DELAY_HASH);
     compute_delay_only_hash(session, callbacks);
     return DELAY_STEP_RAN;
 }
@@ -2303,6 +2334,7 @@ bool netplay_session_frame(netplay_session *session,
     if (!session || !callbacks) {
         return false;
     }
+    session_stage(NETPLAY_STAGE_FRAME_ENTER);
     if (!callbacks->core_run || !callbacks->core_serialize_size ||
         !callbacks->core_serialize || !callbacks->core_unserialize ||
         !callbacks->core_state_hash || !callbacks->get_input ||

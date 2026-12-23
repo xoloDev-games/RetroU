@@ -86,6 +86,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::vector<uint8_t> pending_;
+    std::vector<uint8_t> writeBuffer_;
     bool pendingValid_ = false;
     bool writing_ = false;
     bool stopping_ = false;
