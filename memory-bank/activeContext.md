@@ -24,8 +24,14 @@
   directamente (sin salida limpia del juego). NES sin regresion.
 - Retardo automatico minimo subido a 3 frames (`NETPLAY_AUTO_DELAY_MIN = 3`)
   para reducir los `waits`/`catchups` observados con delay=2 y RTT 16-34 ms.
-  Pendiente de validar en una sesion SNES nueva.
+  Ademas, el calculo usa el menor RTT del handshake (`handshake_min_rtt_ms`)
+  para ignorar picos de carga/dialogo del guest que fijaban delay=10.
+  Prueba final validada en log el 2026-12-23: delay=4, waits=1 estable, sin
+  UI stalled; usuario confirma mas fluido. Se procede a commit/push/release dev.
 - `NET-6` marcado ? en PENDIENTES.md. `.context/deps.json` regenerado.
+- 2026-12-23: usuario confirma NET-1..NET-5 como correctos. Solo queda la
+  prueba final de fluidez SNES con retardo m?nimo 3; tras validar el log se
+  cierra, commitea, pushea y publica release dev.
 
 ## Decisiones tecnicas recientes
 - Protocolo netplay v6 (Cemu y SD deben usar el mismo build).

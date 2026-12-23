@@ -24,7 +24,9 @@ asignacion dinamica de `copySram(std::vector)`. El checkpoint usa ahora
 sus buferes en `start()`. Verificado por el usuario en Cemu host + Wii U
 guest v6 (>6 min sin UI stalled, con pausa/reanudacion y checkpoints);
 NET-6 marcado OK en PENDIENTES.md. Retardo automatico minimo subido a
-3 frames (2026-12-23) para reducir waits/catchups observados con delay=2.
+3 frames y usa el menor RTT del handshake (2026-12-23) para reducir
+waits/catchups; prueba final SNES validada en Cemu/Wii U (delay=4, waits=1,
+sin UI stalled). Release dev v0.11.0-dev.2 preparada el 2026-12-23.
 
 ## Netplay v6 - 2026-12-22
 

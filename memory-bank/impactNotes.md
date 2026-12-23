@@ -97,3 +97,6 @@
   sub-etapas al tocar estos caminos; ampliar `debugSubstageName` si se anaden.
 - Retardo automatico: `NETPLAY_AUTO_DELAY_MIN` es 3 frames desde 2026-12-23
   (antes 2); el host calcula `ceil(rtt/17)+1` solo en `host_handshake_phase`.
+- Auto-retardo: usa `handshake_min_rtt_ms` (menor RTT durante
+  `host_handshake_phase`) en vez del ultimo RTT; minimo 3 frames. Evita fijar
+  delay=10 por picos de carga/dialogo del guest.

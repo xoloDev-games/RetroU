@@ -76,10 +76,10 @@ def main() -> None:
     revision = git("rev-parse", "HEAD").decode().strip()
     manifest = {"version": args.version, "project_revision": revision, "publisher": "xoloDev",
                 "local_build": args.local_build, "prerelease": args.prerelease, "source_dirty": dirty,
-                "tested_environment": "v0.10.0 confirmed on Wii U WUHB/Aroma: SISTEMA detected the latest version and per-app download/install worked for the other apps (file by file); self-update failed (UPDATE-SELF-1, fixed in v0.10.1). v0.10.1 compiled and host-tested; Wii U confirmation pending. Volumen, version label, search, order keys, controller images and ZIP path not yet confirmed. RPX not asserted.",
+                "tested_environment": "Development release 2026-12-23 based on v0.10.1: netplay NES/SNES v6 validated with Cemu host and Wii U WUHB/Aroma guest (Wii U physical for guest, Cemu for host); SNES delay-only, sync, shared savestates, online SRAM/checkpoints, profiles/cheats, guest menu and NET-1..NET-6 confirmed by the user. RPX not asserted.",
                 "tiramisu": "RPX generated; hardware testing discarded by user (REL-4), not asserted validated",
-                "validation_suite": "docs/hardware-release-v0.10.1.md",
-                "known_issues": ["UPDATE-SELF-1 fixed in v0.10.1: the running app is skipped; pending Wii U confirmation", "v0.10.x features (volumen 180%, version label, search, order keys, controller images) await Wii U confirmation", "From v0.10.0 uncheck its own app in Elegir aplicaciones to reach v0.10.1 (v0.10.0 cannot skip itself)", "GBA keeps an occasional 25-27 ms frame inside mGBA emulation", "RPX hardware testing remains discarded (REL-4)"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
+                "validation_suite": "docs/netplay-validation.md",
+                "known_issues": ["Netplay only in NES/SNES WUHB apps and tested with Cemu host + Wii U guest; max 2 players", "Netplay Fase 5 (UPnP/NAT-PMP and network diagnostics) not implemented; manual TCP port forward required", "RPX hardware testing remains discarded (REL-4)", "GBA keeps an occasional 25-27 ms frame inside mGBA emulation", "UPDATE-SELF-1 pending final Wii U confirmation from v0.10.1"], "license_review": "Notices and corresponding sources included; no repository fundraising; docs/expansion-licenses.md",
                 "cores": {}, "artifacts": {}, "source_dependencies": dependency_manifest, "packages": {}}
     engine_dir = ROOT / "native/cores/retrou64"
     engine_revision = (engine_dir / "REVISION").read_text(encoding="ascii").strip()

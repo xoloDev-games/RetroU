@@ -1,3 +1,14 @@
+# RetroU v0.11.0-dev.2 - netplay NES/SNES (dev)
+
+Release de desarrollo basada en v0.10.1. Incluye netplay TCP para NES y SNES
+(Cemu host + Wii U WUHB/Aroma guest): uni?n en caliente, sync, savestates
+compartidos, SRAM online, perfil/trucos online, retardo autom?tico corregido
+(m?nimo 3 frames y menor RTT del handshake) y correcciones de estabilidad SNES
+(sin congelamiento en Sincronizando ni checkpoint SRAM). NET-1..NET-6
+confirmados por el usuario el 2026-12-23; Fase 5 (UPnP/NAT-PMP) no incluida.
+Empaquetado: `python tools/package_release.py --version v0.11.0-dev.2 --prerelease`.
+[Validaci?n](netplay-validation.md) ? [Notas](release-notes-v0.11.0-dev.2.md).
+
 # RetroU v0.10.1 — corrección del actualizador
 
 Descomprime `RetroU-v0.10.1.zip` en la raíz de la SD y combina `wiiu/` y

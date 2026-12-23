@@ -473,6 +473,7 @@ static void session_clear_timeline(netplay_session *session)
     session->ping_outstanding = false;
     session->last_ping_ms = 0;
     session->last_rtt_log_ms = 0;
+    session->handshake_min_rtt_ms = 0;
     session->has_last_remote_real = false;
     session->last_remote_real_frame = 0;
     session->last_remote_real_buttons = 0;
@@ -1471,6 +1472,14 @@ static void process_session_message(netplay_session *session,
                                          : 0;
                 session->last_rtt_ms = rtt;
                 session->last_rtt_valid = true;
+                if (session->local_peer == NETPLAY_PEER_HOST &&
+                    session->host_handshake_phase && rtt > 0 &&
+                    (session->handshake_min_rtt_ms == 0 ||
+                     rtt < session->handshake_min_rtt_ms)) {
+                    /* Las pausas de carga/dialogo del guest no deben inflar
+                     * el retardo fijo de la partida: usar el mejor RTT base. */
+                    session->handshake_min_rtt_ms = rtt;
+                }
                 /* Durante el juego se evita escribir al log cada segundo
                  * (I/O sincrono en SD puede causar tirones). */
                 if (session->host_handshake_phase ||
@@ -3034,9 +3043,12 @@ void netplay_session_update_auto_delay(netplay_session *session)
     if (!session->host_handshake_phase) {
         return;
     }
-    /* ceil(rtt/frame) + 1 frame de margen para absorber jitter de red y de
-     * sondeo sin que falten entradas cada frame. */
-    int target = (int)((session->last_rtt_ms + NETPLAY_FRAME_MS - 1) /
+    /* Se usa el menor RTT observado durante la validacion (evita que un
+     * pico de carga/dialogo del guest fije delay=10). Margen +1 frame. */
+    const uint32_t delay_rtt_ms = session->handshake_min_rtt_ms
+                                      ? session->handshake_min_rtt_ms
+                                      : session->last_rtt_ms;
+    int target = (int)((delay_rtt_ms + NETPLAY_FRAME_MS - 1) /
                        NETPLAY_FRAME_MS) + 1;
     if (target < NETPLAY_AUTO_DELAY_MIN) {
         target = NETPLAY_AUTO_DELAY_MIN;
@@ -3047,8 +3059,9 @@ void netplay_session_update_auto_delay(netplay_session *session)
     session->auto_delay = 1;
     if (target != session->input_delay) {
         session->input_delay = target;
-        session_logf(session, "auto_delay delay=%d rtt_ms=%u",
-                     target, (unsigned)session->last_rtt_ms);
+        session_logf(session, "auto_delay delay=%d rtt_ms=%u min_rtt_ms=%u",
+                     target, (unsigned)session->last_rtt_ms,
+                     (unsigned)delay_rtt_ms);
     }
     if (session->input_delay != session->last_auto_delay_sent &&
         netplay_peer_is_connected(session->remote_peer)) {

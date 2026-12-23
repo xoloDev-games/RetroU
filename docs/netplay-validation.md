@@ -566,3 +566,15 @@ Requiere actualizar Cemu y SD al mismo build (v5/v6 incompatibles).
   juego. Se observo que con retardo automatico 2 se acumulaban
   `waits`/`catchups` (~1000 en la sesion) con RTT 16-34 ms; se sube
   `NETPLAY_AUTO_DELAY_MIN` a 3 frames para dar margen frente al jitter.
+- Ajuste posterior 2026-12-23: el retardo automatico usa el menor RTT observado
+  durante la validacion (`handshake_min_rtt_ms`) en lugar del ultimo, para que
+  un pico de carga/dialogo del guest no fije delay=10 al sincronizar.
+
+- Cierre 2026-12-23: el usuario confirma correctas las actividades NET-1, NET-2,
+  NET-3, NET-4 y NET-5 (Cemu host + Wii U guest v6, WUHB/Aroma).
+- Prueba final de fluidez SNES 2026-12-23 (build 10:50:07): logs de Cemu con
+  `auto_delay delay=4 rtt_ms=49 min_rtt_ms=49`, `handshake_complete role=host
+  delay=4`, `rtt_ms=16/33 waits=1 catchups=305/632` (sin esperas de entrada;
+  los catchups son el ajuste de fase del bucle de Cemu), `UI stalled` = 0 y
+  frames `UI alive` a ~60 fps durante toda la sesi?n. El usuario confirma que
+  se siente m?s fluido. Se procede a commit, push y release dev.

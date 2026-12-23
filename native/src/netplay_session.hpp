@@ -286,6 +286,7 @@ typedef struct {
     uint32_t last_ping_ms;
     uint32_t last_rtt_log_ms;
     uint32_t last_rtt_ms;
+    uint32_t handshake_min_rtt_ms;
     uint8_t auto_delay;
     uint8_t delay_forced;
     int forced_delay;
