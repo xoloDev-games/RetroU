@@ -389,6 +389,9 @@ set(NES_NETPLAY_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_profile.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_persistence.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_persistence.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_nat.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_nat.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_socket_lib.hpp"
 )
 target_sources(retrou_nes PRIVATE ${NES_NETPLAY_SOURCES})
 add_static_retrou(retrou_snes snes "SNES" "RetroSNES U" "${SNES9X_CORE}")

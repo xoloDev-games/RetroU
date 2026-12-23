@@ -13,6 +13,7 @@
  */
 
 #include "netplay.hpp"
+#include <atomic>
 #include <string.h>
 #include <stdlib.h>
 
@@ -45,6 +46,39 @@ typedef int netplay_socket;
 typedef ssize_t netplay_ssize_t;
 #define NETPLAY_INVALID_SOCKET (-1)
 #define NETPLAY_close_socket close
+#endif
+
+#include "netplay_socket_lib.hpp"
+
+#ifdef __WUT__
+namespace retrou {
+namespace netplay_socket_lib {
+
+namespace {
+std::atomic<int> g_socketLibRefs{0};
+}
+
+void acquire()
+{
+    if (g_socketLibRefs.fetch_add(1) == 0) {
+        socket_lib_init();
+    }
+}
+
+void release()
+{
+    const int previous = g_socketLibRefs.fetch_sub(1);
+    if (previous <= 0) {
+        g_socketLibRefs.store(0);
+        return;
+    }
+    if (previous == 1) {
+        socket_lib_finish();
+    }
+}
+
+} /* namespace netplay_socket_lib */
+} /* namespace retrou */
 #endif
 
 /*
@@ -122,7 +156,7 @@ static bool platform_socket_init(void)
         return false;
     }
 #elif defined(__WUT__)
-    socket_lib_init();
+    retrou::netplay_socket_lib::acquire();
 #endif
     return true;
 }
@@ -132,7 +166,7 @@ static void platform_socket_cleanup(void)
 #ifdef _WIN32
     WSACleanup();
 #elif defined(__WUT__)
-    socket_lib_finish();
+    retrou::netplay_socket_lib::release();
 #endif
 }
 
@@ -723,7 +757,7 @@ bool netplay_local_ip(char *out, size_t out_cap)
         return false;
     }
 #elif defined(__WUT__)
-    socket_lib_init();
+    retrou::netplay_socket_lib::acquire();
 #endif
     bool ok = false;
     netplay_socket fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -755,7 +789,7 @@ bool netplay_local_ip(char *out, size_t out_cap)
 #ifdef _WIN32
     WSACleanup();
 #elif defined(__WUT__)
-    socket_lib_finish();
+    retrou::netplay_socket_lib::release();
 #endif
     return ok;
 }

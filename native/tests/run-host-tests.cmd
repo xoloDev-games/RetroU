@@ -51,6 +51,12 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-session-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
+rem Netplay Fase 5: UPnP/NAT-PMP y diagnostico de red.
+cl /nologo /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /I native\src native\tests\netplay_nat_test.cpp native\src\netplay_nat.cpp ws2_32.lib /Fo:native\build\ /Fe:native\build\netplay-nat-test.exe > native\build\netplay-nat-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-nat-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data

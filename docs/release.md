@@ -1,13 +1,19 @@
-# RetroU v0.11.0-dev.2 - netplay NES/SNES (dev)
+# RetroU v0.11.0 — juego online NES/SNES
 
-Release de desarrollo basada en v0.10.1. Incluye netplay TCP para NES y SNES
-(Cemu host + Wii U WUHB/Aroma guest): uni?n en caliente, sync, savestates
-compartidos, SRAM online, perfil/trucos online, retardo autom?tico corregido
-(m?nimo 3 frames y menor RTT del handshake) y correcciones de estabilidad SNES
-(sin congelamiento en Sincronizando ni checkpoint SRAM). NET-1..NET-6
-confirmados por el usuario el 2026-12-23; Fase 5 (UPnP/NAT-PMP) no incluida.
-Empaquetado: `python tools/package_release.py --version v0.11.0-dev.2 --prerelease`.
-[Validaci?n](netplay-validation.md) ? [Notas](release-notes-v0.11.0-dev.2.md).
+Primer release estable con juego online para NES y SNES. Basado en v0.10.1 e
+incluye netplay TCP (Cemu host + Wii U WUHB/Aroma guest), salas de hasta 2
+jugadores, unión en caliente, sincronización, savestates compartidos, SRAM
+online con checkpoints/respaldos, perfil/trucos online, retardo automático
+(mínimo 3 frames y filtrado por menor RTT del handshake), SNES en modo
+delay-only con reloj real y correcciones de estabilidad. Añade la Fase 5
+(UPnP IGD/NAT-PMP, diagnóstico de red, IP pública/puerto externo en Invitar)
+y la cancelación de sala armada manteniendo X 3 s (host/guest). NET-1..NET-8
+confirmados por el usuario en Cemu/Wii U el 2026-12-23; NAT-PMP fallback e
+invitado externo por IP pública quedan para validación en producción.
+Compilar con `bash native/build-retrou.sh` y empaquetar con
+`python tools/package_release.py --version v0.11.0 --stable`.
+[Validación](netplay-validation.md) · [Registro](hardware-release-v0.11.0.md) ·
+[Notas](release-notes-v0.11.0.md).
 
 # RetroU v0.10.1 — corrección del actualizador
 

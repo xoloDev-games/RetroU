@@ -578,3 +578,104 @@ Requiere actualizar Cemu y SD al mismo build (v5/v6 incompatibles).
   los catchups son el ajuste de fase del bucle de Cemu), `UI stalled` = 0 y
   frames `UI alive` a ~60 fps durante toda la sesi?n. El usuario confirma que
   se siente m?s fluido. Se procede a commit, push y release dev.
+
+## Sexta ronda (2026-12-23): Fase 5 — UPnP IGD / NAT-PMP y diagnóstico de red
+
+Objetivo: abrir automáticamente el puerto TCP del host en el router cuando el
+router lo permita, sin bloquear la UI y sin relay/TURN. Sigue siendo necesario
+que el invitado externo use la IP pública y el puerto externo mostrados en
+«Invitar»; si el router no coopera, hay que abrir el puerto TCP manualmente.
+
+- **Módulo `native/src/netplay_nat.{hpp,cpp}`:** servicio en hilo propio con
+  `Service::start/stop/status` y estados `Idle/Searching/Mapping/Mapped/Failed/Disabled`.
+  El host lo arranca tras `netplay_init()` y lo detiene antes de
+  `netplay_cleanup()` (en `__WUT__`/Cemu `socket_lib_finish` desactiva los
+  sockets globales; el módulo no llama `socket_lib_init/finish`).
+- **UPnP IGD:** descubrimiento por SSDP multicast (`239.255.255.250:1900`),
+  lectura de la descripción del dispositivo, selección de
+  `WANIPConnection`/`WANPPPConnection` y llamadas SOAP
+  `AddPortMapping`/`DeletePortMapping`/`GetExternalIPAddress`. Reintenta con
+  lease permanente si el router devuelve el error 725 y limpia un mapeo previo
+  conflictivo (718). Renueva el mapeo antes de caducar y lo elimina al cerrar
+  la sala.
+- **NAT-PMP:** si UPnP falla, prueba el gateway derivado de la IP local
+  (`x.x.x.1`/`.254`) en UDP 5351 con peticiones de IP externa y mapeo TCP;
+  también renueva y borra con lifetime 0. En consola no hay API fiable de
+  gateway, por lo que se usa esa heurística; en pruebas host se puede fijar
+  `gateway_ip`/`natpmp_port`.
+- **`netplay.conf`:** nueva clave `upnp=0/1` (también acepta `nat=` o
+  `nat_traversal=`), por defecto `1`. La UI la muestra en «Avanzadas» de
+  Crear sala como «UPnP/NAT-PMP: Sí/No».
+- **Diagnóstico de red:** nueva entrada en Partida online con IP local, puerto
+  TCP, ajuste, estado, router/gateway, IP pública, puerto externo, mensaje y
+  ping/retardo de la sesión. Si no hay partida, abre un sondeo temporal del
+  puerto configurado y lo cierra al salir (elimina el mapeo). En «Invitar» se
+  muestran IP pública/puerto externo cuando el mapeo está activo y un aviso
+  claro para abrir TCP manualmente si falla. El primer mapeo exitoso en
+  partida muestra un banner temporal.
+- **Logs:** cada cambio de estado del servicio se registra como
+  `netplay_nat state=... method=... internal=... external=... router=...
+  lease=... elapsed_ms=... msg=...`, además de `netplay_nat_start`,
+  `netplay_nat_stopped` y `netplay_nat_diag_start/stop`.
+- **Pruebas host (`netplay_nat_test.cpp`):** parsers SSDP/UPnP/HTTP/SOAP y
+  NAT-PMP, servidores simulados UPnP (GET descripción, AddPortMapping,
+  GetExternalIPAddress, DeletePortMapping al detener) y NAT-PMP en loopback,
+  fallback NAT-PMP tras fallo UPnP, escenario de fallo total y modo
+  desactivado. Compila con MSVC (`ws2_32.lib`) y se ejecuta desde
+  `run-host-tests.cmd`.
+- **Límites:** no es relay ni reduce latencia; CGNAT o NAT doble pueden impedir
+  la apertura automática (en ese caso el diagnóstico lo refleja y se indica
+  abrir TCP o usar VPN). Algunos routers exigen UPnP activado en su panel o no
+  implementan IGD correctamente. Pendiente de validación en Cemu/Wii U (NET-7):
+  mapeo con router real/compatible, fallback NAT-PMP, borrado al cerrar sala,
+  diagnóstico con y sin partida y regresión sin la clave `upnp=`.
+- **Corrección Cemu (referencia de `socket_lib`):** el primer log de Cemu del
+  2026-12-23 mostró `netplay_nat state=No disponible ... elapsed_ms=0/1`
+  inmediatamente tras `netplay_nat_start/diag_start`. Causa: `netplay_local_ip()`
+  llamaba a `socket_lib_init()`/`socket_lib_finish()` en `__WUT__`; en Cemu
+  `socket_lib_finish()` desactiva los sockets globales y el siguiente
+  `socket(SOCK_DGRAM)` del servicio NAT fallaba al instante, aunque el
+  listener TCP ya abierto siguiera funcionando. Se añade
+  `netplay_socket_lib.hpp` con referencia compartida (`acquire()`/`release()`):
+  `netplay_init/cleanup`, `netplay_local_ip` y el servicio NAT la usan, y
+  `socket_lib_finish()` solo se llama cuando la última referencia se libera.
+  El log también confirmó NET-8 (`netplay_ui_armed_cancel` host y guest) y la
+  sesión SNES host/guest con `handshake_complete role=host delay=3`, sync de
+  823407 bytes/805 trozos y sin `UI stalled`. Pendiente volver a probar el
+  diagnóstico y el mapeo en Cemu con el build corregido.
+- **Diagnóstico Cemu posterior:** con el fix, `netplay_nat` agotó los tiempos
+  reales (`elapsed_ms=1505` tras SSDP y `4515` tras NAT-PMP en `192.168.1.1` y
+  `.254`; gateway real de la red `192.168.1.254`), sin respuesta del router.
+  Se amplía el diagnóstico: SSDP envía también `upnp:rootdevice` y M-SEARCH
+  unicast a los gateways candidatos, y el mensaje de fallo incluye detalle de
+  `bind`, `sendto` (ok/fallo y errno) y `recvfrom` para distinguir router mudo
+  de fallo de sockets. NAT-PMP hace `bind` explícito en puerto efímero y
+  registra el mismo detalle. Pendiente de repetir con el build 13:20.
+- **Cancelar partida online armada (NET-8):** en la biblioteca, con sala de
+  host o guest armada (`netplayArmed`) y sin menús/ajustes abiertos, mantener X
+  durante 3 s cancela la partida online y deja la app en modo local. El banner
+  de sala indica «Manten X 3 s para cancelar» y muestra una barra de progreso
+  mientras se mantiene; al completarse aparece un toast de 3 s con el texto
+  «la partida en linea fue cancelada» y se registra `netplay_ui_armed_cancel`.
+  Un toque corto de X se conserva: al soltar antes de 3 s se abre el menú de
+  opciones de la ROM como antes. Aplica a GamePad y Pro/Classic y no afecta al
+  juego en curso.
+
+## Cierre NET-7/NET-8 y release v0.11.0 (2026-12-23)
+
+- Las consultas SSDP adicionales (`upnp:rootdevice` + M-SEARCH unicast a los
+  gateways) localizaron el router **Huawei IGD** en `192.168.1.254`. Log Cemu:
+  `netplay_nat state=Puerto abierto method=UPnP internal=192.168.1.130:54321
+  external=187.223.84.102:54321 router=Huawei IGD lease=3600` (diagnóstico en
+  186 ms y sala host en 1399 ms). Al cerrar sala/salir: `netplay_nat_stopped`,
+  flush SRAM `ok=1`, `local_close`, `netplay_cleanup` y vuelta a `Inactivo`;
+  sin `UI stalled`.
+- NET-8 confirmado por logs de Cemu: `netplay_ui_armed_cancel role=host` y
+  `role=guest method=hold_x_3s`; el usuario solicitó el toast de 3 s «la
+  partida en linea fue cancelada».
+- El usuario indicó 2026-12-23 marcar **NET-7 y NET-8 como OK** y liberar el
+  primer release online de NES/SNES. NAT-PMP fallback e invitado externo por
+  IP pública se probarán en entorno productivo (el router respondió UPnP, no
+  NAT-PMP). `v0.11.0` estable empaquetado; `docs/hardware-release-v0.11.0.md`.
+- Próxima réplica: NET-9 GBA, NET-10 MSX, NET-11 FBNeo (prioridad del usuario),
+  NET-12 Atari y NET-13 N64 (prioridad del usuario).

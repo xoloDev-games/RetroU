@@ -14,7 +14,8 @@
 - `native/src/rpl_core.*`: adaptador de cores Libretro estáticos; entrada,
   audio, vídeo, SRAM, estados, opciones y API de trucos.
 - `native/src/netplay*`: transporte TCP (`netplay.cpp`), formato/protocolo v6,
-  sesión rollback, identidad/huella, perfil online y persistencia SRAM online.
+  sesión rollback, identidad/huella, perfil online, persistencia SRAM online y
+  Fase 5 NAT (`netplay_nat.{hpp,cpp}`: UPnP IGD/NAT-PMP en hilo propio).
 - `native/src/libretro_cheat_panel.hpp` y `libretro_cheat_catalog.hpp`: panel de
   trucos Libretro y catálogo fijado de libretro-database.
 - `native/src/retrou_data.*`, `retrou_assets.*`, `retrou_bios.*`,

@@ -15,6 +15,38 @@
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
 
+## Fase 5 netplay (UPnP/NAT-PMP) - 2026-12-23
+
+Implementado `native/src/netplay_nat.{hpp,cpp}` (servicio en hilo propio con
+descubrimiento SSDP/UPnP IGD, SOAP y fallback NAT-PMP, renovación y borrado del
+mapeo) y su integración en NES/SNES: clave `upnp=` en `netplay.conf`, toggle en
+Avanzadas, pantalla «Diagnóstico de red» en Partida online, IP pública/puerto
+externo en «Invitar» y logs `netplay_nat`. El servicio del host arranca tras
+`netplay_init()` y se detiene antes de `netplay_cleanup()`; en `__WUT__` no
+llama `socket_lib_init/finish` ni usa `getsockopt(SO_ERROR)`. Prueba host
+`netplay_nat_test` (parsers + mocks loopback) en verde; pendiente validación
+Cemu/Wii U (`NET-7`), sin release nueva ni relay/TURN.
+
+NET-8 (2026-12-23): en la biblioteca, mantener X 3 s con partida online armada
+(host o guest) la cancela y vuelve a modo local; barra de progreso en el banner
+y toast de 3 s «la partida en linea fue cancelada». El toque corto de X sigue
+abriendo opciones de ROM al soltar. Pendiente de validar en Cemu/Wii U.
+
+Fix Cemu Fase 5 (2026-12-23): `netplay_local_ip()` hacia `socket_lib_finish()`
+en Cemu y el servicio NAT fallaba en 0-1 ms (no podia crear sockets UDP).
+`netplay_socket_lib.hpp` centraliza una referencia compartida `acquire/release`
+usada por `netplay_init/cleanup`, `netplay_local_ip` y `netplay_nat`; el
+finish real solo ocurre al liberar la ultima referencia.
+
+Cierre online NES/SNES (2026-12-23): SSDP con `upnp:rootdevice` y unicast a
+gateways encontro el router Huawei IGD; Cemu valido UPnP host
+(`187.223.84.102:54321`, diagnostico, sala y cierre), NET-8 host/guest y la
+sesion SNES v6. El usuario indico marcar NET-7/NET-8 como OK y publicar el
+primer release estable de juego online NES/SNES: `v0.11.0` (NAT-PMP fallback e
+invitado externo quedan para produccion). Proxima replica de netplay por
+prioridad del usuario: FBNeo (NET-11) y N64 (NET-13), ademas de GBA/MSX/Atari
+(NET-9/NET-10/NET-12).
+
 ## Fix congelacion Cemu - 2026-12-23
 
 El host SNES en Cemu se congelaba al vencer el checkpoint de 30 s tras

@@ -100,3 +100,21 @@
 - Auto-retardo: usa `handshake_min_rtt_ms` (menor RTT durante
   `host_handshake_phase`) en vez del ultimo RTT; minimo 3 frames. Evita fijar
   delay=10 por picos de carga/dialogo del guest.
+
+- Fase 5 (`netplay_nat.{hpp,cpp}`): en `__WUT__`/Cemu los sockets se gestionan
+  con `netplay_socket_lib.hpp` (`acquire/release` con contador atomico).
+  `netplay_init/cleanup`, `netplay_local_ip` y el servicio NAT adquieren su
+  referencia; nunca llamar `socket_lib_finish()` directamente (en Cemu desactiva
+  los sockets globales aunque `netplay_local_ip` haya hecho init/finish anidado).
+  `stopNetplay()` detiene (y une el hilo) el servicio antes de
+  `netplay_cleanup()`. No usar `getsockopt(SO_ERROR)` en `__WUT__`; la conexión
+  HTTP se confirma con `getpeername` + `send(fd,"",0)==0`, igual que
+  `netplay.cpp`. La UI no debe bloquearse en `Service::status()` (mutex breve);
+  el sondeo temporal del diagnóstico se detiene al salir de la pantalla 4.
+  Cambiar `Config`/`Status` o claves `upnp=`/`nat=` requiere actualizar
+  `netplay_nat_test.cpp` y la sección Fase 5 de `docs/netplay-validation.md`.
+- Cancelar partida online armada (NET-8): `netplayCancelHoldActive` intercepta
+  X en la biblioteca solo con `netplayArmed` y sin overlays; al soltar antes de
+  3 s reinyecta `VPAD_BUTTON_X` en `navTrigger` para abrir el menú de ROM. No
+  romper ese diferido ni la detección de X en GamePad/Pro/Classic. El toast usa
+  `netplayNoticeBanner`/`netplayNoticeUntil` (3 s) y limpia `netplayUiBanner`.
