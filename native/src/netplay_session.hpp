@@ -84,9 +84,10 @@
 #define NETPLAY_DELAY_ONLY_EARLY_TOLERANCE_US 2000ull
 
 /*
- * Retardo automatico: minimo 2 frames y duracion de frame de referencia.
+ * Retardo automatico: minimo 3 frames (margen para jitter de red/sondeo en
+ * SNES delay-only) y duracion de frame de referencia.
  */
-#define NETPLAY_AUTO_DELAY_MIN 2
+#define NETPLAY_AUTO_DELAY_MIN 3
 #define NETPLAY_FRAME_MS 17
 
 /*

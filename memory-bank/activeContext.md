@@ -22,9 +22,9 @@
   (UI frames 0..22185, alive cada 10 s, sin `UI stalled`), con pausa,
   reanudacion, checkpoints y multiples cambios de perfil/cheats. Cerro Cemu
   directamente (sin salida limpia del juego). NES sin regresion.
-- Observacion: con retardo automatico 2 los logs muestran `waits`/`catchups`
-  crecientes (~1051/1330 en la sesion, RTT 16-34 ms). Si hay micro-tirones,
-  considerar minimo de retardo 3.
+- Retardo automatico minimo subido a 3 frames (`NETPLAY_AUTO_DELAY_MIN = 3`)
+  para reducir los `waits`/`catchups` observados con delay=2 y RTT 16-34 ms.
+  Pendiente de validar en una sesion SNES nueva.
 - `NET-6` marcado ? en PENDIENTES.md. `.context/deps.json` regenerado.
 
 ## Decisiones tecnicas recientes

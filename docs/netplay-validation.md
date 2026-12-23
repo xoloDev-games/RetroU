@@ -563,5 +563,6 @@ Requiere actualizar Cemu y SD al mismo build (v5/v6 incompatibles).
   Wii U con v6) vs NES: sesion SNES larga (~22 000 frames de UI, >6 min) con
   pausa/reanudacion, checkpoints, sync y cambios de perfil/cheats, sin
   `UI stalled` ni congelamiento. Cerro Cemu directamente sin salida limpia del
-  juego. Observacion: con retardo automatico 2 se acumulan `waits`/`catchups`
-  (~1000 en la sesion); si se perciben micro-tirones, subir el minimo a 3.
+  juego. Se observo que con retardo automatico 2 se acumulaban
+  `waits`/`catchups` (~1000 en la sesion) con RTT 16-34 ms; se sube
+  `NETPLAY_AUTO_DELAY_MIN` a 3 frames para dar margen frente al jitter.

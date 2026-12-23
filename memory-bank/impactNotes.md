@@ -95,3 +95,5 @@
 - Watchdog `sub=`: `g_coreSubstage` se actualiza desde hooks de
   `netplay_session`, callbacks de red/checkpoint y `RplCore`. Mantener las
   sub-etapas al tocar estos caminos; ampliar `debugSubstageName` si se anaden.
+- Retardo automatico: `NETPLAY_AUTO_DELAY_MIN` es 3 frames desde 2026-12-23
+  (antes 2); el host calcula `ceil(rtt/17)+1` solo en `host_handshake_phase`.

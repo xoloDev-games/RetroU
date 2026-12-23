@@ -23,8 +23,8 @@ asignacion dinamica de `copySram(std::vector)`. El checkpoint usa ahora
 `copySramTo()` con bufer estatico de 128 KiB y `AsyncSramWriter` reserva
 sus buferes en `start()`. Verificado por el usuario en Cemu host + Wii U
 guest v6 (>6 min sin UI stalled, con pausa/reanudacion y checkpoints);
-NET-6 marcado OK en PENDIENTES.md. Queda como observacion que retardo=2
-acumula waits/catchups; valorar minimo 3 si hay micro-tirones.
+NET-6 marcado OK en PENDIENTES.md. Retardo automatico minimo subido a
+3 frames (2026-12-23) para reducir waits/catchups observados con delay=2.
 
 ## Netplay v6 - 2026-12-22
 
