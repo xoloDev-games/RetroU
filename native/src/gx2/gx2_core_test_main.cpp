@@ -3711,7 +3711,7 @@ core.setPortDevices(n64Devices, slotChannels);
                  " host_mask=" + std::to_string((int)fbneoMultiHostMask) +
                  " guest_mask=" + std::to_string((int)fbneoMultiGuestMask)).c_str());
     };
-    auto fbneoMultiTick = [&](bool paused) {
+    auto fbneoMultiTick = [&](bool paused, bool menuOpen) {
         if (!fbneoMultiActive) return;
         fbneoMulti.update();
         if (fbneoMulti.isHost()) {
@@ -3943,11 +3943,10 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             return;
         }
-        if (paused) return;
         retrou::netplay_room::FrameInputs fi;
         if (!fbneoMulti.popFrame(&fi) || fi.frame != fbneoMultiFrame) return;
         uint16_t ports[4] = {};
-        core.captureNetplayLocalPorts(ports);
+        if (!menuOpen) core.captureNetplayLocalPorts(ports);
         retrou::netplay_room::InputMessage in;
         in.peerId = fbneoMulti.localPeerId();
         in.frame = fbneoMultiFrame + 3;
@@ -6966,7 +6965,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_FBNEO
         if (inGame && fbneoMultiActive) {
             uiStage(UiStage::Core);
-            fbneoMultiTick(coreMenu);
+            fbneoMultiTick(coreMenu && fbneoMulti.isHost(), coreMenu);
         } else
 #endif
         if (inGame && !coreMenu) {
