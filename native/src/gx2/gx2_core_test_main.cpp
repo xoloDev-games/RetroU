@@ -636,6 +636,8 @@ struct NetplayDebugConfig {
     std::string username = "Invitado";
     bool separateSave = true; // host: partida online aparte de la local
     bool natEnabled = true;   // host: intentar UPnP/NAT-PMP al iniciar sala
+    int localSlots = 0;       // FBNeo multi: slots locales del host (0 = auto)
+    int guestSlots = 0;       // FBNeo multi: slots por guest (0 = auto)
     bool autoStart = false;    // depuracion: permite arrancar online sin UI
 };
 
@@ -711,6 +713,10 @@ static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &con
         } else if (key == "upnp" || key == "nat" || key == "nat_traversal") {
             const std::string v = lower(value);
             config.natEnabled = !(v == "0" || v == "false" || v == "no" || v == "off");
+        } else if (key == "local_slots") {
+            config.localSlots = std::max(0, std::min(4, atoi(value.c_str())));
+        } else if (key == "guest_slots") {
+            config.guestSlots = std::max(0, std::min(4, atoi(value.c_str())));
         } else if (key == "auto_start") {
             const std::string v = lower(value);
             config.autoStart = (v == "1" || v == "true" || v == "yes" || v == "on");
@@ -3565,6 +3571,8 @@ core.setPortDevices(n64Devices, slotChannels);
     std::vector<int> fbneoLocalSlots;
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoHostLocal;
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoGuestInputs;
+    std::map<uint32_t, uint8_t> fbneoGuestSeen;
+    bool fbneoResetPending = false;
 
     auto fbneoStopMulti = [&]() {
         if (!fbneoMultiActive) return;
@@ -3586,18 +3594,20 @@ core.setPortDevices(n64Devices, slotChannels);
         int players = 2;
         if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()))
             players = std::max(1, std::min(6, library.roms[activeRom].players));
-        int hostSlots = players >= 6 ? 3 : (players >= 4 ? 2 : 1);
-        int guestSlots = std::min(hostSlots, 6 - hostSlots);
-        fbneoMultiTotalPlayers = hostSlots + guestSlots;
+        int hostSlots = netplayConfig.localSlots > 0 ? netplayConfig.localSlots
+                                                     : (players >= 6 ? 3 : (players >= 4 ? 2 : 1));
+        hostSlots = std::max(1, std::min(4, std::min(hostSlots, std::max(1, players - 1))));
+        int guestSlots = netplayConfig.guestSlots > 0 ? netplayConfig.guestSlots : hostSlots;
+        guestSlots = std::max(1, std::min(4, std::min(guestSlots, players - hostSlots)));
+        fbneoMultiTotalPlayers = players;
         fbneoMultiHostMask = static_cast<uint8_t>((1u << hostSlots) - 1u);
-        fbneoMultiGuestMask = static_cast<uint8_t>(((1u << guestSlots) - 1u) << hostSlots);
-        fbneoLocalSlots.clear();
-        for (int i = 0; i < 6; ++i) {
-            if (netplayConfig.role == "host" ? (fbneoMultiHostMask & (1u << i))
-                                             : (fbneoMultiGuestMask & (1u << i)))
-                fbneoLocalSlots.push_back(i);
-        }
+        fbneoMultiGuestMask = static_cast<uint8_t>((1u << guestSlots) - 1u);
         netplayConfig.role = netplayConfig.role == "guest" ? "guest" : "host";
+        fbneoLocalSlots.clear();
+        if (netplayConfig.role == "host") {
+            for (int i = 0; i < 6; ++i)
+                if (fbneoMultiHostMask & (1u << i)) fbneoLocalSlots.push_back(i);
+        }
         retrou::netplay_multi_session::Config cfg;
         cfg.maxPlayers = fbneoMultiTotalPlayers;
         cfg.localSlotsMask = fbneoMultiHostMask;
@@ -3609,12 +3619,6 @@ core.setPortDevices(n64Devices, slotChannels);
             fbneoMultiSocketAcquired = true;
         }
 #endif
-        if (!host) {
-            uint8_t ip[64];
-            if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size())) {
-                (void)library.roms[activeRom].path;
-            }
-        }
         bool ok = host ? fbneoMulti.startHost(netplayConfig.port, cfg)
                        : fbneoMulti.startGuest(netplayConfig.host, netplayConfig.port, cfg);
         if (!ok) {
@@ -3632,6 +3636,7 @@ core.setPortDevices(n64Devices, slotChannels);
         fbneoMultiFrame = 0;
         fbneoHostLocal.clear();
         fbneoGuestInputs.clear();
+        fbneoGuestSeen.clear();
         bootLog((std::string("fbneo_multi_start role=") + (host ? "host" : "guest") +
                  " total=" + std::to_string(fbneoMultiTotalPlayers) +
                  " host_mask=" + std::to_string((int)fbneoMultiHostMask) +
@@ -3641,34 +3646,49 @@ core.setPortDevices(n64Devices, slotChannels);
         if (!fbneoMultiActive) return;
         fbneoMulti.update();
         if (fbneoMulti.isHost()) {
-            if (!fbneoMultiStarted) {
-                uint8_t peer = 0;
-                retrou::netplay_room::Hello hello;
-                while (fbneoMulti.popHello(&peer, &hello)) {
-                    if (fbneoMulti.hostAssignSlots(peer, fbneoMultiGuestMask)) {
-                        retrou::netplay_room::Welcome w;
-                        w.peerId = peer;
-                        w.slotMask = fbneoMultiGuestMask;
-                        w.players = static_cast<uint8_t>(fbneoMultiTotalPlayers);
-                        w.frame = 0;
-                        fbneoMulti.sendWelcome(peer, w);
-                        const std::string peerName = hello.username[0]
-                                                          ? std::string(hello.username)
-                                                          : std::string("Invitado");
-                        netplayNoticeBanner = "<<" + peerName +
-                                              ">> se ha conectado a la partida";
-                        netplayNoticeUntil = SDL_GetTicks() + 6000;
-                        bootLog(("fbneo_multi_welcome peer=" + std::to_string(peer) +
-                                 " name=" + peerName).c_str());
-                        core.resetGame();
-                        core.setNetplayActive(true);
-                        fbneoMultiStarted = true;
-                        fbneoMultiFrame = 0;
-                        fbneoHostLocal.clear();
-                        fbneoGuestInputs.clear();
-                        break;
+            uint8_t peer = 0;
+            retrou::netplay_room::Hello hello;
+            while (fbneoMulti.popHello(&peer, &hello)) {
+                int perGuest = 0;
+                for (int i = 0; i < 6; ++i)
+                    if (fbneoMultiGuestMask & (1u << i)) ++perGuest;
+                if (perGuest < 1) perGuest = 1;
+                uint8_t slotMask = 0;
+                const auto &own = fbneoMulti.ownership();
+                for (int i = 0; i < fbneoMultiTotalPlayers && perGuest > 0; ++i) {
+                    if (own.owner[i] == retrou::netplay_room::kNoOwner) {
+                        slotMask |= static_cast<uint8_t>(1u << i);
+                        --perGuest;
                     }
                 }
+                if (slotMask == 0 || !fbneoMulti.hostAssignSlots(peer, slotMask)) {
+                    fbneoMulti.sendReject(peer, "Sala llena");
+                    continue;
+                }
+                retrou::netplay_room::Welcome w;
+                w.peerId = peer;
+                w.slotMask = slotMask;
+                w.players = static_cast<uint8_t>(fbneoMultiTotalPlayers);
+                w.frame = 0;
+                fbneoMulti.sendWelcome(peer, w);
+                const std::string peerName = hello.username[0]
+                                                  ? std::string(hello.username)
+                                                  : std::string("Invitado");
+                netplayNoticeBanner = "<<" + peerName +
+                                      ">> se ha conectado a la partida";
+                netplayNoticeUntil = SDL_GetTicks() + 6000;
+                bootLog(("fbneo_multi_welcome peer=" + std::to_string(peer) +
+                         " name=" + peerName + " slotmask=" +
+                         std::to_string((int)slotMask)).c_str());
+                /* Cualquier guest nuevo reinicia a todos al frame 0 (hot-join coordinado). */
+                if (fbneoMultiStarted) fbneoMulti.broadcastReset();
+                core.resetGame();
+                core.setNetplayActive(true);
+                fbneoMultiStarted = true;
+                fbneoMultiFrame = 0;
+                fbneoHostLocal.clear();
+                fbneoGuestInputs.clear();
+                fbneoGuestSeen.clear();
             }
             if (!fbneoMultiStarted) {
                 /* Host sigue jugando en solo mientras espera invitado. */
@@ -3677,9 +3697,13 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             retrou::netplay_room::InputMessage gi;
             while (fbneoMulti.popPeerInput(&gi)) {
-                std::array<uint16_t, 6> arr{};
-                for (int i = 0; i < 6; ++i) arr[i] = gi.slots[i].buttons;
-                fbneoGuestInputs[gi.frame] = arr;
+                auto &arr = fbneoGuestInputs[gi.frame];
+                for (int i = 0; i < 6; ++i) {
+                    if (fbneoMulti.ownership().owner[i] == gi.peerId &&
+                        (gi.slotMask & (1u << i)))
+                        arr[i] = gi.slots[i].buttons;
+                }
+                fbneoGuestSeen[gi.frame] |= static_cast<uint8_t>(1u << gi.peerId);
             }
             /* Captura local para frame+3 (delay 3). */
             uint16_t ports[4] = {};
@@ -3688,9 +3712,15 @@ core.setPortDevices(n64Devices, slotChannels);
             for (size_t i = 0; i < fbneoLocalSlots.size() && i < 4; ++i)
                 future[fbneoLocalSlots[i]] = ports[i];
             fbneoHostLocal[fbneoMultiFrame + 3] = future;
-            /* Para F<3 no hay input; F>=3 exige entrada remota. */
-            if (fbneoMultiFrame >= 3 && fbneoGuestInputs.find(fbneoMultiFrame) == fbneoGuestInputs.end())
-                return;
+            /* Para F<3 no hay input; F>=3 exige entrada de todos los guests activos. */
+            if (fbneoMultiFrame >= 3) {
+                uint8_t needed = 0;
+                for (int p = 1; p <= 5; ++p)
+                    if (fbneoMulti.ownership().ownedCount(p) > 0)
+                        needed |= static_cast<uint8_t>(1u << p);
+                if ((fbneoGuestSeen[fbneoMultiFrame] & needed) != needed)
+                    return;
+            }
             uint16_t buttons[6] = {};
             auto hit = fbneoHostLocal.find(fbneoMultiFrame);
             if (hit != fbneoHostLocal.end()) {
@@ -3711,8 +3741,17 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         /* Guest */
+        if (fbneoMulti.popReset()) {
+            core.resetGame();
+            fbneoMultiFrame = 0;
+            fbneoGuestInputs.clear();
+            fbneoGuestSeen.clear();
+        }
         if (!fbneoMultiStarted) {
             if (fbneoMulti.localPeerId() != 0 && fbneoMulti.slotMask() != 0) {
+                fbneoLocalSlots.clear();
+                for (int i = 0; i < 6; ++i)
+                    if (fbneoMulti.slotMask() & (1u << i)) fbneoLocalSlots.push_back(i);
                 core.resetGame();
                 core.setNetplayActive(true);
                 fbneoMultiStarted = true;

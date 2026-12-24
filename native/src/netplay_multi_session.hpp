@@ -54,6 +54,8 @@ public:
     bool sendWelcome(uint8_t peer, const netplay_room::Welcome &welcome);
     bool sendReject(uint8_t peer, const char *reason);
     bool popReject(std::string *reason);
+    bool broadcastReset();
+    bool popReset();
 
 private:
     MultiTransport transport_;
@@ -68,6 +70,7 @@ private:
     std::deque<netplay_room::InputMessage> inputs_;
     std::deque<netplay_room::FrameInputs> frames_;
     std::deque<std::string> rejects_;
+    std::deque<uint8_t> resets_;
 };
 
 } /* namespace netplay_multi_session */

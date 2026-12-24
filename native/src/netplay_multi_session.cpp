@@ -14,6 +14,7 @@ constexpr uint8_t kWireWelcome = static_cast<uint8_t>(MsgType::Welcome);
 constexpr uint8_t kWireReject = static_cast<uint8_t>(MsgType::Reject);
 constexpr uint8_t kWireInput = static_cast<uint8_t>(MsgType::Input);
 constexpr uint8_t kWireFrame = static_cast<uint8_t>(MsgType::Frame);
+constexpr uint8_t kWireReset = static_cast<uint8_t>(MsgType::Reset);
 
 std::vector<uint8_t> wrap(uint8_t type, const uint8_t *data, size_t len)
 {
@@ -68,6 +69,7 @@ void Session::stop()
     inputs_.clear();
     frames_.clear();
     rejects_.clear();
+    resets_.clear();
     own_.clear();
     peerId_ = 0;
     slotMask_ = 0;
@@ -107,6 +109,8 @@ void Session::update()
         } else if (type == kWireFrame && !host_) {
             FrameInputs f;
             if (decodeFrameInputs(body, len, &f)) frames_.push_back(f);
+        } else if (type == kWireReset && !host_) {
+            resets_.push_back(msg.peerId);
         }
     }
 }
@@ -189,6 +193,21 @@ bool Session::popReject(std::string *reason)
     if (!reason || rejects_.empty()) return false;
     *reason = rejects_.front();
     rejects_.pop_front();
+    return true;
+}
+
+bool Session::broadcastReset()
+{
+    if (!host_) return false;
+    const uint8_t zero = 0;
+    const auto msg = wrap(kWireReset, &zero, 0);
+    return transport_.broadcast(msg.data(), msg.size());
+}
+
+bool Session::popReset()
+{
+    if (resets_.empty()) return false;
+    resets_.pop_front();
     return true;
 }
 

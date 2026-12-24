@@ -76,7 +76,8 @@ enum class MsgType : uint8_t {
     Frame = 9,      /* host -> todos: FrameInputs combinado */
     Pause = 10,     /* host -> todos: pausa/reanudacion */
     Kick = 11,      /* host -> guest: expulsado */
-    Close = 12      /* cualquiera: cierre */
+    Close = 12,     /* cualquiera: cierre */
+    Reset = 13      /* host -> todos: reiniciar partida y volver a frame 0 */
 };
 
 struct Hello {
