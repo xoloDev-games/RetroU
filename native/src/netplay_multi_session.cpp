@@ -344,6 +344,9 @@ bool Session::popRemap(uint8_t owners[6])
     if (!owners || remaps_.empty()) return false;
     std::memcpy(owners, remaps_.front().data(), 6);
     remaps_.pop_front();
+    slotMask_ = 0;
+    for (int i = 0; i < kMaxPlayers; ++i)
+        if (owners[i] == peerId_) slotMask_ |= static_cast<uint8_t>(1u << i);
     return true;
 }
 
