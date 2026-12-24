@@ -619,10 +619,14 @@ void RplCore::pollInput()
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
         analog_states_ = {};
 #endif
-        const int local_port = netplay_host_ ? 0 : 1;
-        const int remote_port = netplay_host_ ? 1 : 0;
-        if (local_port >= 0 && local_port < 4) input_states_[local_port] = netplay_local_buttons_;
-        if (remote_port >= 0 && remote_port < 4) input_states_[remote_port] = netplay_remote_buttons_;
+        if (netplay_slot_mode_) {
+            for (int p = 0; p < 6; ++p) input_states_[p] = netplay_slot_buttons_[p];
+        } else {
+            const int local_port = netplay_host_ ? 0 : 1;
+            const int remote_port = netplay_host_ ? 1 : 0;
+            if (local_port >= 0 && local_port < 4) input_states_[local_port] = netplay_local_buttons_;
+            if (remote_port >= 0 && remote_port < 4) input_states_[remote_port] = netplay_remote_buttons_;
+        }
         input_state_ = input_states_[0];
         return;
     }
@@ -762,7 +766,7 @@ void RplCore::pollInput()
 int16_t RplCore::inputStateCallback(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     (void)index;
-    if (!instance_ || port >= 4 ||
+    if (!instance_ || port >= 6 ||
         (!instance_->input_enabled_ &&
          !(instance_->netplay_active_ && instance_->netplay_injected_))) {
         return 0;
@@ -803,6 +807,16 @@ netplay_input RplCore::captureNetplayInput()
     return input;
 }
 
+int RplCore::captureNetplayLocalPorts(uint16_t out[4])
+{
+    if (!out) return 0;
+    netplay_sampling_ = true;
+    pollInput();
+    netplay_sampling_ = false;
+    for (int i = 0; i < 4; ++i) out[i] = input_states_[i];
+    return 4;
+}
+
 void RplCore::setNetplayInput(const netplay_input *local, const netplay_input *remote,
                               bool repeating)
 {
@@ -810,6 +824,15 @@ void RplCore::setNetplayInput(const netplay_input *local, const netplay_input *r
     netplay_remote_buttons_ = remote ? remote->buttons : 0;
     netplay_injected_ = true;
     netplay_repeating_ = repeating;
+    netplay_slot_mode_ = false;
+}
+
+void RplCore::setNetplaySlotButtons(const uint16_t buttons[6])
+{
+    for (int i = 0; i < 6; ++i) netplay_slot_buttons_[i] = buttons ? buttons[i] : 0;
+    netplay_injected_ = true;
+    netplay_repeating_ = false;
+    netplay_slot_mode_ = true;
 }
 
 size_t RplCore::netplaySerializeSize() const

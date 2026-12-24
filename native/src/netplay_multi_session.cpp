@@ -85,7 +85,7 @@ void Session::update()
         const size_t len = msg.payload.size() - 1;
         if (type == kWireHello && host_) {
             Hello h;
-            if (decodeHello(body, len, &h)) hellos_.push_back(h);
+            if (decodeHello(body, len, &h)) hellos_.push_back({msg.peerId, h});
         } else if (type == kWireWelcome && !host_) {
             Welcome w;
             if (decodeWelcome(body, len, &w)) {
@@ -150,10 +150,11 @@ bool Session::popFrame(FrameInputs *out)
     return true;
 }
 
-bool Session::popHello(Hello *out)
+bool Session::popHello(uint8_t *peerId, Hello *out)
 {
     if (!out || hellos_.empty()) return false;
-    *out = hellos_.front();
+    if (peerId) *peerId = hellos_.front().peerId;
+    *out = hellos_.front().hello;
     hellos_.pop_front();
     return true;
 }

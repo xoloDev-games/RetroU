@@ -121,8 +121,10 @@ public:
     void setNetplayHost(bool host) { netplay_host_ = host; }
     void setDebugStageHook(void (*hook)(unsigned)) { debug_stage_hook_ = hook; }
     netplay_input captureNetplayInput();
+    int captureNetplayLocalPorts(uint16_t out[4]);
     void setNetplayInput(const netplay_input *local, const netplay_input *remote,
                          bool repeating);
+    void setNetplaySlotButtons(const uint16_t buttons[6]);
     size_t netplaySerializeSize() const;
     bool netplaySerialize(void *data, size_t size);
     bool netplayUnserialize(const void *data, size_t size);
@@ -299,17 +301,19 @@ private:
     SDL_GameController *controller_ = nullptr;
     std::array<SDL_GameController *, 4> controllers_ = {nullptr, nullptr, nullptr, nullptr};
     uint16_t input_state_ = 0;
-    std::array<uint16_t, 4> input_states_{};
+    std::array<uint16_t, 6> input_states_{};
     bool netplay_active_ = false;
     bool netplay_host_ = true;
     bool netplay_injected_ = false;
     bool netplay_sampling_ = false;
     bool netplay_repeating_ = false;
+    bool netplay_slot_mode_ = false;
     void (*debug_stage_hook_)(unsigned) = nullptr;
     uint16_t netplay_local_buttons_ = 0;
     uint16_t netplay_remote_buttons_ = 0;
+    std::array<uint16_t, 6> netplay_slot_buttons_{};
 #if defined(RETROU_ATARI2600) || defined(RETROU_FBNEO)
-    std::array<std::array<int16_t, 4>, 4> analog_states_{};
+    std::array<std::array<int16_t, 4>, 6> analog_states_{};
 #endif
     bool input_diag_pending_ = true;
     int control_profile_ = 0;

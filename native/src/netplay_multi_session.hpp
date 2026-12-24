@@ -49,7 +49,7 @@ public:
     bool sendLocalInput(const netplay_room::InputMessage &in);
     bool broadcastFrame(const netplay_room::FrameInputs &frame);
     bool popFrame(netplay_room::FrameInputs *out);
-    bool popHello(netplay_room::Hello *out);
+    bool popHello(uint8_t *peerId, netplay_room::Hello *out);
     bool popPeerInput(netplay_room::InputMessage *out);
     bool sendWelcome(uint8_t peer, const netplay_room::Welcome &welcome);
     bool sendReject(uint8_t peer, const char *reason);
@@ -62,7 +62,8 @@ private:
     uint8_t peerId_ = 0;
     uint8_t slotMask_ = 0;
     netplay_room::Ownership own_;
-    std::deque<netplay_room::Hello> hellos_;
+    struct PeerHello { uint8_t peerId; netplay_room::Hello hello; };
+    std::deque<PeerHello> hellos_;
     std::deque<netplay_room::Welcome> welcomes_;
     std::deque<netplay_room::InputMessage> inputs_;
     std::deque<netplay_room::FrameInputs> frames_;
