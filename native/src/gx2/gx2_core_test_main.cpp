@@ -3637,6 +3637,7 @@ core.setPortDevices(n64Devices, slotChannels);
         return true;
     };
     bool fbneoHostSyncing = false;
+    bool fbneoReturnToLibrary = false;
     uint32_t fbneoSeedFrame = 0;
     uint8_t fbneoHostSyncPeer = 0;
     bool fbneoHostSyncStartSent = false;
@@ -3908,6 +3909,7 @@ core.setPortDevices(n64Devices, slotChannels);
             netplayErrorUntil = SDL_GetTicks() + 8000;
             bootLog(("fbneo_multi_rejected reason=" + rejectReason).c_str());
             fbneoStopMulti();
+            fbneoReturnToLibrary = true;
             return;
         }
         uint32_t gotFrame = 0;
@@ -6966,6 +6968,18 @@ core.setPortDevices(n64Devices, slotChannels);
         if (inGame && fbneoMultiActive) {
             uiStage(UiStage::Core);
             fbneoMultiTick(coreMenu && fbneoMulti.isHost(), coreMenu);
+            if (fbneoReturnToLibrary) {
+                fbneoReturnToLibrary = false;
+                fbneoStopMulti();
+                core.unloadGame();
+                inGame = false;
+                coreMenu = false;
+                activeRom = -1;
+                restoreGlobalControls();
+                OSEnableHomeButtonMenu(TRUE);
+                waitingRelease = false;
+                bootLog("fbneo_multi_return_library");
+            }
         } else
 #endif
         if (inGame && !coreMenu) {
