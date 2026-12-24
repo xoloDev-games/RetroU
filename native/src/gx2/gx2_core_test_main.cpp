@@ -4202,21 +4202,37 @@ core.setPortDevices(n64Devices, slotChannels);
         const bool npHostRoom = netplayActive && netplaySessionActive && npMenuHost;
         const bool npGuestRoom = netplayActive && netplaySessionActive &&
                                  !npMenuHost && netplaySession.ever_connected;
-        if (npHostRoom || npGuestRoom) items.push_back(CoreMenuItem::Invite);
+        bool multiHostRoom = false, multiGuestRoom = false;
+#ifdef RETROU_FBNEO
+        multiHostRoom = fbneoMultiActive && fbneoMulti.isHost();
+        multiGuestRoom = fbneoMultiActive && !fbneoMulti.isHost() &&
+                         fbneoMulti.localPeerId() != 0;
+#endif
+        if (npHostRoom || npGuestRoom || multiHostRoom || multiGuestRoom)
+            items.push_back(CoreMenuItem::Invite);
+#endif
+#ifdef RETROU_FBNEO
+        if (!fbneoMultiActive) {
 #endif
         items.push_back(CoreMenuItem::Save);
         items.push_back(CoreMenuItem::Load);
+#ifdef RETROU_FBNEO
+        }
+#endif
         items.push_back(CoreMenuItem::Settings);
 #ifndef RETROU_N64_ENGINE
         items.push_back(CoreMenuItem::Cheats);
 #endif
+#ifdef RETROU_FBNEO
+        if (!fbneoMultiActive)
+#endif
         items.push_back(CoreMenuItem::Restart);
 #ifdef RETROU_NETPLAY
-        if (npHostRoom && netplaySession.ever_connected &&
-            !netplaySession.host_handshake_phase)
+        if ((npHostRoom && netplaySession.ever_connected &&
+             !netplaySession.host_handshake_phase) || multiHostRoom)
             items.push_back(CoreMenuItem::Kick);
-        if (npHostRoom) items.push_back(CoreMenuItem::CloseRoom);
-        else if (npGuestRoom) items.push_back(CoreMenuItem::LeaveRoom);
+        if (npHostRoom || multiHostRoom) items.push_back(CoreMenuItem::CloseRoom);
+        else if (npGuestRoom || multiGuestRoom) items.push_back(CoreMenuItem::LeaveRoom);
 #endif
         items.push_back(CoreMenuItem::ExitGame);
         items.push_back(CoreMenuItem::CloseApp);
@@ -5913,6 +5929,17 @@ core.setPortDevices(n64Devices, slotChannels);
                             netplayInviteOpen = true;
                         } else if (selectedItem == CoreMenuItem::Kick) {
                             bootLog("netplay_menu_kick");
+#ifdef RETROU_FBNEO
+                            if (fbneoMultiActive) {
+                                fbneoMulti.sendReject(1, "Expulsado por el host");
+                                fbneoPeerKnown[1] = false;
+                                fbneoPeerPorts[1] = 0;
+                                uint8_t dummy = 0;
+                                if (fbneoRebalance(-1, &dummy))
+                                    fbneoMulti.broadcastRemap(fbneoOwners);
+                                bootLog("fbneo_multi_kick peer=1");
+                            } else
+#endif
                             kickHostGuest();
                             coreMenu = false;
                             slotMode = 0;
