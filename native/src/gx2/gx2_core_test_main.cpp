@@ -20,6 +20,7 @@
 #include "netplay_persistence.hpp"
 #include "netplay_nat.hpp"
 #include "netplay_multi_session.hpp"
+#include "netplay_socket_lib.hpp"
 #include <functional>
 #include <map>
 #endif
@@ -3555,6 +3556,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_FBNEO
     retrou::netplay_multi_session::Session fbneoMulti;
     bool fbneoMultiActive = false;
+    bool fbneoMultiSocketAcquired = false;
     bool fbneoMultiStarted = false;
     uint32_t fbneoMultiFrame = 0;
     int fbneoMultiTotalPlayers = 2;
@@ -3567,6 +3569,12 @@ core.setPortDevices(n64Devices, slotChannels);
     auto fbneoStopMulti = [&]() {
         if (!fbneoMultiActive) return;
         fbneoMulti.stop();
+#ifdef __WUT__
+        if (fbneoMultiSocketAcquired) {
+            fbneoMultiSocketAcquired = false;
+            retrou::netplay_socket_lib::release();
+        }
+#endif
         fbneoMultiActive = false;
         fbneoMultiStarted = false;
         core.setNetplayActive(false);
@@ -3595,9 +3603,27 @@ core.setPortDevices(n64Devices, slotChannels);
         cfg.localSlotsMask = fbneoMultiHostMask;
         cfg.username = normalizeNetplayUsername(netplayConfig.username);
         const bool host = netplayConfig.role != "guest";
+#ifdef __WUT__
+        if (!fbneoMultiSocketAcquired) {
+            retrou::netplay_socket_lib::acquire();
+            fbneoMultiSocketAcquired = true;
+        }
+#endif
+        if (!host) {
+            uint8_t ip[64];
+            if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size())) {
+                (void)library.roms[activeRom].path;
+            }
+        }
         bool ok = host ? fbneoMulti.startHost(netplayConfig.port, cfg)
                        : fbneoMulti.startGuest(netplayConfig.host, netplayConfig.port, cfg);
         if (!ok) {
+#ifdef __WUT__
+            if (fbneoMultiSocketAcquired) {
+                fbneoMultiSocketAcquired = false;
+                retrou::netplay_socket_lib::release();
+            }
+#endif
             bootLog("fbneo_multi_start_failed");
             return;
         }
