@@ -6740,6 +6740,8 @@ core.setPortDevices(n64Devices, slotChannels);
                         rebuildVisible();
                     } else if (sidebarIndex == 3) {
                         favoritesOnly = !favoritesOnly;
+                        focused = 0;
+                        scroll = 0;
                         rebuildVisible();
                     }
                 }
@@ -6861,10 +6863,10 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
                     } else if (viewMode == 1 &&
                                (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT))) {
-                        const int selectedRow = std::max(0, std::min(4, focused - scroll));
                         const int pageStep = (navTrigger & VPAD_BUTTON_RIGHT) ? 5 : -5;
-                        scroll = std::max(0, std::min(std::max(0, rc - 5), scroll + pageStep));
-                        focused = std::max(0, std::min(rc - 1, scroll + selectedRow));
+                        focused = std::max(0, std::min(rc - 1, focused + pageStep));
+                        const int row = std::max(0, std::min(4, focused - scroll));
+                        scroll = std::max(0, std::min(std::max(0, rc - 5), focused - row));
                         navBlip();
                     } else if (navTrigger & VPAD_BUTTON_RIGHT) {
                         focused = (focused + 1) % rc;
@@ -7818,7 +7820,11 @@ core.setPortDevices(n64Devices, slotChannels);
                     drawRoundRect(x, y, cardW, cardH, 12.0f, cardPanel);
                     drawRect(x, y, cardW, 12.0f, cardPanel);
                     if (showCovers) {
-                        drawTextureCover(getCover(romIndex), x + 2.0f, y + 2.0f, cardW - 4.0f, coverH - 2.0f);
+    #ifdef RETROU_FBNEO
+                    drawTextureContain(getCover(romIndex), x + 2.0f, y + 2.0f, cardW - 4.0f, coverH - 2.0f);
+#else
+                    drawTextureCover(getCover(romIndex), x + 2.0f, y + 2.0f, cardW - 4.0f, coverH - 2.0f);
+#endif
                     }
                     drawRoundRect(x + 2.0f, y + coverH, cardW - 4.0f, cardH - coverH - 2.0f, 10.0f, cardFooter);
                     text::drawText(getTitle(romIndex).c_str(),
@@ -7863,7 +7869,11 @@ core.setPortDevices(n64Devices, slotChannels);
                 if (showCovers) {
                     if (horizontalCover)
                         drawTextureContain(getCover(selected), 60.0f, 215.0f, 389.0f, 270.0f);
+#if defined(RETROU_FBNEO)
+                    else drawTextureContain(getCover(selected), 75.0f, 150.0f, 355.0f, 430.0f);
+#else
                     else drawTextureCover(getCover(selected), 75.0f, 160.0f, 355.0f, 380.0f);
+#endif
                 }
                 if (library.roms[selected].favorite)
                     drawStar(441.0f, horizontalCover ? 231.0f : 161.0f, 12.0f, 5.0f, gold);
@@ -7895,12 +7905,20 @@ core.setPortDevices(n64Devices, slotChannels);
                 const float rightX = wideCarousel ? 970.0f : 1010.0f;
                 if (focused > 0 && showCovers) {
                     const Texture cover = getCover(visible[focused - 1]);
-                    if (nesCarousel || wideCarousel) drawTextureContain(cover, sideX, sideY, sideW, sideH);
+                    if (nesCarousel || wideCarousel
+#ifdef RETROU_FBNEO
+                        || true
+#endif
+                    ) drawTextureContain(cover, sideX, sideY, sideW, sideH);
                     else drawTextureCover(cover, sideX, sideY, sideW, sideH);
                 }
                 if (focused + 1 < count && showCovers) {
                     const Texture cover = getCover(visible[focused + 1]);
-                    if (nesCarousel || wideCarousel) drawTextureContain(cover, rightX, sideY, sideW, sideH);
+                    if (nesCarousel || wideCarousel
+#ifdef RETROU_FBNEO
+                        || true
+#endif
+                    ) drawTextureContain(cover, rightX, sideY, sideW, sideH);
                     else drawTextureCover(cover, rightX, sideY, sideW, sideH);
                 }
                 drawRoundRect(295.0f, 130.0f, 690.0f, 450.0f, 20.0f, panel);
@@ -7908,9 +7926,14 @@ core.setPortDevices(n64Devices, slotChannels);
                     const Texture cover = getCover(visible[focused]);
                     if (nesCarousel)
                         drawTextureContain(cover, 438.0f, 143.0f, 404.0f, 424.0f);
+#ifdef RETROU_FBNEO
+                    else
+                        drawTextureContain(cover, 308.0f, 143.0f, 664.0f, 424.0f);
+#else
                     else if (wideCarousel)
                         drawTextureContain(cover, 308.0f, 143.0f, 664.0f, 424.0f);
                     else drawTextureCover(cover, 308.0f, 143.0f, 664.0f, 424.0f);
+#endif
                 }
                 if (library.roms[visible[focused]].favorite)
                     drawStar(950.0f, 162.0f, 13.0f, 5.5f, gold);
