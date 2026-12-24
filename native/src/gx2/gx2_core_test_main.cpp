@@ -3637,6 +3637,7 @@ core.setPortDevices(n64Devices, slotChannels);
         return true;
     };
     bool fbneoHostSyncing = false;
+    uint32_t fbneoSeedFrame = 0;
     uint8_t fbneoHostSyncPeer = 0;
     bool fbneoHostSyncStartSent = false;
     std::vector<uint8_t> fbneoHostSyncData;
@@ -3750,8 +3751,10 @@ core.setPortDevices(n64Devices, slotChannels);
                 /* Hot-join sin reiniciar: capturar estado actual y enviarlo al guest. */
                 fbneoHostSyncPeer = peer;
                 fbneoHostSyncStartSent = false;
+                fbneoSeedFrame = 0;
                 fbneoHostSyncOffset = 0;
                 fbneoHostSyncData.clear();
+                core.setNetplayActive(true);
                 const size_t stateSize = core.netplaySerializeSize();
                 fbneoHostSyncData.resize(stateSize);
                 if (stateSize == 0 || !core.netplaySerialize(fbneoHostSyncData.data(), stateSize)) {
@@ -3781,6 +3784,22 @@ core.setPortDevices(n64Devices, slotChannels);
                 }
                 if (fbneoHostSyncOffset >= fbneoHostSyncData.size()) {
                     fbneoMulti.sendStateEnd(fbneoHostSyncPeer);
+                }
+                fbneoSeedFrame++;
+                if (fbneoSeedFrame > 600u) {
+                    bootLog("fbneo_multi_sync_timeout");
+                    fbneoMulti.sendReject(fbneoHostSyncPeer, "Timeout sincronizacion");
+                    fbneoHostSyncing = false;
+                    fbneoHostSyncData.clear();
+                    fbneoSeedFrame = 0;
+                    bool anySlots = false;
+                    for (int i = 0; i < 6; ++i)
+                        if (fbneoOwners[i] != 0xFF && fbneoOwners[i] != 0) anySlots = true;
+                    if (!anySlots) {
+                        fbneoMultiStarted = false;
+                        core.setNetplayActive(false);
+                    }
+                    return;
                 }
                 uint8_t readyPeer = 0;
                 while (fbneoMulti.popReady(&readyPeer)) {
@@ -3894,14 +3913,17 @@ core.setPortDevices(n64Devices, slotChannels);
         uint32_t gotFrame = 0;
         std::vector<uint8_t> gotState;
         if (!fbneoMultiStarted && fbneoMulti.popReceivedState(&gotFrame, &gotState)) {
+            /* Mismo contexto netplay que el host para que serialize_size coincida. */
+            core.setNetplayActive(true);
             if (!core.netplayUnserialize(gotState.data(), gotState.size())) {
-                bootLog("fbneo_multi_state_apply_failed");
+                bootLog(("fbneo_multi_state_apply_failed size=" +
+                         std::to_string(gotState.size())).c_str());
+                fbneoStopMulti();
                 return;
             }
             fbneoLocalSlots.clear();
             for (int i = 0; i < 6; ++i)
                 if (fbneoMulti.slotMask() & (1u << i)) fbneoLocalSlots.push_back(i);
-            core.setNetplayActive(true);
             fbneoMultiStarted = true;
             fbneoMultiFrame = gotFrame;
             fbneoGuestInputs.clear();
