@@ -2662,6 +2662,7 @@ int main()
         alphaFilter = next;
         favoritesOnly = alphaFilter == 1;
         focused = 0;
+        scroll = 0;
         rebuildVisible();
     };
 
@@ -6860,10 +6861,10 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
                     } else if (viewMode == 1 &&
                                (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT))) {
-                        const int selectedRow = focused - scroll;
+                        const int selectedRow = std::max(0, std::min(4, focused - scroll));
                         const int pageStep = (navTrigger & VPAD_BUTTON_RIGHT) ? 5 : -5;
                         scroll = std::max(0, std::min(std::max(0, rc - 5), scroll + pageStep));
-                        focused = std::min(rc - 1, scroll + selectedRow);
+                        focused = std::max(0, std::min(rc - 1, scroll + selectedRow));
                         navBlip();
                     } else if (navTrigger & VPAD_BUTTON_RIGHT) {
                         focused = (focused + 1) % rc;
@@ -6871,10 +6872,10 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else if (navTrigger & VPAD_BUTTON_LEFT) {
                         focused = (focused + rc - 1) % rc;
                         navBlip();
-                    } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                    } else if (viewMode != 2 && (navTrigger & VPAD_BUTTON_DOWN)) {
                         focused = std::min(rc - 1, focused + (viewMode == 0 ? columns : 1));
                         navBlip();
-                    } else if (navTrigger & VPAD_BUTTON_UP) {
+                    } else if (viewMode != 2 && (navTrigger & VPAD_BUTTON_UP)) {
                         focused = std::max(0, focused - (viewMode == 0 ? columns : 1));
                         navBlip();
                     }
