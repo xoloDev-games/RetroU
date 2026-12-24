@@ -3665,7 +3665,11 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                 }
             }
-            if (!fbneoMultiStarted) return;
+            if (!fbneoMultiStarted) {
+                /* Host sigue jugando en solo mientras espera invitado. */
+                core.runFrame();
+                return;
+            }
             retrou::netplay_room::InputMessage gi;
             while (fbneoMulti.popPeerInput(&gi)) {
                 std::array<uint16_t, 6> arr{};
@@ -3710,6 +3714,9 @@ core.setPortDevices(n64Devices, slotChannels);
                 fbneoMultiFrame = 0;
                 bootLog(("fbneo_multi_guest_ready slotmask=" +
                          std::to_string((int)fbneoMulti.slotMask())).c_str());
+            } else {
+                /* Guest sigue en solo mientras conecta; se reinicia al entrar. */
+                core.runFrame();
             }
             return;
         }
