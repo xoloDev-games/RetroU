@@ -3775,7 +3775,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         return;
                     fbneoHostSyncStartSent = true;
                 }
-                for (int n = 0; n < 8 && fbneoHostSyncOffset < fbneoHostSyncData.size(); ++n) {
+                for (int n = 0; n < 2 && fbneoHostSyncOffset < fbneoHostSyncData.size(); ++n) {
                     const size_t chunk = std::min<size_t>(1024, fbneoHostSyncData.size() - fbneoHostSyncOffset);
                     if (!fbneoMulti.sendStateChunk(fbneoHostSyncPeer, (uint32_t)fbneoHostSyncOffset,
                                                    fbneoHostSyncData.data() + fbneoHostSyncOffset, chunk))
@@ -3786,7 +3786,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     fbneoMulti.sendStateEnd(fbneoHostSyncPeer);
                 }
                 fbneoSeedFrame++;
-                if (fbneoSeedFrame > 600u) {
+                if (fbneoSeedFrame > 1200u) {
                     bootLog("fbneo_multi_sync_timeout");
                     fbneoMulti.sendReject(fbneoHostSyncPeer, "Timeout sincronizacion");
                     fbneoHostSyncing = false;

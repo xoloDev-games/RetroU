@@ -300,7 +300,7 @@ void MultiTransport::serviceConn(Conn &c)
                            reinterpret_cast<char *>(buf), sizeof(buf), 0);
         if (n > 0) {
             c.rx.insert(c.rx.end(), buf, buf + n);
-            if (c.rx.size() > (kMaxPayload + 4) * 8) {
+            if (c.rx.size() > (kMaxPayload + 4) * 128) {
                 closeConn(c);
                 return;
             }
