@@ -392,6 +392,12 @@ set(NES_NETPLAY_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_nat.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_nat.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_socket_lib.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_room.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_room.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_multi_transport.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_multi_transport.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_multi_session.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/netplay_multi_session.cpp"
 )
 target_sources(retrou_nes PRIVATE ${NES_NETPLAY_SOURCES})
 add_static_retrou(retrou_snes snes "SNES" "RetroSNES U" "${SNES9X_CORE}")
