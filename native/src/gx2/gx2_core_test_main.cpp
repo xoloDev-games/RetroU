@@ -3639,6 +3639,17 @@ core.setPortDevices(n64Devices, slotChannels);
     };
     bool fbneoHostSyncing = false;
     bool fbneoReturnToLibrary = false;
+    std::string fbneoPeerNames[6];
+    bool fbneoKickMenuOpen = false;
+    int fbneoKickIndex = 0;
+    auto fbneoKickPeers = [&]() {
+        std::vector<uint8_t> out;
+        for (uint8_t p = 1; p <= 5; ++p) {
+            if (fbneoPeerKnown[p] || fbneoMulti.ownership().ownedCount(p) > 0)
+                out.push_back(p);
+        }
+        return out;
+    };
     uint32_t fbneoSeedFrame = 0;
     uint8_t fbneoHostSyncPeer = 0;
     bool fbneoHostSyncStartSent = false;
@@ -3656,6 +3667,8 @@ core.setPortDevices(n64Devices, slotChannels);
 #endif
         fbneoMultiActive = false;
         fbneoMultiStarted = false;
+        fbneoKickMenuOpen = false;
+        for (int i = 0; i < 6; ++i) fbneoPeerNames[i].clear();
         core.setNetplayActive(false);
         netplayLocalIp.clear();
         bootLog("fbneo_multi_stopped");
@@ -3744,6 +3757,7 @@ core.setPortDevices(n64Devices, slotChannels);
                 const std::string peerName = hello.username[0]
                                                   ? std::string(hello.username)
                                                   : std::string("Invitado");
+                fbneoPeerNames[peer] = peerName;
                 netplayNoticeBanner = "<<" + peerName +
                                       ">> se ha conectado a la partida";
                 netplayNoticeUntil = SDL_GetTicks() + 6000;
@@ -5312,6 +5326,32 @@ core.setPortDevices(n64Devices, slotChannels);
         if (vpadError == VPAD_READ_SUCCESS || !proChannels.empty()) {
 #ifdef RETROU_NETPLAY
             bool netplayInputConsumed = false;
+#ifdef RETROU_FBNEO
+            if (fbneoKickMenuOpen) {
+                netplayInputConsumed = true;
+                const auto peers = fbneoKickPeers();
+                if (navTrigger & (VPAD_BUTTON_A | VPAD_BUTTON_B)) {
+                    if (navTrigger & VPAD_BUTTON_B || peers.empty()) {
+                        fbneoKickMenuOpen = false;
+                    } else {
+                        const uint8_t target = peers[std::min<size_t>(fbneoKickIndex, peers.size() - 1)];
+                        fbneoMulti.sendReject(target, "Expulsado por el host");
+                        fbneoPeerKnown[target] = false;
+                        fbneoPeerPorts[target] = 0;
+                        uint8_t dummy = 0;
+                        if (fbneoRebalance(-1, &dummy))
+                            fbneoMulti.broadcastRemap(fbneoOwners);
+                        bootLog(("fbneo_multi_kick peer=" + std::to_string(target)).c_str());
+                        fbneoKickMenuOpen = false;
+                    }
+                    navBlip();
+                } else if ((navTrigger & VPAD_BUTTON_DOWN) && !peers.empty()) {
+                    fbneoKickIndex = (fbneoKickIndex + 1) % (int)peers.size();
+                } else if ((navTrigger & VPAD_BUTTON_UP) && !peers.empty()) {
+                    fbneoKickIndex = (fbneoKickIndex + (int)peers.size() - 1) % (int)peers.size();
+                }
+            } else
+#endif
             if (netplayInviteOpen) {
                 netplayInputConsumed = true;
                 if (navTrigger & (VPAD_BUTTON_A | VPAD_BUTTON_B)) {
@@ -5931,13 +5971,12 @@ core.setPortDevices(n64Devices, slotChannels);
                             bootLog("netplay_menu_kick");
 #ifdef RETROU_FBNEO
                             if (fbneoMultiActive) {
-                                fbneoMulti.sendReject(1, "Expulsado por el host");
-                                fbneoPeerKnown[1] = false;
-                                fbneoPeerPorts[1] = 0;
-                                uint8_t dummy = 0;
-                                if (fbneoRebalance(-1, &dummy))
-                                    fbneoMulti.broadcastRemap(fbneoOwners);
-                                bootLog("fbneo_multi_kick peer=1");
+                                fbneoKickMenuOpen = true;
+                                fbneoKickIndex = 0;
+                                coreMenu = false;
+                                slotMode = 0;
+                                core.setInputEnabled(false);
+                                waitingRelease = true;
                             } else
 #endif
                             kickHostGuest();
@@ -8190,11 +8229,39 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText(npText, 640.0f - textWidth * 0.5f, 75.0f, 22, white);
             }
         }
+#ifdef RETROU_FBNEO
+        if (fbneoKickMenuOpen) {
+            drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 190});
+            drawRoundRect(300.0f, 150.0f, 680.0f, 420.0f, 18.0f, panel);
+            text::drawText("Expulsar invitado", 340.0f, 180.0f, 28, white);
+            const auto peers = fbneoKickPeers();
+            if (peers.empty()) {
+                text::drawText("No hay invitados conectados", 340.0f, 250.0f, 20, muted);
+            }
+            for (size_t i = 0; i < peers.size() && i < 5; ++i) {
+                const uint8_t p = peers[i];
+                const float y = 240.0f + i * 58.0f;
+                if ((int)i == fbneoKickIndex)
+                    drawRoundRect(330.0f, y - 8.0f, 620.0f, 50.0f, 10.0f, Color{245, 217, 127, 60});
+                const std::string primary = fbneoPeerNames[p].empty() ? std::string("Invitado") : fbneoPeerNames[p];
+                const int slots = fbneoMulti.ownership().ownedCount(p);
+                std::string label = primary;
+                if (slots > 1) {
+                    for (int k = 1; k < slots; ++k)
+                        label += " | " + retrou::netplay_room::formatPeerSlotName(primary, k);
+                }
+                text::drawText(text::fitText(label.c_str(), 20, 580.0f).c_str(),
+                               350.0f, y, 20, (int)i == fbneoKickIndex ? white : muted);
+            }
+            text::drawText("A  EXPULSAR    B  CANCELAR", 340.0f, 520.0f, 16, accent);
+        }
+#endif
         if (netplayInviteOpen) {
             drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 190});
             drawRoundRect(260.0f, 130.0f, 760.0f, 470.0f, 18.0f, panel);
             text::drawText("Invitar a la partida", 300.0f, 160.0f, 28, white);
-            const bool inviteHost = netplaySession.local_peer == NETPLAY_PEER_HOST;
+            const bool inviteHost = fbneoMultiActive ? fbneoMulti.isHost()
+                                                     : (netplaySession.local_peer == NETPLAY_PEER_HOST);
             const auto inviteNat = netplayNatService.status();
             const bool natMapped = inviteHost &&
                 inviteNat.state == retrou::netplay_nat::State::Mapped &&
