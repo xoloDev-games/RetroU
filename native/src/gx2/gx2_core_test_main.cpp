@@ -3100,7 +3100,31 @@ core.setPortDevices(n64Devices, slotChannels);
         core.setPortDevices(n64Devices, slotChannels);
         applyControlMaps();
     };
+#ifdef RETROU_FBNEO
+    bool fbneoOnlineControls = false;
+#endif
     auto persistControls = [&]() {
+#ifdef RETROU_FBNEO
+        if (fbneoOnlineControls && inGame && activeRom >= 0) {
+            RomSettings options;
+            const std::string path = controlConfigDir(library.sd_root) + "/online-controls.conf";
+            options.load(path);
+            options.set("p1", std::to_string(player1Device));
+            options.set("p2", std::to_string(player2Device));
+            for (int port = 0; port < 4; ++port)
+                options.set("port." + std::to_string(port), std::to_string(n64Devices[port]));
+            for (int device = 0; device < 2; ++device) {
+                const auto &m = device == 0 ? vpadMap : proMap;
+                for (int a = 0; a < kStoredActions; ++a)
+                    options.set(std::string(device == 0 ? "map.gamepad." : "map.pro.") + std::to_string(a),
+                                std::to_string(m.sources[a]));
+            }
+            std::string reason;
+            const bool saved = options.save(path, &reason);
+            bootLog(((saved ? "online_controls_saved " : "online_controls_save_failed ") + path).c_str());
+            return;
+        }
+#endif
 #ifndef RETROU_N64_ENGINE
         player1Device = n64Devices[0];
         player2Device = hasSecondCorePort() ? n64Devices[1] + 1 : 0;
@@ -3637,6 +3661,13 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         return true;
     };
+#ifdef RETROU_FBNEO
+    std::array<int, 4> fbneoLocalBackupDevices = n64Devices;
+    ActionSources fbneoLocalBackupVpad = vpadMap;
+    ActionSources fbneoLocalBackupPro = proMap;
+    int fbneoLocalBackupP1 = player1Device;
+    int fbneoLocalBackupP2 = player2Device;
+#endif
     bool fbneoHostSyncing = false;
     bool fbneoReturnToLibrary = false;
     std::string fbneoPeerNames[6];
@@ -3665,6 +3696,17 @@ core.setPortDevices(n64Devices, slotChannels);
             retrou::netplay_socket_lib::release();
         }
 #endif
+        if (fbneoOnlineControls) {
+            fbneoOnlineControls = false;
+            n64Devices = fbneoLocalBackupDevices;
+            vpadMap = fbneoLocalBackupVpad;
+            proMap = fbneoLocalBackupPro;
+            player1Device = fbneoLocalBackupP1;
+            player2Device = fbneoLocalBackupP2;
+            applyControlMaps();
+            core.setPortDevices(n64Devices, slotChannels);
+            bootLog("online_controls_restored_local");
+        }
         fbneoMultiActive = false;
         fbneoMultiStarted = false;
         fbneoKickMenuOpen = false;
@@ -3675,6 +3717,35 @@ core.setPortDevices(n64Devices, slotChannels);
     };
     auto fbneoStartMulti = [&]() {
         fbneoStopMulti();
+        fbneoLocalBackupDevices = n64Devices;
+        fbneoLocalBackupVpad = vpadMap;
+        fbneoLocalBackupPro = proMap;
+        fbneoLocalBackupP1 = player1Device;
+        fbneoLocalBackupP2 = player2Device;
+        fbneoOnlineControls = true;
+        {
+            const std::string path = controlConfigDir(library.sd_root) + "/online-controls.conf";
+            RomSettings options;
+            options.load(path);
+            if (options.get("p1") != "") {
+                player1Device = options.getInt("p1", player1Device, 0, 5);
+                player2Device = options.getInt("p2", player2Device, 0, 5);
+                for (int port = 0; port < 4; ++port)
+                    n64Devices[port] = options.getInt("port." + std::to_string(port), n64Devices[port], -1, 4);
+                for (int device = 0; device < 2; ++device) {
+                    auto &m = device == 0 ? vpadMap : proMap;
+                    for (int a = 0; a < kStoredActions; ++a) {
+                        const auto v = options.get(std::string(device == 0 ? "map.gamepad." : "map.pro.") + std::to_string(a));
+                        if (!v.empty()) { char *e=nullptr; const auto mask=strtoull(v.c_str(), &e, 10); if (e && !*e) m.sources[a]=static_cast<uint32_t>(mask); }
+                    }
+                }
+                applyControlMaps();
+                core.setPortDevices(n64Devices, slotChannels);
+                bootLog("online_controls_loaded");
+            } else {
+                bootLog("online_controls_new");
+            }
+        }
         int players = 2;
         if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()))
             players = std::max(1, std::min(6, library.roms[activeRom].players));
