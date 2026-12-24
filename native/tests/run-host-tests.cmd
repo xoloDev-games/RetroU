@@ -57,6 +57,12 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-room-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
+rem Netplay Fase 6: transporte TCP multi-peer (1 host + 5 guests).
+cl /nologo /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /D_WINSOCK_DEPRECATED_NO_WARNINGS /I native\src native\tests\netplay_multi_transport_test.cpp native\src\netplay_multi_transport.cpp ws2_32.lib /Fo:native\build\ /Fe:native\build\netplay-multi-transport-test.exe > native\build\netplay-multi-transport-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-multi-transport-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
 rem Netplay Fase 5: UPnP/NAT-PMP y diagnostico de red.
 cl /nologo /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /I native\src native\tests\netplay_nat_test.cpp native\src\netplay_nat.cpp ws2_32.lib /Fo:native\build\ /Fe:native\build\netplay-nat-test.exe > native\build\netplay-nat-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
