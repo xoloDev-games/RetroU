@@ -3791,6 +3791,14 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         /* Guest */
+        std::string rejectReason;
+        if (fbneoMulti.popReject(&rejectReason)) {
+            netplayErrorBanner = rejectReason;
+            netplayErrorUntil = SDL_GetTicks() + 8000;
+            bootLog(("fbneo_multi_rejected reason=" + rejectReason).c_str());
+            fbneoStopMulti();
+            return;
+        }
         uint32_t gotFrame = 0;
         std::vector<uint8_t> gotState;
         if (!fbneoMultiStarted && fbneoMulti.popReceivedState(&gotFrame, &gotState)) {
