@@ -3647,7 +3647,7 @@ core.setPortDevices(n64Devices, slotChannels);
                  " host_mask=" + std::to_string((int)fbneoMultiHostMask) +
                  " guest_mask=" + std::to_string((int)fbneoMultiGuestMask)).c_str());
     };
-    auto fbneoMultiTick = [&]() {
+    auto fbneoMultiTick = [&](bool paused) {
         if (!fbneoMultiActive) return;
         fbneoMulti.update();
         if (fbneoMulti.isHost()) {
@@ -3735,10 +3735,13 @@ core.setPortDevices(n64Devices, slotChannels);
             }
             if (!fbneoMultiStarted) {
                 /* Host sigue jugando en solo mientras espera invitado. */
-                core.runFrame();
-                ++fbneoMultiFrame;
+                if (!paused) {
+                    core.runFrame();
+                    ++fbneoMultiFrame;
+                }
                 return;
             }
+            if (paused) return;
             retrou::netplay_room::InputMessage gi;
             while (fbneoMulti.popPeerInput(&gi)) {
                 auto &arr = fbneoGuestInputs[gi.frame];
@@ -3812,12 +3815,13 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         if (!fbneoMultiStarted) {
-            if (fbneoMulti.localPeerId() == 0 || fbneoMulti.slotMask() == 0) {
+            if ((fbneoMulti.localPeerId() == 0 || fbneoMulti.slotMask() == 0) && !paused) {
                 /* Guest sigue en solo mientras conecta. */
                 core.runFrame();
             }
             return;
         }
+        if (paused) return;
         retrou::netplay_room::FrameInputs fi;
         if (!fbneoMulti.popFrame(&fi) || fi.frame != fbneoMultiFrame) return;
         uint16_t ports[4] = {};
@@ -6837,13 +6841,14 @@ core.setPortDevices(n64Devices, slotChannels);
         g_gameplayActive.store(inGame && !coreMenu, std::memory_order_relaxed);
         core.setFrontendPaused(!inGame || coreMenu);
 #endif
+#ifdef RETROU_FBNEO
+        if (inGame && fbneoMultiActive) {
+            uiStage(UiStage::Core);
+            fbneoMultiTick(coreMenu);
+        } else
+#endif
         if (inGame && !coreMenu) {
             uiStage(UiStage::Core);
-#ifdef RETROU_FBNEO
-            if (fbneoMultiActive) {
-                fbneoMultiTick();
-            } else
-#endif
             {
 #ifdef RETROU_NETPLAY
             if (netplayActive && netplaySessionActive) {
