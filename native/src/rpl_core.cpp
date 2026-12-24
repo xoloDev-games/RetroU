@@ -269,6 +269,15 @@ bool RplCore::environmentCallback(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
             return false;
+#ifdef RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT
+        case RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT:
+            if (data) {
+                *static_cast<unsigned *>(data) = (instance_ && instance_->netplay_active_)
+                    ? RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY
+                    : RETRO_SAVESTATE_CONTEXT_NORMAL;
+            }
+            return true;
+#endif
         case RETRO_ENVIRONMENT_GET_LANGUAGE:
             if (data) {
                 *static_cast<unsigned *>(data) = 0;

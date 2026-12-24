@@ -45,8 +45,42 @@
   stalled. Usuario indicó marcar NET-7/NET-8 ✅ y publicar `v0.11.0` estable
   (primer release online NES/SNES). `buildVersion` subido a `0.11.0`; notas,
   registro de validación y manifiesto actualizados; empaquetado/push/release en
-  curso. Próximas prioridades de réplica: FBNeo (NET-11) y N64 (NET-13);
-  también GBA (NET-9), MSX (NET-10) y Atari (NET-12).
+  curso. v0.11.0 publicado el 2026-12-23 (tag v0.11.0, commit 04a4568, 18
+  assets remotos verificados). Próximas prioridades de réplica: FBNeo
+  (NET-11) y N64 (NET-13). Investigación 2026-12-23 sobre GBA: solo mGBA
+  PR#345 (abierto, no mergeado) expone `RETRO_LINK_PROTOCOL_GBA_SIO` (hasta 4
+  jugadores) mediante la nueva interfaz libretro `GET_LINK_INTERFACE`; Gambatte
+  cubre GB/GBC (link interface y Network Server/Client 2P); VBA-M libretro usa
+  NO_LINK=1; VBA-Next/gpSP/SkyEmu/NanoBoyAdvance no tienen link/netpacket. MSX
+  (NET-10) y Atari (NET-12) pospuestos por el usuario; GBA (NET-9) pendiente de
+  decidir si adaptar mGBA PR#345 o descartar por ahora.
+- FBNeo 6P (NET-11) en curso: punto 1 completado con módulo aislado
+  `netplay_room.{hpp,cpp}` (propiedad slot→peer 0..5, entradas de 6 slots,
+  Hello/Welcome/Input/Frame little-endian, merge respetando propiedad) y prueba
+  host `netplay_room_test` en verde. Puntos 2-4 pendientes: transporte/sesión
+  multi-peer delay-only, refactor de controles locales FBNeo a 4 puertos y
+  integración FBNeo/RplCore/UI.
+- Avance 2026-12-23: FBNeo ya compila con `RETROU_NETPLAY=1` y fuentes v6
+  (`target_sources` en CMake), `RplCore` responde
+  `RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT` (`ROLLBACK_NETPLAY` durante
+  netplay), huella FBNeo añade `_fbneo_platform`/`_fbneo_driver`, y
+  `NETPLAY_MAX_STATE_SIZE` sube a 8 MiB. `stage_pair_fbneo` completo
+  (`dist/wiiu/apps/RetroFBNeoU`, 16:44). Controles locales FBNeo ya usan
+  `ports.conf` de 4 puertos y `n64Devices`/`setPortDevices` (4 puertos en
+  `RplCore`). IMPORTANTE: esto usa el netplay v6 host+1 guest; el protocolo
+  multi-peer/6P (punto 2) y su UI siguen pendientes, no probar 6 jugadores aún.
+- Prueba FBNeo 2P en Cemu/Wii U (2026-12-23): fluidez/audio/inputs OK, pero
+  `netplay_session desync frame=60/120/...` desde el primer hash y partidas
+  divergentes. Causa: los savestates de FBNeo son raw (`memcpy` de áreas,
+  `retro_memory.cpp` StateWriteAcb/StateReadAcb) sin conversión de endianness;
+  Cemu x86 little-endian vs Wii U PPC big-endian corrompe el estado al aplicar
+  el sync inicial. Se probó `fresh_start` (reset ambos lados sin sync) pero el
+  usuario pidió **revertirlo**: las pruebas online reales serán Wii U contra
+  Wii U en producción (mismo endianness); Cemu↔Wii U no es un par válido para
+  FBNeo. Revertido `fresh_start` de `netplay_session`/main; build FBNeo 21:46
+  restaurado con sync normal. Se mantienen integración FBNeo 2P, RplCore
+  contexto netplay, fingerprint y límite 8 MiB. Punto 2 multi-peer/6P sigue
+  pendiente.
 
 ## Ronda anterior - Netplay SNES v6 / fix cuelgue Cemu (2026-12-23)
 - Confirmado por el usuario en Cemu host + guest Wii U v6 (solo actualizo Cemu):

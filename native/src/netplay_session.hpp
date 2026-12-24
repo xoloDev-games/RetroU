@@ -50,7 +50,7 @@
  * Tamano maximo del estado para sincronizacion.
  * Snes9x ronda los 823 KiB de savestate; se deja margen para 2 MiB.
  */
-#define NETPLAY_MAX_STATE_SIZE (2u * 1024u * 1024u)
+#define NETPLAY_MAX_STATE_SIZE (8u * 1024u * 1024u)
 
 /*
  * Por encima de este tamano de estado (p. ej. Snes9x ~823 KiB) no se guarda

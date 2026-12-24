@@ -51,6 +51,12 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-session-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
+rem Netplay Fase 6: modelo aislado de sala multijugador FBNeo (6 slots).
+cl /nologo /std:c++17 /EHsc /W4 /I native\src native\tests\netplay_room_test.cpp native\src\netplay_room.cpp /Fo:native\build\ /Fe:native\build\netplay-room-test.exe > native\build\netplay-room-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\netplay-room-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
 rem Netplay Fase 5: UPnP/NAT-PMP y diagnostico de red.
 cl /nologo /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /I native\src native\tests\netplay_nat_test.cpp native\src\netplay_nat.cpp ws2_32.lib /Fo:native\build\ /Fe:native\build\netplay-nat-test.exe > native\build\netplay-nat-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1

@@ -3418,6 +3418,12 @@ core.setPortDevices(n64Devices, slotChannels);
         input.contentHash = contentHash;
         input.biosId = "none";
         input.profile = g_netplayProfileValues;
+#ifdef RETROU_FBNEO
+        if (romIndex >= 0 && romIndex < static_cast<int>(library.roms.size())) {
+            input.profile["_fbneo_platform"] = library.roms[romIndex].platform;
+            input.profile["_fbneo_driver"] = library.roms[romIndex].content_driver;
+        }
+#endif
         if (!netplay_identity::buildFingerprint(input, &g_netplayFingerprint)) {
             bootLog("netplay_fingerprint_failed build");
             return;
