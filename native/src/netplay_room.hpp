@@ -77,7 +77,9 @@ enum class MsgType : uint8_t {
     Pause = 10,     /* host -> todos: pausa/reanudacion */
     Kick = 11,      /* host -> guest: expulsado */
     Close = 12,     /* cualquiera: cierre */
-    Reset = 13      /* host -> todos: reiniciar partida y volver a frame 0 */
+    Reset = 13,     /* host -> todos: reiniciar partida y volver a frame 0 */
+    PeerPorts = 14, /* peer -> host: puertos locales ocupados */
+    SlotRemap = 15  /* host -> todos: nueva tabla owner[6] */
 };
 
 struct Hello {

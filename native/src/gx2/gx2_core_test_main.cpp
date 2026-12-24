@@ -3573,6 +3573,69 @@ core.setPortDevices(n64Devices, slotChannels);
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoGuestInputs;
     std::map<uint32_t, uint8_t> fbneoGuestSeen;
     std::map<uint8_t, uint32_t> fbneoGuestJoinFrame;
+    int fbneoPeerPorts[6] = {0, 0, 0, 0, 0, 0};
+    bool fbneoPeerKnown[6] = {false, false, false, false, false, false};
+    uint8_t fbneoOwners[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    int fbneoSpectatorPeer = -1;
+    int fbneoLastSentPorts = -1;
+    auto fbneoLocalPortCount = [&]() {
+        int count = 0;
+        const int limit = std::min(4, std::max(1, g_contentPorts));
+        for (int i = 0; i < limit; ++i)
+            if (n64Devices[i] >= 0) ++count;
+        return count;
+    };
+    auto fbneoRebalance = [&](int newPeer, uint8_t *newMaskOut) -> bool {
+        int req[6] = {0, 0, 0, 0, 0, 0};
+        req[0] = std::max(1, fbneoLocalPortCount());
+        for (int p = 1; p <= 5; ++p) {
+            if (fbneoPeerKnown[p]) {
+                req[p] = fbneoPeerPorts[p] > 0 ? fbneoPeerPorts[p] : std::max(1, (int)fbneoMultiGuestMask);
+            }
+        }
+        int remaining = fbneoMultiTotalPlayers;
+        uint8_t owners[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+        int slot = 0;
+        int spectators = 0;
+        int spectatorPeer = -1;
+        for (int p = 0; p <= 5; ++p) {
+            if (p > 0 && !fbneoPeerKnown[p]) continue;
+            int give = std::min(req[p], remaining);
+            for (int n = 0; n < give && slot < 6; ++n) owners[slot++] = (uint8_t)p;
+            remaining -= give;
+            if (p > 0 && give == 0) {
+                ++spectators;
+                spectatorPeer = p;
+                if (spectators > 1) {
+                    if (p == newPeer) return false;
+                }
+            }
+        }
+        bool changed = false;
+        for (int i = 0; i < 6; ++i) if (owners[i] != fbneoOwners[i]) changed = true;
+        for (int i = 0; i < 6; ++i) fbneoOwners[i] = owners[i];
+        fbneoSpectatorPeer = spectatorPeer;
+        fbneoMulti.setOwnership(fbneoOwners);
+        fbneoLocalSlots.clear();
+        if (newMaskOut) *newMaskOut = 0;
+        for (int i = 0; i < 6; ++i) {
+            if (owners[i] == 0) fbneoLocalSlots.push_back(i);
+            if (newMaskOut && newPeer > 0 && owners[i] == newPeer)
+                *newMaskOut |= static_cast<uint8_t>(1u << i);
+        }
+        if (changed) {
+            fbneoHostLocal.clear();
+            fbneoGuestInputs.clear();
+            fbneoGuestSeen.clear();
+            for (int p = 1; p <= 5; ++p)
+                if (owners[0] != 0xFF) {
+                    bool has = false;
+                    for (int i = 0; i < 6; ++i) if (owners[i] == p) has = true;
+                    if (has) fbneoGuestJoinFrame[static_cast<uint8_t>(p)] = fbneoMultiFrame;
+                }
+        }
+        return true;
+    };
     bool fbneoHostSyncing = false;
     uint8_t fbneoHostSyncPeer = 0;
     bool fbneoHostSyncStartSent = false;
@@ -3654,19 +3717,13 @@ core.setPortDevices(n64Devices, slotChannels);
             uint8_t peer = 0;
             retrou::netplay_room::Hello hello;
             while (fbneoMulti.popHello(&peer, &hello)) {
-                int perGuest = 0;
-                for (int i = 0; i < 6; ++i)
-                    if (fbneoMultiGuestMask & (1u << i)) ++perGuest;
-                if (perGuest < 1) perGuest = 1;
+                fbneoPeerKnown[peer] = true;
+                if (fbneoPeerPorts[peer] <= 0)
+                    fbneoPeerPorts[peer] = std::max(1, (int)fbneoMultiGuestMask);
                 uint8_t slotMask = 0;
-                const auto &own = fbneoMulti.ownership();
-                for (int i = 0; i < fbneoMultiTotalPlayers && perGuest > 0; ++i) {
-                    if (own.owner[i] == retrou::netplay_room::kNoOwner) {
-                        slotMask |= static_cast<uint8_t>(1u << i);
-                        --perGuest;
-                    }
-                }
-                if (slotMask == 0 || !fbneoMulti.hostAssignSlots(peer, slotMask)) {
+                const uint8_t before[6] = {fbneoOwners[0], fbneoOwners[1], fbneoOwners[2], fbneoOwners[3], fbneoOwners[4], fbneoOwners[5]};
+                if (!fbneoRebalance(peer, &slotMask)) {
+                    fbneoPeerKnown[peer] = false;
                     fbneoMulti.sendReject(peer, "Sala llena");
                     continue;
                 }
@@ -3674,8 +3731,13 @@ core.setPortDevices(n64Devices, slotChannels);
                 w.peerId = peer;
                 w.slotMask = slotMask;
                 w.players = static_cast<uint8_t>(fbneoMultiTotalPlayers);
-                w.frame = 0;
+                w.frame = fbneoMultiFrame;
                 fbneoMulti.sendWelcome(peer, w);
+                if (fbneoMultiStarted) {
+                    bool changed = false;
+                    for (int i = 0; i < 6; ++i) if (before[i] != fbneoOwners[i]) changed = true;
+                    if (changed) fbneoMulti.broadcastRemap(fbneoOwners);
+                }
                 const std::string peerName = hello.username[0]
                                                   ? std::string(hello.username)
                                                   : std::string("Invitado");
@@ -3741,6 +3803,19 @@ core.setPortDevices(n64Devices, slotChannels);
                 }
                 return;
             }
+            uint8_t pp = 0, pc = 0;
+            while (fbneoMulti.popPeerPorts(&pp, &pc)) {
+                if (pp > 0 && fbneoPeerKnown[pp] && fbneoPeerPorts[pp] != pc) {
+                    fbneoPeerPorts[pp] = pc;
+                    uint8_t dummy = 0;
+                    if (fbneoRebalance(-1, &dummy)) fbneoMulti.broadcastRemap(fbneoOwners);
+                }
+            }
+            if (fbneoLocalPortCount() != fbneoLastSentPorts) {
+                fbneoLastSentPorts = fbneoLocalPortCount();
+                uint8_t dummy = 0;
+                if (fbneoRebalance(-1, &dummy)) fbneoMulti.broadcastRemap(fbneoOwners);
+            }
             if (paused) return;
             retrou::netplay_room::InputMessage gi;
             while (fbneoMulti.popPeerInput(&gi)) {
@@ -3791,6 +3866,23 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         /* Guest */
+        uint8_t remap[6];
+        if (fbneoMulti.popRemap(remap)) {
+            fbneoMulti.setOwnership(remap);
+            fbneoLocalSlots.clear();
+            for (int i = 0; i < 6; ++i)
+                if (remap[i] == fbneoMulti.localPeerId()) fbneoLocalSlots.push_back(i);
+            fbneoGuestInputs.clear();
+            fbneoGuestSeen.clear();
+            bootLog("fbneo_multi_remap_applied");
+        }
+        if (fbneoMulti.localPeerId() != 0) {
+            const int ports = fbneoLocalPortCount();
+            if (ports != fbneoLastSentPorts) {
+                fbneoLastSentPorts = ports;
+                fbneoMulti.sendPeerPorts(static_cast<uint8_t>(ports));
+            }
+        }
         std::string rejectReason;
         if (fbneoMulti.popReject(&rejectReason)) {
             netplayErrorBanner = rejectReason;
@@ -3823,7 +3915,7 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         if (!fbneoMultiStarted) {
-            if ((fbneoMulti.localPeerId() == 0 || fbneoMulti.slotMask() == 0) && !paused) {
+            if (fbneoMulti.localPeerId() == 0 && !paused) {
                 /* Guest sigue en solo mientras conecta. */
                 core.runFrame();
             }

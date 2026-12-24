@@ -12,6 +12,7 @@
 #include "netplay_multi_transport.hpp"
 #include "netplay_room.hpp"
 
+#include <array>
 #include <deque>
 #include <stdint.h>
 #include <string>
@@ -62,6 +63,11 @@ public:
     bool popReceivedState(uint32_t *frame, std::vector<uint8_t> *data);
     bool sendReady();
     bool popReady(uint8_t *peer);
+    bool sendPeerPorts(uint8_t ports);
+    bool popPeerPorts(uint8_t *peer, uint8_t *ports);
+    bool broadcastRemap(const uint8_t owners[6]);
+    bool popRemap(uint8_t owners[6]);
+    void setOwnership(const uint8_t owners[6]);
 
 private:
     MultiTransport transport_;
@@ -84,6 +90,8 @@ private:
     std::vector<uint8_t> stateRxBuf_;
     struct ReceivedState { uint32_t frame; std::vector<uint8_t> data; };
     std::deque<ReceivedState> states_;
+    std::deque<std::pair<uint8_t, uint8_t>> peerPorts_;
+    std::deque<std::array<uint8_t, 6>> remaps_;
 };
 
 } /* namespace netplay_multi_session */

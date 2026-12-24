@@ -19,6 +19,8 @@ constexpr uint8_t kWireStateStart = static_cast<uint8_t>(MsgType::StateStart);
 constexpr uint8_t kWireStateChunk = static_cast<uint8_t>(MsgType::StateChunk);
 constexpr uint8_t kWireStateEnd = static_cast<uint8_t>(MsgType::StateEnd);
 constexpr uint8_t kWireReady = static_cast<uint8_t>(MsgType::Ready);
+constexpr uint8_t kWirePeerPorts = static_cast<uint8_t>(MsgType::PeerPorts);
+constexpr uint8_t kWireSlotRemap = static_cast<uint8_t>(MsgType::SlotRemap);
 
 void put32b(uint8_t *p, uint32_t v)
 {
@@ -88,6 +90,8 @@ void Session::stop()
     rejects_.clear();
     resets_.clear();
     readies_.clear();
+    peerPorts_.clear();
+    remaps_.clear();
     states_.clear();
     stateRxActive_ = false;
     stateRxBuf_.clear();
@@ -154,6 +158,12 @@ void Session::update()
             stateRxBuf_.clear();
         } else if (type == kWireReady && host_) {
             readies_.push_back(msg.peerId);
+        } else if (type == kWirePeerPorts && host_ && len >= 1) {
+            peerPorts_.push_back({msg.peerId, body[0]});
+        } else if (type == kWireSlotRemap && !host_ && len >= 6) {
+            std::array<uint8_t, 6> own{};
+            std::memcpy(own.data(), body, 6);
+            remaps_.push_back(own);
         }
     }
 }
@@ -304,6 +314,45 @@ bool Session::popReady(uint8_t *peer)
     if (peer) *peer = readies_.front();
     readies_.pop_front();
     return true;
+}
+
+bool Session::sendPeerPorts(uint8_t ports)
+{
+    if (host_) return false;
+    const auto msg = wrap(kWirePeerPorts, &ports, 1);
+    return transport_.sendTo(0, msg.data(), msg.size());
+}
+
+bool Session::popPeerPorts(uint8_t *peer, uint8_t *ports)
+{
+    if (!peer || !ports || peerPorts_.empty()) return false;
+    *peer = peerPorts_.front().first;
+    *ports = peerPorts_.front().second;
+    peerPorts_.pop_front();
+    return true;
+}
+
+bool Session::broadcastRemap(const uint8_t owners[6])
+{
+    if (!host_ || !owners) return false;
+    const auto msg = wrap(kWireSlotRemap, owners, 6);
+    return transport_.broadcast(msg.data(), msg.size());
+}
+
+bool Session::popRemap(uint8_t owners[6])
+{
+    if (!owners || remaps_.empty()) return false;
+    std::memcpy(owners, remaps_.front().data(), 6);
+    remaps_.pop_front();
+    return true;
+}
+
+void Session::setOwnership(const uint8_t owners[6])
+{
+    own_.clear();
+    if (!owners) return;
+    for (int i = 0; i < kMaxPlayers; ++i)
+        if (owners[i] != kNoOwner) own_.assignSlot(owners[i], i);
 }
 
 } /* namespace netplay_multi_session */
