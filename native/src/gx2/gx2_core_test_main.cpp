@@ -3652,9 +3652,14 @@ core.setPortDevices(n64Devices, slotChannels);
                         w.players = static_cast<uint8_t>(fbneoMultiTotalPlayers);
                         w.frame = 0;
                         fbneoMulti.sendWelcome(peer, w);
-                        netplayNoticeBanner = "Invitado conectado; iniciando partida 6P";
-                        netplayNoticeUntil = SDL_GetTicks() + 4000;
-                        bootLog(("fbneo_multi_welcome peer=" + std::to_string(peer)).c_str());
+                        const std::string peerName = hello.username[0]
+                                                          ? std::string(hello.username)
+                                                          : std::string("Invitado");
+                        netplayNoticeBanner = "<<" + peerName +
+                                              ">> se ha conectado a la partida";
+                        netplayNoticeUntil = SDL_GetTicks() + 6000;
+                        bootLog(("fbneo_multi_welcome peer=" + std::to_string(peer) +
+                                 " name=" + peerName).c_str());
                         core.resetGame();
                         core.setNetplayActive(true);
                         fbneoMultiStarted = true;
