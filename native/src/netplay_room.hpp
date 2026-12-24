@@ -52,7 +52,12 @@ struct Ownership {
     bool releaseSlot(int slot);
     void releasePeer(uint8_t peer);
     const char *ownerName(uint8_t peer) const;
+    std::vector<int> ownedSlots(uint8_t peer) const;
 };
+
+/* Nombre visible: indice 0 = usuario; 1 = "invitado de usuario";
+ * 2 = "invitado 2 de usuario"; 3 = "invitado 3 de usuario"; etc. */
+std::string formatPeerSlotName(const std::string &username, int slotIndexInPeer);
 
 /* Codificacion little-endian byte a byte (Wii U es big-endian). */
 void encodeFrameInputs(const FrameInputs &in, uint8_t *out);

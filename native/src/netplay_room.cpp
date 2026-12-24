@@ -117,6 +117,23 @@ const char *Ownership::ownerName(uint8_t peer) const
     return "none";
 }
 
+std::vector<int> Ownership::ownedSlots(uint8_t peer) const
+{
+    std::vector<int> out;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        if (owner[i] == peer) out.push_back(i);
+    }
+    return out;
+}
+
+std::string formatPeerSlotName(const std::string &username, int slotIndexInPeer)
+{
+    const std::string base = username.empty() ? std::string("Invitado") : username;
+    if (slotIndexInPeer <= 0) return base;
+    if (slotIndexInPeer == 1) return "invitado de " + base;
+    return "invitado " + std::to_string(slotIndexInPeer) + " de " + base;
+}
+
 void encodeFrameInputs(const FrameInputs &in, uint8_t *out)
 {
     put32(out, in.frame);

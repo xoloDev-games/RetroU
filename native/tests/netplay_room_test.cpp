@@ -145,6 +145,30 @@ int main()
                 frame2.slots[3].axes[3] == 32767,
                 "FrameInputs roundtrip");
 
+    /* Nombres visibles por slots de un mismo peer y expulsion completa. */
+    ok &= check(formatPeerSlotName("joguel96", 0) == "joguel96",
+                "nombre principal");
+    ok &= check(formatPeerSlotName("joguel96", 1) == "invitado de joguel96",
+                "invitado 1");
+    ok &= check(formatPeerSlotName("joguel96", 2) == "invitado 2 de joguel96",
+                "invitado 2");
+    ok &= check(formatPeerSlotName("joguel96", 3) == "invitado 3 de joguel96",
+                "invitado 3");
+    ok &= check(formatPeerSlotName("", 2) == "invitado 2 de Invitado",
+                "nombre vacio");
+    own.clear();
+    own.assignSlot(1, 0);
+    own.assignSlot(1, 1);
+    own.assignSlot(1, 2);
+    own.assignSlot(1, 3);
+    auto slots = own.ownedSlots(1);
+    ok &= check(slots.size() == 4 && slots[0] == 0 && slots[3] == 3,
+                "ownedSlots");
+    /* Expulsar al peer principal libera todos sus slots "invitado". */
+    own.releasePeer(1);
+    ok &= check(own.ownedCount(1) == 0 && own.activeSlots() == 0 &&
+                own.freeCount() == 6, "expulsion libera todos los slots del peer");
+
     if (!ok) return 1;
     printf("netplay_room_test: todas las comprobaciones pasaron\n");
     return 0;
