@@ -3572,7 +3572,12 @@ core.setPortDevices(n64Devices, slotChannels);
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoHostLocal;
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoGuestInputs;
     std::map<uint32_t, uint8_t> fbneoGuestSeen;
-    bool fbneoResetPending = false;
+    std::map<uint8_t, uint32_t> fbneoGuestJoinFrame;
+    bool fbneoHostSyncing = false;
+    uint8_t fbneoHostSyncPeer = 0;
+    bool fbneoHostSyncStartSent = false;
+    std::vector<uint8_t> fbneoHostSyncData;
+    size_t fbneoHostSyncOffset = 0;
 
     auto fbneoStopMulti = [&]() {
         if (!fbneoMultiActive) return;
@@ -3680,19 +3685,58 @@ core.setPortDevices(n64Devices, slotChannels);
                 bootLog(("fbneo_multi_welcome peer=" + std::to_string(peer) +
                          " name=" + peerName + " slotmask=" +
                          std::to_string((int)slotMask)).c_str());
-                /* Cualquier guest nuevo reinicia a todos al frame 0 (hot-join coordinado). */
-                if (fbneoMultiStarted) fbneoMulti.broadcastReset();
-                core.resetGame();
-                core.setNetplayActive(true);
-                fbneoMultiStarted = true;
-                fbneoMultiFrame = 0;
-                fbneoHostLocal.clear();
-                fbneoGuestInputs.clear();
-                fbneoGuestSeen.clear();
+                /* Hot-join sin reiniciar: capturar estado actual y enviarlo al guest. */
+                fbneoHostSyncPeer = peer;
+                fbneoHostSyncStartSent = false;
+                fbneoHostSyncOffset = 0;
+                fbneoHostSyncData.clear();
+                const size_t stateSize = core.netplaySerializeSize();
+                fbneoHostSyncData.resize(stateSize);
+                if (stateSize == 0 || !core.netplaySerialize(fbneoHostSyncData.data(), stateSize)) {
+                    fbneoHostSyncData.clear();
+                } else {
+                    fbneoHostSyncing = true;
+                    fbneoMultiStarted = true;
+                    core.setNetplayActive(true);
+                    bootLog(("fbneo_multi_sync_begin peer=" + std::to_string(peer) +
+                             " frame=" + std::to_string(fbneoMultiFrame) +
+                             " size=" + std::to_string(stateSize)).c_str());
+                }
+            }
+            if (fbneoMultiStarted && fbneoHostSyncing) {
+                if (!fbneoHostSyncStartSent) {
+                    if (!fbneoMulti.sendStateStart(fbneoHostSyncPeer, fbneoMultiFrame,
+                                                   (uint32_t)fbneoHostSyncData.size()))
+                        return;
+                    fbneoHostSyncStartSent = true;
+                }
+                for (int n = 0; n < 8 && fbneoHostSyncOffset < fbneoHostSyncData.size(); ++n) {
+                    const size_t chunk = std::min<size_t>(1024, fbneoHostSyncData.size() - fbneoHostSyncOffset);
+                    if (!fbneoMulti.sendStateChunk(fbneoHostSyncPeer, (uint32_t)fbneoHostSyncOffset,
+                                                   fbneoHostSyncData.data() + fbneoHostSyncOffset, chunk))
+                        break;
+                    fbneoHostSyncOffset += chunk;
+                }
+                if (fbneoHostSyncOffset >= fbneoHostSyncData.size()) {
+                    fbneoMulti.sendStateEnd(fbneoHostSyncPeer);
+                }
+                uint8_t readyPeer = 0;
+                while (fbneoMulti.popReady(&readyPeer)) {
+                    if (readyPeer == fbneoHostSyncPeer) {
+                        fbneoGuestJoinFrame[readyPeer] = fbneoMultiFrame;
+                        fbneoHostSyncing = false;
+                        fbneoHostSyncData.clear();
+                        fbneoGuestSeen.clear();
+                        bootLog(("fbneo_multi_sync_done peer=" + std::to_string(readyPeer) +
+                                 " frame=" + std::to_string(fbneoMultiFrame)).c_str());
+                    }
+                }
+                return;
             }
             if (!fbneoMultiStarted) {
                 /* Host sigue jugando en solo mientras espera invitado. */
                 core.runFrame();
+                ++fbneoMultiFrame;
                 return;
             }
             retrou::netplay_room::InputMessage gi;
@@ -3713,11 +3757,14 @@ core.setPortDevices(n64Devices, slotChannels);
                 future[fbneoLocalSlots[i]] = ports[i];
             fbneoHostLocal[fbneoMultiFrame + 3] = future;
             /* Para F<3 no hay input; F>=3 exige entrada de todos los guests activos. */
-            if (fbneoMultiFrame >= 3) {
+            {
                 uint8_t needed = 0;
-                for (int p = 1; p <= 5; ++p)
-                    if (fbneoMulti.ownership().ownedCount(p) > 0)
-                        needed |= static_cast<uint8_t>(1u << p);
+                for (int p = 1; p <= 5; ++p) {
+                    if (fbneoMulti.ownership().ownedCount(p) <= 0) continue;
+                    auto jt = fbneoGuestJoinFrame.find(static_cast<uint8_t>(p));
+                    const uint32_t joinFrame = jt != fbneoGuestJoinFrame.end() ? jt->second : 0;
+                    if (fbneoMultiFrame >= joinFrame + 3) needed |= static_cast<uint8_t>(1u << p);
+                }
                 if ((fbneoGuestSeen[fbneoMultiFrame] & needed) != needed)
                     return;
             }
@@ -3741,25 +3788,32 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         /* Guest */
-        if (fbneoMulti.popReset()) {
-            core.resetGame();
-            fbneoMultiFrame = 0;
+        uint32_t gotFrame = 0;
+        std::vector<uint8_t> gotState;
+        if (!fbneoMultiStarted && fbneoMulti.popReceivedState(&gotFrame, &gotState)) {
+            if (!core.netplayUnserialize(gotState.data(), gotState.size())) {
+                bootLog("fbneo_multi_state_apply_failed");
+                return;
+            }
+            fbneoLocalSlots.clear();
+            for (int i = 0; i < 6; ++i)
+                if (fbneoMulti.slotMask() & (1u << i)) fbneoLocalSlots.push_back(i);
+            core.setNetplayActive(true);
+            fbneoMultiStarted = true;
+            fbneoMultiFrame = gotFrame;
             fbneoGuestInputs.clear();
             fbneoGuestSeen.clear();
+            fbneoMulti.sendReady();
+            netplayNoticeBanner = "Sincronizacion completada";
+            netplayNoticeUntil = SDL_GetTicks() + 4000;
+            bootLog(("fbneo_multi_guest_ready slotmask=" +
+                     std::to_string((int)fbneoMulti.slotMask()) +
+                     " frame=" + std::to_string(gotFrame)).c_str());
+            return;
         }
         if (!fbneoMultiStarted) {
-            if (fbneoMulti.localPeerId() != 0 && fbneoMulti.slotMask() != 0) {
-                fbneoLocalSlots.clear();
-                for (int i = 0; i < 6; ++i)
-                    if (fbneoMulti.slotMask() & (1u << i)) fbneoLocalSlots.push_back(i);
-                core.resetGame();
-                core.setNetplayActive(true);
-                fbneoMultiStarted = true;
-                fbneoMultiFrame = 0;
-                bootLog(("fbneo_multi_guest_ready slotmask=" +
-                         std::to_string((int)fbneoMulti.slotMask())).c_str());
-            } else {
-                /* Guest sigue en solo mientras conecta; se reinicia al entrar. */
+            if (fbneoMulti.localPeerId() == 0 || fbneoMulti.slotMask() == 0) {
+                /* Guest sigue en solo mientras conecta. */
                 core.runFrame();
             }
             return;

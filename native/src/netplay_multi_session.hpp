@@ -56,6 +56,12 @@ public:
     bool popReject(std::string *reason);
     bool broadcastReset();
     bool popReset();
+    bool sendStateStart(uint8_t peer, uint32_t frame, uint32_t size);
+    bool sendStateChunk(uint8_t peer, uint32_t offset, const uint8_t *data, size_t len);
+    bool sendStateEnd(uint8_t peer);
+    bool popReceivedState(uint32_t *frame, std::vector<uint8_t> *data);
+    bool sendReady();
+    bool popReady(uint8_t *peer);
 
 private:
     MultiTransport transport_;
@@ -71,6 +77,13 @@ private:
     std::deque<netplay_room::FrameInputs> frames_;
     std::deque<std::string> rejects_;
     std::deque<uint8_t> resets_;
+    std::deque<uint8_t> readies_;
+    bool stateRxActive_ = false;
+    uint32_t stateRxFrame_ = 0;
+    uint32_t stateRxSize_ = 0;
+    std::vector<uint8_t> stateRxBuf_;
+    struct ReceivedState { uint32_t frame; std::vector<uint8_t> data; };
+    std::deque<ReceivedState> states_;
 };
 
 } /* namespace netplay_multi_session */
