@@ -1142,7 +1142,7 @@ static int controlPortCount()
 #ifdef RETROU_N64_ENGINE
     return 4;
 #else
-    return std::string(RETROU_CORE_SYSTEM) == "fbneo" ? g_contentPorts : (hasSecondCorePort() ? 2 : 1);
+    return std::string(RETROU_CORE_SYSTEM) == "fbneo" ? 4 : (hasSecondCorePort() ? 2 : 1);
 #endif
 }
 
@@ -3605,8 +3605,7 @@ core.setPortDevices(n64Devices, slotChannels);
     int fbneoLastSentPorts = -1;
     auto fbneoLocalPortCount = [&]() {
         int count = 0;
-        const int limit = std::min(4, std::max(1, g_contentPorts));
-        for (int i = 0; i < limit; ++i)
+        for (int i = 0; i < 4; ++i)
             if (n64Devices[i] >= 0) ++count;
         return count;
     };
