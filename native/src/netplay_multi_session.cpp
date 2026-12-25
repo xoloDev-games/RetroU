@@ -21,6 +21,7 @@ constexpr uint8_t kWireStateEnd = static_cast<uint8_t>(MsgType::StateEnd);
 constexpr uint8_t kWireReady = static_cast<uint8_t>(MsgType::Ready);
 constexpr uint8_t kWirePeerPorts = static_cast<uint8_t>(MsgType::PeerPorts);
 constexpr uint8_t kWireSlotRemap = static_cast<uint8_t>(MsgType::SlotRemap);
+constexpr uint8_t kWireHash = static_cast<uint8_t>(MsgType::Hash);
 
 void put32b(uint8_t *p, uint32_t v)
 {
@@ -92,6 +93,7 @@ void Session::stop()
     readies_.clear();
     peerPorts_.clear();
     remaps_.clear();
+    hashes_.clear();
     states_.clear();
     stateRxActive_ = false;
     stateRxBuf_.clear();
@@ -164,6 +166,8 @@ void Session::update()
             std::array<uint8_t, 6> own{};
             std::memcpy(own.data(), body, 6);
             remaps_.push_back(own);
+        } else if (type == kWireHash && host_ && len >= 8) {
+            hashes_.push_back({msg.peerId, get32b(body), get32b(body + 4)});
         }
     }
 }
@@ -356,6 +360,26 @@ void Session::setOwnership(const uint8_t owners[6])
     if (!owners) return;
     for (int i = 0; i < kMaxPlayers; ++i)
         if (owners[i] != kNoOwner) own_.assignSlot(owners[i], i);
+}
+
+bool Session::sendHash(uint32_t frame, uint32_t hash)
+{
+    if (host_) return false;
+    uint8_t body[8];
+    put32b(body, frame);
+    put32b(body + 4, hash);
+    const auto msg = wrap(kWireHash, body, 8);
+    return transport_.sendTo(0, msg.data(), msg.size());
+}
+
+bool Session::popHash(uint8_t *peer, uint32_t *frame, uint32_t *hash)
+{
+    if (!peer || !frame || !hash || hashes_.empty()) return false;
+    *peer = hashes_.front().peer;
+    *frame = hashes_.front().frame;
+    *hash = hashes_.front().hash;
+    hashes_.pop_front();
+    return true;
 }
 
 } /* namespace netplay_multi_session */

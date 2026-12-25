@@ -3598,6 +3598,11 @@ core.setPortDevices(n64Devices, slotChannels);
     std::map<uint32_t, std::array<uint16_t, 6>> fbneoGuestInputs;
     std::map<uint32_t, uint8_t> fbneoGuestSeen;
     std::map<uint8_t, uint32_t> fbneoGuestJoinFrame;
+    uint8_t fbneoExpectedFp[16] = {};
+    uint8_t fbneoExpectedAuth[32] = {};
+    bool fbneoHostPassword = false;
+    std::map<uint32_t, uint32_t> fbneoLocalHashes;
+    std::map<uint32_t, uint32_t> fbneoRemoteHashes;
     int fbneoPeerPorts[6] = {0, 0, 0, 0, 0, 0};
     bool fbneoPeerKnown[6] = {false, false, false, false, false, false};
     uint8_t fbneoOwners[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -3814,6 +3819,26 @@ core.setPortDevices(n64Devices, slotChannels);
         cfg.maxPlayers = fbneoMultiTotalPlayers;
         cfg.localSlotsMask = fbneoMultiHostMask;
         cfg.username = normalizeNetplayUsername(netplayConfig.username);
+        {
+            std::string contentHash;
+            if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size())) {
+                const auto &rom = library.roms[activeRom];
+                const std::string cachePath = library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/netplay-hash-cache.conf";
+                std::string hashErr;
+                netplay_identity::cachedContentHash(cachePath, rom.path, contentHash, hashErr);
+                const std::string ident = std::string(update::buildVersion) + "|" +
+                    core.name() + "|" + core.libraryVersion() + "|" + RETROU_CORE_SYSTEM + "|" +
+                    rom.platform + "|" + rom.content_driver + "|" + contentHash;
+                uint8_t digest[32] = {};
+                netplay_identity::sha256Digest(ident.data(), ident.size(), digest);
+                std::memcpy(cfg.fingerprint, digest, 16);
+            }
+            if (netplayConfig.hasPassword)
+                std::memcpy(cfg.auth, netplayConfig.passwordHash, 32);
+            std::memcpy(fbneoExpectedFp, cfg.fingerprint, 16);
+            std::memcpy(fbneoExpectedAuth, cfg.auth, 32);
+            fbneoHostPassword = netplayConfig.hasPassword;
+        }
         const bool host = netplayConfig.role != "guest";
 #ifdef __WUT__
         if (!fbneoMultiSocketAcquired) {
@@ -3853,6 +3878,19 @@ core.setPortDevices(n64Devices, slotChannels);
             uint8_t peer = 0;
             retrou::netplay_room::Hello hello;
             while (fbneoMulti.popHello(&peer, &hello)) {
+                if (hello.protocol != 1) {
+                    fbneoMulti.sendReject(peer, "Handshake incompatible");
+                    continue;
+                }
+                if (std::memcmp(hello.fingerprint, fbneoExpectedFp, 16) != 0) {
+                    fbneoMulti.sendReject(peer, "ROM no identica");
+                    continue;
+                }
+                if (fbneoHostPassword &&
+                    std::memcmp(hello.auth, fbneoExpectedAuth, 32) != 0) {
+                    fbneoMulti.sendReject(peer, "Contrasena incorrecta");
+                    continue;
+                }
                 fbneoPeerKnown[peer] = true;
                 if (fbneoPeerPorts[peer] <= 0)
                     fbneoPeerPorts[peer] = std::max(1, (int)fbneoMultiGuestMask);
@@ -4018,6 +4056,38 @@ core.setPortDevices(n64Devices, slotChannels);
             core.runFrame();
             fbneoMultiFrame++;
             if (fbneoMultiFrame >= 4) fbneoHostLocal.erase(fbneoMultiFrame - 4);
+            if (fbneoMultiFrame % 60u == 0u) {
+                const uint32_t h = core.netplayStateHash();
+                fbneoLocalHashes[fbneoMultiFrame] = h;
+                auto rt = fbneoRemoteHashes.find(fbneoMultiFrame);
+                if (rt != fbneoRemoteHashes.end()) {
+                    if (rt->second != h) {
+                        netplayErrorBanner = "Desync detectado frame " + std::to_string(fbneoMultiFrame);
+                        netplayErrorUntil = SDL_GetTicks() + 6000;
+                        bootLog(("fbneo_multi_desync frame=" + std::to_string(fbneoMultiFrame) +
+                                 " local=" + std::to_string(h) +
+                                 " remote=" + std::to_string(rt->second)).c_str());
+                    }
+                    fbneoRemoteHashes.erase(rt);
+                }
+            }
+            uint8_t hp = 0; uint32_t hf = 0, hh = 0;
+            while (fbneoMulti.popHash(&hp, &hf, &hh)) {
+                auto lt = fbneoLocalHashes.find(hf);
+                if (lt != fbneoLocalHashes.end()) {
+                    if (lt->second != hh) {
+                        netplayErrorBanner = "Desync detectado frame " + std::to_string(hf);
+                        netplayErrorUntil = SDL_GetTicks() + 6000;
+                        bootLog(("fbneo_multi_desync peer=" + std::to_string(hp) +
+                                 " frame=" + std::to_string(hf) +
+                                 " local=" + std::to_string(lt->second) +
+                                 " remote=" + std::to_string(hh)).c_str());
+                    }
+                    fbneoLocalHashes.erase(lt);
+                } else {
+                    fbneoRemoteHashes[hf] = hh;
+                }
+            }
             return;
         }
         /* Guest */
@@ -4096,6 +4166,9 @@ core.setPortDevices(n64Devices, slotChannels);
         core.setNetplaySlotButtons(buttons);
         core.runFrame();
         fbneoMultiFrame++;
+        if (fbneoMultiFrame % 60u == 0u) {
+            fbneoMulti.sendHash(fbneoMultiFrame, core.netplayStateHash());
+        }
     };
 #endif
     auto startNetplay = [&]() {

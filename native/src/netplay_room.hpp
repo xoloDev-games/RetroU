@@ -79,7 +79,8 @@ enum class MsgType : uint8_t {
     Close = 12,     /* cualquiera: cierre */
     Reset = 13,     /* host -> todos: reiniciar partida y volver a frame 0 */
     PeerPorts = 14, /* peer -> host: puertos locales ocupados */
-    SlotRemap = 15  /* host -> todos: nueva tabla owner[6] */
+    SlotRemap = 15, /* host -> todos: nueva tabla owner[6] */
+    Hash = 16       /* guest -> host: hash de estado para desync */
 };
 
 struct Hello {

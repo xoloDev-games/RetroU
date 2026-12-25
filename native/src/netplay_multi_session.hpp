@@ -68,6 +68,8 @@ public:
     bool broadcastRemap(const uint8_t owners[6]);
     bool popRemap(uint8_t owners[6]);
     void setOwnership(const uint8_t owners[6]);
+    bool sendHash(uint32_t frame, uint32_t hash);
+    bool popHash(uint8_t *peer, uint32_t *frame, uint32_t *hash);
 
 private:
     MultiTransport transport_;
@@ -92,6 +94,8 @@ private:
     std::deque<ReceivedState> states_;
     std::deque<std::pair<uint8_t, uint8_t>> peerPorts_;
     std::deque<std::array<uint8_t, 6>> remaps_;
+    struct PeerHash { uint8_t peer; uint32_t frame; uint32_t hash; };
+    std::deque<PeerHash> hashes_;
 };
 
 } /* namespace netplay_multi_session */
