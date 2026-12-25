@@ -17,7 +17,10 @@
 - Decisión: mantener separados los stacks de netplay v6 (NES/SNES) y
   multi-peer FBNeo; compartir UI/flujo de salas sin migrar NES/SNES.
 - Release estable `v0.12.0`: `buildVersion` 0.12.0, notas/registro y
-  `package_release.py` actualizados; empaquetado y publicación en curso.
+  `package_release.py` actualizados; publicado el 2026-12-24 (tag `v0.12.0`,
+  commit `cd6c9ed`, 18 assets remotos y hashes SHA-256 verificados; siete
+  WUHB/RPX, ZIP, fuentes, manifiesto y `SHA256SUMS.txt`). Suites host en verde
+  (`netplay_session_test` sensible a carga, pasa individualmente).
 - Contexto histórico previo sigue abajo.
 
 ## Tarea actual - Netplay Fase 5: UPnP/NAT-PMP y diagnóstico de red (2026-12-23)
