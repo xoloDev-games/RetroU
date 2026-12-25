@@ -111,6 +111,7 @@ public:
     // entradas locales/remotas de la sesion de rollback. El host inyecta su
     // entrada local en el puerto 0; el guest en el puerto 1.
     void setNetplayActive(bool active) {
+        if (active != netplay_active_) frame_clock_.reset();
         netplay_active_ = active;
         if (!active) {
             netplay_injected_ = false;

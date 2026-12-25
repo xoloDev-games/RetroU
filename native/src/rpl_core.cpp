@@ -1452,7 +1452,12 @@ void RplCore::runFrame()
         const auto started = SDL_GetPerformanceCounter();
 #ifdef RETROU_FBNEO
         const uint64_t nowUs = static_cast<uint64_t>(started * 1000000.0 / SDL_GetPerformanceFrequency());
-        const unsigned steps = frame_clock_.due(nowUs, core_fps_);
+        /* En multi-peer cada frame de red debe ejecutar exactamente un paso
+         * del core: el reloj real puede devolver 0..3 pasos distintos en host
+         * y guest y provocar desync. En local se conserva FrameClock. */
+        const unsigned steps = (netplay_active_ && netplay_slot_mode_)
+                                   ? 1u
+                                   : frame_clock_.due(nowUs, core_fps_);
         for (unsigned step = 0; step < steps; ++step) {
             if (step) {
                 if (vpad_sample_seq_) vpad_sample_used_ = vpad_sample_seq_ - 1;
