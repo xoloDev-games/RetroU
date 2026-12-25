@@ -3617,23 +3617,68 @@ core.setPortDevices(n64Devices, slotChannels);
                 req[p] = fbneoPeerPorts[p] > 0 ? fbneoPeerPorts[p] : std::max(1, (int)fbneoMultiGuestMask);
             }
         }
-        int remaining = fbneoMultiTotalPlayers;
-        uint8_t owners[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-        int slot = 0;
-        int spectators = 0;
-        int spectatorPeer = -1;
+        uint8_t owners[6];
+        for (int i = 0; i < 6; ++i) owners[i] = fbneoOwners[i];
+        int totalReq = 0;
         for (int p = 0; p <= 5; ++p) {
             if (p > 0 && !fbneoPeerKnown[p]) continue;
-            int give = std::min(req[p], remaining);
-            for (int n = 0; n < give && slot < 6; ++n) owners[slot++] = (uint8_t)p;
-            remaining -= give;
-            if (p > 0 && give == 0) {
-                ++spectators;
-                spectatorPeer = p;
-                if (spectators > 1) {
-                    if (p == newPeer) return false;
+            if (p == 0 || fbneoPeerKnown[p]) totalReq += req[p];
+        }
+        if (totalReq > fbneoMultiTotalPlayers) {
+            /* Si los puertos pedidos superan los slots del driver, recortar
+             * empezando por los peers con menos prioridad (host conserva). */
+            int excess = totalReq - fbneoMultiTotalPlayers;
+            for (int p = 5; p >= 0 && excess > 0; --p) {
+                if (p > 0 && !fbneoPeerKnown[p]) continue;
+                int cut = std::min(req[p], excess);
+                req[p] -= cut;
+                excess -= cut;
+            }
+        }
+        /* Liberar slots de peers desconectados o con exceso de peticion. */
+        for (int i = 0; i < 6; ++i) {
+            const uint8_t o = owners[i];
+            if (o > 0 && !fbneoPeerKnown[o]) owners[i] = 0xFF;
+        }
+        for (int p = 0; p <= 5; ++p) {
+            if (p > 0 && !fbneoPeerKnown[p]) continue;
+            int have = 0;
+            for (int i = 0; i < 6; ++i) if (owners[i] == p) ++have;
+            for (int i = 5; i >= 0 && have > req[p]; --i) {
+                if (owners[i] == p) {
+                    owners[i] = 0xFF;
+                    --have;
                 }
             }
+        }
+        /* Asignar deficits en slots libres (los slots liberados por un kick
+         * se reutilizan sin desplazar a los demas peers). */
+        for (int p = 0; p <= 5; ++p) {
+            if (p > 0 && !fbneoPeerKnown[p]) continue;
+            int have = 0;
+            for (int i = 0; i < 6; ++i) if (owners[i] == p) ++have;
+            for (int i = 0; i < 6 && have < req[p]; ++i) {
+                if (owners[i] == 0xFF) {
+                    owners[i] = static_cast<uint8_t>(p);
+                    ++have;
+                }
+            }
+        }
+        int spectators = 0;
+        int spectatorPeer = -1;
+        for (int p = 1; p <= 5; ++p) {
+            if (!fbneoPeerKnown[p]) continue;
+            int have = 0;
+            for (int i = 0; i < 6; ++i) if (owners[i] == p) ++have;
+            if (have == 0) {
+                ++spectators;
+                spectatorPeer = p;
+            }
+        }
+        if (spectators > 1 && newPeer > 0) {
+            int haveNew = 0;
+            for (int i = 0; i < 6; ++i) if (owners[i] == newPeer) ++haveNew;
+            if (haveNew == 0) return false;
         }
         bool changed = false;
         for (int i = 0; i < 6; ++i) if (owners[i] != fbneoOwners[i]) changed = true;
@@ -3721,12 +3766,12 @@ core.setPortDevices(n64Devices, slotChannels);
         fbneoLocalBackupPro = proMap;
         fbneoLocalBackupP1 = player1Device;
         fbneoLocalBackupP2 = player2Device;
-        fbneoOnlineControls = true;
+        fbneoOnlineControls = false;
         {
             const std::string path = controlConfigDir(library.sd_root) + "/online-controls.conf";
             RomSettings options;
             options.load(path);
-            if (options.get("p1") != "") {
+            if (false && options.get("p1") != "") {
                 player1Device = options.getInt("p1", player1Device, 0, 5);
                 player2Device = options.getInt("p2", player2Device, 0, 5);
                 for (int port = 0; port < 4; ++port)
