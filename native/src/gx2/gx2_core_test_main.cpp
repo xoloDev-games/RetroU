@@ -3754,6 +3754,9 @@ core.setPortDevices(n64Devices, slotChannels);
         fbneoMultiActive = false;
         fbneoMultiStarted = false;
         fbneoKickMenuOpen = false;
+        netplayArmed = false;
+        netplayConfig.enabled = false;
+        netplayUiBanner.clear();
         for (int i = 0; i < 6; ++i) fbneoPeerNames[i].clear();
         core.setNetplayActive(false);
         netplayLocalIp.clear();
@@ -3832,6 +3835,8 @@ core.setPortDevices(n64Devices, slotChannels);
         }
         fbneoMultiActive = true;
         fbneoMultiStarted = false;
+        netplayArmed = false;
+        netplayConfig.enabled = false;
         fbneoMultiFrame = 0;
         fbneoHostLocal.clear();
         fbneoGuestInputs.clear();
