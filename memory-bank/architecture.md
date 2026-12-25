@@ -16,6 +16,8 @@
 - `native/src/netplay*`: transporte TCP (`netplay.cpp`), formato/protocolo v6,
   sesión rollback, identidad/huella, perfil online, persistencia SRAM online y
   Fase 5 NAT (`netplay_nat.{hpp,cpp}`: UPnP IGD/NAT-PMP en hilo propio).
+  Netplay multi-peer de FBNeo aislado en `netplay_room.{hpp,cpp}`,
+  `netplay_multi_transport.{hpp,cpp}` y `netplay_multi_session.{hpp,cpp}`.
 - `native/src/libretro_cheat_panel.hpp` y `libretro_cheat_catalog.hpp`: panel de
   trucos Libretro y catálogo fijado de libretro-database.
 - `native/src/retrou_data.*`, `retrou_assets.*`, `retrou_bios.*`,

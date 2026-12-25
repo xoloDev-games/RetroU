@@ -208,7 +208,7 @@ Por instrucción del usuario, las ampliaciones previstas son Atari 2600, Genesis
 | NET-8 | Cancelar partida online armada desde la biblioteca manteniendo X 3 s (host/guest), con barra de progreso y toast de 3 s «la partida en linea fue cancelada»; el toque corto de X sigue abriendo opciones de ROM | ✅ 2026-12-23; implementado en `gx2_core_test_main.cpp`, sin cambios de protocolo; cancelación host/guest confirmada en logs de Cemu (`netplay_ui_armed_cancel`), toast y barra incluidos en `v0.11.0` |
 | NET-9 | Replicar netplay en RetroU GBA (GBA/GB/GBC; Four Swords 2-4 jugadores por link cable) | ⬜ Investigación 2026-12-23: mGBA (ya en Wii U) no expone link/netpacket en master; PR abierto RetroXR/mgba#345 añade `RETRO_LINK_PROTOCOL_GBA_SIO` hasta 4 jugadores con nueva interfaz libretro `GET_LINK_INTERFACE` (requiere implementarla en RetroU). Gambatte solo cubre GB/GBC (link interface + modos Network 2P); VBA-M libretro compila con `NO_LINK=1`; VBA-Next/gpSP/SkyEmu/NanoBoyAdvance no exponen link/netpacket. Pendiente decidir: adaptar mGBA PR#345 (2P primero, 4P con protocolo multi-cliente) o posponer GBA |
 | NET-10 | Replicar netplay en RetroU MSX (blueMSX, teclado/controles) | ⬜ Pospuesto por el usuario 2026-12-23 |
-| NET-11 | Replicar netplay en RetroU FBNeo (Neo Geo/Pocket/CPS/arcade; prioridad alta del usuario 2026-12-23) | ⬜ Enfoque activo; FBNeo real: 7543 drivers 2P, 263 3P, 773 4P, 6 6P; netplay actual host+1 guest (2P máximo); plan: RplCore + `RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT`, huella plataforma/driver/BIOS, delay-only, medir savestate y subir límite si hace falta |
+| NET-11 | Replicar netplay en RetroU FBNeo (Neo Geo/Pocket/CPS/arcade; prioridad alta del usuario 2026-12-23) | ✅ 2026-12-24 (alcance Cemu multi-instancia); online multi-peer aislado (`netplay_room`/`netplay_multi_transport`/`netplay_multi_session`): hasta 6 slots según driver, 4 puertos locales estáticos, reparto dinámico por puertos ocupados, varios guests y espectador único, unión en caliente con savestate raw de mismo endianness, expulsión con remap sin desplazar slots, menú rápido online, handshake/ROM/contraseña con vuelta a biblioteca, detección de desync cada 60 frames y paso fijo de 1 frame por frame de red. Validado por el usuario en Cemu (host+guests, 3+3, remap, sin `fbneo_multi_desync` tras el fix). **Sin prueba física Wii U↔Wii U por falta de segunda consola**; Cemu↔Wii U no declarado compatible para FBNeo (savestate raw); el multi-peer no conecta UPnP/NAT-PMP automático |
 | NET-12 | Replicar netplay en RetroU Atari (2600/5200/7800 multicore) | ⬜ Pospuesto por el usuario 2026-12-23 |
 | NET-13 | Netplay en RetroU64 (N64; prioridad alta del usuario 2026-12-23) | ⬜ Enfoque activo; puente propio fuera de Libretro: captura/injección en VI, estado ~8 MiB en delay-only, RSP/RDP/GX2 y rendimiento en Wii U |
 | CHEAT-1 | Trucos Libretro en NES/SNES/GBA/MSX desde X y HOME, reciclando panel N64 (libretro-database fijado, descarga, selección, automático) | 🔧 2026-12-21; implementado y prueba host OK; FBNeo/Atari indican no disponibles; pendiente de validar en Wii U WUHB/Aroma |
@@ -617,3 +617,20 @@ app ya en v0.10.1, actualizar RetroU GBA.
 |---|---|---|
 | REL-101 | Publicar v0.10.1 con la corrección de autoactualización | ✅ 2026-12-17; 18 assets y hashes remotos verificados |
 | UPDATE-SELF-1 | Probar en Wii U que la app en uso se omite y que se actualiza desde otra app | 🔧 pendiente usuario |
+
+## Liberación v0.12.0 — online NES/SNES/FBNeo — 2026-12-24
+
+Publicada en `main` (tag `v0.12.0`) bajo xoloDev-games. Añade el online
+multi-peer de FBNeo descrito en `NET-11` y conserva el netplay v6 de NES/SNES
+de v0.11.0. Validación FBNeo: Cemu multi-instancia confirmada por el usuario;
+sin prueba física Wii U↔Wii U porque no dispone de segunda consola. El
+savestate raw de FBNeo es de mismo endianness (Cemu↔Cemu o Wii U↔Wii U);
+Cemu↔Wii U no se declara compatible para FBNeo. UpnP/NAT-PMP automático sigue
+conectado solo al flujo NES/SNES; FBNeo multi-peer requiere puerto accesible.
+Registro: `docs/hardware-release-v0.12.0.md`, notas
+`docs/release-notes-v0.12.0.md` y `docs/netplay-validation.md`.
+
+| ID | Actividad | Estado |
+|---|---|---|
+| REL-120 | Publicar v0.12.0 con online NES/SNES/FBNeo | ✅ 2026-12-24; paquete estable, 18 assets y hashes remotos verificados |
+| NET-11-U | Probar FBNeo online en Wii U física↔Wii U | ⬜ No realizada por el usuario (sin segunda consola); se deja documentada como limitación |

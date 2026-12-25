@@ -679,3 +679,77 @@ que el invitado externo use la IP pública y el puerto externo mostrados en
   NAT-PMP). `v0.11.0` estable empaquetado; `docs/hardware-release-v0.11.0.md`.
 - Próxima réplica: NET-9 GBA, NET-10 MSX, NET-11 FBNeo (prioridad del usuario),
   NET-12 Atari y NET-13 N64 (prioridad del usuario).
+
+## Netplay FBNeo multi-peer y release v0.12.0 (2026-12-24)
+
+Implementación aislada del netplay v6 de NES/SNES en
+`native/src/netplay_room.{hpp,cpp}` (propiedad slot→peer de 6 slots, mensajes
+Hello/Welcome/Reject/Input/Frame/State/Ready/PeerPorts/SlotRemap/Hash),
+`native/src/netplay_multi_transport.{hpp,cpp}` (TCP host + hasta 5 guests con
+framing y colas) y `native/src/netplay_multi_session.{hpp,cpp}` (sesión
+host-autoritativa con reparto dinámico de slots, espectador único, remap en
+caliente y sincronización de estado raw para mismo endianness). Se integra en
+`RplCore`/`gx2_core_test_main.cpp` solo para FBNeo.
+
+### Comportamiento validado por el usuario en Cemu multi-instancia
+
+- **Hasta 6 jugadores** según slots del driver; varios slots por peer
+  (3+3, 2+2+2) y hasta 4 puertos locales por peer. FBNeo expone 4 puertos
+  locales estáticos en `Ajustes → Controles` aunque la ROM sea de 2P; el core
+  ignora los puertos sobrantes. El reparto 2+2+2 inicial se debía a que
+  `controlPortCount()` limitaba FBNeo a `players` de la ROM activa.
+- **Reparto dinámico** por puertos locales ocupados y orden de llegada; el
+  host reasigna con `SlotRemap` sin reiniciar; al expulsar a un peer principal
+  se liberan sus slots y se asignan a quien los necesite (p. ej. espectador)
+  **sin desplazar** los slots de los demás.
+- **Espectador único** (`slotmask=0`); un segundo guest sin slots recibe
+  `Sala llena` y vuelve a biblioteca.
+- **Hot-join** con sincronización de estado sin reiniciar la ROM del host
+  (`fbneo_multi_sync_begin`/`fbneo_multi_sync_done`).
+- **Expulsión** desde `menú rápido → Expulsar invitado` (solo usuarios
+  principales; nombres `usuario`, `invitado de usuario`, `invitado 2 de
+  usuario`...), con `SlotRemap` aplicado en los guests restantes y retorno del
+  expulsado a biblioteca (`fbneo_multi_rejected`, `fbneo_multi_return_library`).
+- **Menú rápido online** con Invitar/Expulsar/Cerrar sala/Abandonar sala;
+  Guardar/Cargar/Reiniciar ocultos en multi-peer. El menú del guest no pausa
+  la partida (envía entradas neutrales); el del host sí pausa.
+- **Validación de handshake**: `Hello.protocol != 1` → `Handshake
+  incompatible`; fingerprint (versión/app/core/sistema/plataforma/driver/hash
+  de ROM) distinta → `ROM no identica`; contraseña incorrecta → `Contrasena
+  incorrecta`. El guest muestra el aviso, registra `fbneo_multi_rejected`,
+  detiene la sesión y vuelve a la biblioteca (no inicia la ROM en local).
+- **Controles**: se retiró el perfil `online-controls.conf` exclusivo; el
+  online usa los controles locales (`ports.conf`, `control-map.conf`,
+  `rom-maps`) sin modificarlos.
+- **Cierre limpio**: al cerrar/abandonar/salir/ser expulsado o rechazado se
+  limpian `netplayArmed`/`netplayConfig`/banner; el siguiente juego abre en
+  local salvo nueva sala manual.
+- **Detección de desync**: hash de estado del core cada 60 frames enviado por
+  los guests; el host compara y avisa/registra `fbneo_multi_desync peer=...
+  frame=... local=... remote=...`.
+  - Primer log con desync: apareció en frame 5520 justo tras abrir/confirmar
+    `orden de mandos` (`n64_controller_order_started/confirmed_partial` y
+    remaps), aunque los hashes coincidían desde el frame 3600 hasta 5460.
+    Causa: `RplCore::runFrame()` usaba `FrameClock::due()` y podía ejecutar
+    0..3 pasos emulados por llamada según el reloj real, distinto en host y
+    guest (más aún al pausar/abrir menú, que resetea el reloj y encola
+    silencio de audio).
+  - Fix `19e7867`: en multi-peer (`netplay_active_ && netplay_slot_mode_`)
+    `runFrame()` ejecuta exactamente 1 paso; al activar/desactivar netplay se
+    resetea `frame_clock_` para no afectar la cadencia local.
+  - Segundo log Cemu del usuario con el fix: host+guest, sync en frame 905,
+    `n64_controller_order_started`, remaps aplicados y
+    `n64_controller_order_confirmed_partial`, partida posterior con
+    `audio_drops=0` y **sin ninguna línea `fbneo_multi_desync`**.
+
+### Limitaciones
+
+- **Sin prueba física Wii U↔Wii U**: el usuario no dispone de segunda consola.
+  El savestate de sincronización de FBNeo es raw de mismo endianness
+  (Cemu↔Cemu o Wii U↔Wii U); Cemu↔Wii U no se declara compatible para FBNeo.
+  NES/SNES mantienen su validación previa Cemu host + Wii U guest (v6).
+- Multi-peer no implementa rollback: retardo fijo de 3 frames y sync de estado
+  en la unión; la apertura automática UPnP/NAT-PMP es propia del flujo
+  NES/SNES (`netplay_init`), no del multi-peer FBNeo.
+- Release `v0.12.0` empaquetado con `python tools/package_release.py --version
+  v0.12.0 --stable`; siete pares WUHB/RPX y fuentes incluidas.

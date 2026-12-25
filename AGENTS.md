@@ -15,6 +15,34 @@
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
 
+## Cierre online FBNeo y release v0.12.0 - 2026-12-24
+
+Online multi-peer de FBNeo integrado con módulos aislados
+(`netplay_room`, `netplay_multi_transport`, `netplay_multi_session`), sin
+fusionar con el netplay v6 de NES/SNES. Cubre hasta 6 slots según el driver,
+4 puertos locales estáticos de FBNeo, reparto dinámico de slots por puertos
+ocupados, varios guests, espectador único, unión en caliente con sincronización
+por savestate raw (mismo endianness), expulsión con `SlotRemap` en caliente sin
+desplazar slots, menú rápido online, handshake/ROM/contraseña con retorno a
+biblioteca y detección de desync cada 60 frames.
+
+Fix desync (`19e7867`): en multi-peer `RplCore::runFrame()` ejecuta exactamente
+1 paso por frame de red (antes `FrameClock` podía dar 0..3 pasos distintos en
+host/guest); al activar/desactivar netplay se resetea `frame_clock_`. Validado
+por el usuario en Cemu multi-instancia (host+guests, 3+3, remap tras orden de
+mandos, sin `fbneo_multi_desync`). No hay prueba física Wii U↔Wii U por falta de
+segunda consola; el savestate raw de FBNeo es mismo-endian (Cemu↔Cemu o
+Wii U↔Wii U), Cemu↔Wii U no se declara compatible. FBNeo usa controles locales
+(se retiró `online-controls.conf` exclusivo); UPnP/NAT-PMP automático sigue
+solo en NES/SNES.
+
+Release estable `v0.12.0` (commit de liberación y tag en main) con las siete
+apps, fuentes y 18 assets bajo xoloDev-games. Registro:
+`docs/hardware-release-v0.12.0.md`; notas: `docs/release-notes-v0.12.0.md`.
+Decisión técnica: mantener separados los motores de netplay v6 (NES/SNES) y
+multi-peer (FBNeo) y compartir solo UI/flujo de salas; no migrar NES/SNES al
+stack multi-peer sin una autorización y validación específicas.
+
 ## Fase 5 netplay (UPnP/NAT-PMP) - 2026-12-23
 
 Implementado `native/src/netplay_nat.{hpp,cpp}` (servicio en hilo propio con

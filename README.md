@@ -1,15 +1,20 @@
 # RetroU
 
-**RetroU v0.11.0** es el primer release estable con **juego online para NES y
-SNES** (Cemu host + Wii U WUHB/Aroma guest): salas de 2 jugadores, unión en
-caliente, sincronización y savestates compartidos, SRAM online con checkpoints,
-retardo automático, perfil/trucos, UPnP/NAT-PMP con diagnóstico de red y
-cancelación de sala armada manteniendo X 3 s. Incluye todo lo de v0.10.1:
-actualizador por ZIP o archivo por archivo omitiendo la app en uso, volumen
-hasta 180 %, búsqueda sin tildes, orden de mandos e ilustraciones por mando.
+**RetroU v0.12.0** añade **juego online multi-peer para FBNeo** (hasta 6
+jugadores según el driver, varios mandos por peer, reparto dinámico de slots,
+unión en caliente, espectador, expulsión con remap, menú rápido online,
+handshake/ROM/contraseña y detección de desync) junto al **netplay NES/SNES**
+de v0.11.0: salas de 2 jugadores, unión en caliente, sincronización y
+savestates compartidos, SRAM online con checkpoints, retardo automático,
+perfil/trucos, UPnP/NAT-PMP con diagnóstico de red y cancelación de sala armada
+manteniendo X 3 s. FBNeo online está validado en Cemu multi-instancia; no se
+probó en Wii U física↔Wii U por falta de segunda consola (sync de estado de
+mismo endianness). Incluye todo lo de v0.11.0/v0.10.1: actualizador por ZIP o
+archivo por archivo omitiendo la app en uso, volumen hasta 180 %, búsqueda sin
+tildes, orden de mandos e ilustraciones por mando.
 `bash native/build-retrou.sh` compila el conjunto.
-[Novedades](docs/release-notes-v0.11.0.md) · [Validación online](docs/netplay-validation.md)
-· [Registro](docs/hardware-release-v0.11.0.md).
+[Novedades](docs/release-notes-v0.12.0.md) · [Validación online](docs/netplay-validation.md)
+· [Registro](docs/hardware-release-v0.12.0.md).
 
 El actualizador solo acepta releases estables, verifica el SHA-256 publicado y
 reemplaza los archivos con un diario que se repara al arrancar. Cada release
@@ -60,7 +65,7 @@ condiciones; **Snes9x y FBNeo conservan restricciones no comerciales**. Se inclu
 
 ## Descargar e instalar
 
-El release [v0.11.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.11.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, también como archivos individuales, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
+El release [v0.12.0](https://github.com/xoloDev-games/RetroU/releases/tag/v0.12.0) incluye siete WUHB para Aroma y siete RPX para Homebrew Launcher/Tiramisu, también como archivos individuales, C-BIOS libre integrada, créditos, licencias y fuentes. Descomprime y copia `wiiu/` y `retrou/` directamente a la raíz de la SD, combinando carpetas y conservando tus datos, o actualiza desde la consola con Ajustes → SISTEMA.
 
 **RetroU64 fue probado en Wii U con WUHB/Aroma.** La regresión física del resto de este conjunto sigue pendiente. Los RPX se incluyen para Tiramisu; la prueba física REL-4 quedó descartada. [Instalación y reconstrucción](docs/release.md).
 

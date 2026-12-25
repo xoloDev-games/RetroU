@@ -8453,8 +8453,12 @@ core.setPortDevices(n64Devices, slotChannels);
             drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 190});
             drawRoundRect(260.0f, 130.0f, 760.0f, 470.0f, 18.0f, panel);
             text::drawText("Invitar a la partida", 300.0f, 160.0f, 28, white);
+#ifdef RETROU_FBNEO
             const bool inviteHost = fbneoMultiActive ? fbneoMulti.isHost()
                                                      : (netplaySession.local_peer == NETPLAY_PEER_HOST);
+#else
+            const bool inviteHost = netplaySession.local_peer == NETPLAY_PEER_HOST;
+#endif
             const auto inviteNat = netplayNatService.status();
             const bool natMapped = inviteHost &&
                 inviteNat.state == retrou::netplay_nat::State::Mapped &&
@@ -8484,9 +8488,16 @@ core.setPortDevices(n64Devices, slotChannels);
             text::drawText(portLine.c_str(), 326.0f, 310.0f, 24, white);
             drawRoundRect(300.0f, 360.0f, 680.0f, 56.0f, 10.0f, cardPanel);
             text::drawText(passLine.c_str(), 326.0f, 378.0f, 22, white);
-            if (inviteHost)
+            if (inviteHost) {
+#ifdef RETROU_FBNEO
+                const std::string maxLine = "Maximo de jugadores: " +
+                    std::to_string(fbneoMultiTotalPlayers) + " (segun el driver)";
+                text::drawText(maxLine.c_str(), 300.0f, 432.0f, 17, muted);
+#else
                 text::drawText("Maximo de jugadores: 2 (host + invitado)",
                                300.0f, 432.0f, 17, muted);
+#endif
+            }
             else
                 text::drawText("Sala del host: comparte estos datos para invitar",
                                300.0f, 432.0f, 17, muted);

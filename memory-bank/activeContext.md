@@ -1,5 +1,25 @@
 # Contexto activo
 
+## Cierre FBNeo online y release v0.12.0 (2026-12-24)
+- Online multi-peer de FBNeo validado por el usuario en Cemu multi-instancia:
+  hasta 6 slots según driver, 4 puertos locales estáticos, reparto dinámico
+  por puertos ocupados (3+3/2+2+2), varios guests, espectador único, hot-join
+  con savestate raw de mismo endianness, expulsión con `SlotRemap` en caliente
+  sin desplazar slots, menú rápido online, nombres `invitado N`, handshake
+  (protocolo/ROM/contraseña) con retorno a biblioteca y desarme al cerrar/salir.
+- Fix desync `19e7867`: `RplCore::runFrame()` en multi-peer ejecuta paso fijo
+  de 1 frame emulado por frame de red (`netplay_active_ && netplay_slot_mode_`);
+  `setNetplayActive()` resetea `frame_clock_`. Log Cemu posterior: sync frame
+  905, remap tras `n64_controller_order_started/confirmed_partial`, sin
+  `fbneo_multi_desync` y `audio_drops=0`. Sin prueba física Wii U↔Wii U por
+  falta de segunda consola; savestate raw mismo-endian (Cemu↔Wii U no
+  declarado compatible para FBNeo).
+- Decisión: mantener separados los stacks de netplay v6 (NES/SNES) y
+  multi-peer FBNeo; compartir UI/flujo de salas sin migrar NES/SNES.
+- Release estable `v0.12.0`: `buildVersion` 0.12.0, notas/registro y
+  `package_release.py` actualizados; empaquetado y publicación en curso.
+- Contexto histórico previo sigue abajo.
+
 ## Tarea actual - Netplay Fase 5: UPnP/NAT-PMP y diagnóstico de red (2026-12-23)
 - Implementado `native/src/netplay_nat.{hpp,cpp}`: `Service` en hilo propio con
   descubrimiento SSDP/UPnP IGD, SOAP Add/DeletePortMapping/GetExternalIPAddress,
@@ -124,3 +144,9 @@
   `send(fd,"",0)==0` antes de `TCP_NODELAY`.
 - `netplay_session_reset_host()` conserva listener; el host no llama
   `stopNetplay()` al rechazar/expulsar/perder guest.
+- 2026-12-24: fix desync FBNeo multi-peer (`19e7867`): `RplCore::runFrame()`
+  usa paso fijo de 1 frame emulado cuando `netplay_active_ && netplay_slot_mode_`
+  (FrameClock puede devolver 0..3 pasos distintos en host/guest); al activar o
+  desactivar netplay se resetea `frame_clock_`. RetroFBNeoU recompilado a las
+  23:30; validado en Cemu (host+guest, sync frame 905, remap tras orden de
+  mandos): sin `fbneo_multi_desync`. Pendiente Wii U fisica.

@@ -1,4 +1,21 @@
-# RetroU v0.11.0 — juego online NES/SNES
+# RetroU v0.12.0 — juego online NES/SNES/FBNeo
+
+Release estable con juego online para NES, SNES y FBNeo. Conserva el netplay v6
+de NES/SNES de v0.11.0 (salas 2P, unión en caliente, savestates compartidos,
+SRAM online, UPnP/NAT-PMP, diagnóstico de red y cancelación de sala con X 3 s)
+y añade el multi-peer de FBNeo: hasta 6 jugadores según el driver, 4 puertos
+locales estáticos, reparto dinámico de slots según puertos ocupados, unión en
+caliente con sincronización de estado (mismo endianness), espectador único,
+expulsión con remap en caliente sin desplazar slots, menú rápido online,
+validación de handshake/ROM/contraseña, detección de desync y paso fijo de 1
+frame por frame de red. FBNeo validado en Cemu multi-instancia (host+guests);
+sin prueba física Wii U↔Wii U por falta de segunda consola. Compilar con
+`bash native/build-retrou.sh` y empaquetar con
+`python tools/package_release.py --version v0.12.0 --stable`.
+[Validación](netplay-validation.md) · [Registro](hardware-release-v0.12.0.md) ·
+[Notas](release-notes-v0.12.0.md).
+
+# RetroU v0.11.0 — juego online NES/SNES (histórico)
 
 Primer release estable con juego online para NES y SNES. Basado en v0.10.1 e
 incluye netplay TCP (Cemu host + Wii U WUHB/Aroma guest), salas de hasta 2
