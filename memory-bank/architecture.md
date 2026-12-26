@@ -18,6 +18,9 @@
   Fase 5 NAT (`netplay_nat.{hpp,cpp}`: UPnP IGD/NAT-PMP en hilo propio).
   Netplay multi-peer de FBNeo aislado en `netplay_room.{hpp,cpp}`,
   `netplay_multi_transport.{hpp,cpp}` y `netplay_multi_session.{hpp,cpp}`.
+  N64 online propio en `native/src/n64/n64_netplay.{hpp,cpp}` (reutiliza esos
+  modulos multi-peer) con captura/restauracion/hash de estado en memoria en
+  `n64_states.c` y enganche en `n64_session.cpp`/`n64_frontend_core.hpp`.
 - `native/src/libretro_cheat_panel.hpp` y `libretro_cheat_catalog.hpp`: panel de
   trucos Libretro y catálogo fijado de libretro-database.
 - `native/src/retrou_data.*`, `retrou_assets.*`, `retrou_bios.*`,

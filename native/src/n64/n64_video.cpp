@@ -193,13 +193,33 @@ void menuOnGraphicsCore(void *argument)
                  menuColor(view.background));
     if (view.page == 0) {
         drawRoundRect(390, 150, 500, 504, 18, panel);
-        text::drawText("MENU", 430, 200, 26, white);
-        const char *items[] = {"Continuar", "Guardar estado", "Cargar estado",
-                               "Ajustes", "Trucos", "Reiniciar", "Salir del juego", "Cerrar aplicación"};
-        for (int i = 0; i < 8; ++i)
-            text::drawText(items[i], 430, 270 + i * 44, 20,
-                           i == view.selected ? accent : muted);
+        text::drawText(view.online_mode ? (view.online_mode == 1 ? "MENU ONLINE (HOST)" : "MENU ONLINE") : "MENU",
+                       430, 200, 26, white);
+        const char *defaults[] = {"Continuar", "Guardar estado", "Cargar estado",
+                                  "Ajustes", "Trucos", "Reiniciar", "Salir del juego", "Cerrar aplicación"};
+        for (int i = 0; i < 8; ++i) {
+            const char *label = (view.online_mode && view.item_labels[i][0]) ? view.item_labels[i] : defaults[i];
+            const bool hiddenOnline = view.online_mode && (i == 5 && !view.item_labels[5][0]);
+            text::drawText(label, 430, 270 + i * 44, 20,
+                           hiddenOnline ? Color{90, 98, 112, 255} :
+                           (i == view.selected ? accent : muted));
+        }
         text::drawText("A  Aceptar    B  Volver", 430, 625, 15, muted);
+    } else if (view.page == 11 || view.page == 12) {
+        drawRoundRect(250, 100, 780, 520, 18, panel);
+        text::drawText(view.online_title[0] ? view.online_title : (view.page == 12 ? "Expulsar invitado" : "Sala online"),
+                       300, 132, 26, white);
+        const int count = std::max(0, std::min(8, view.online_line_count));
+        for (int i = 0; i < count; ++i) {
+            const bool selected = view.page == 12 && i == view.online_selected;
+            if (selected) drawRoundRect(285, 185 + i * 46, 710, 40, 8, Color{245, 217, 127, 40});
+            const auto line = text::fitText(view.online_lines[i], 20, 680);
+            text::drawText(line.c_str(), 305, 192 + i * 46, 20, selected ? white : muted);
+        }
+        if (view.online_hint[0])
+            text::drawText(view.online_hint, 300, 592, 16, accent);
+        else
+            text::drawText(view.page == 12 ? "A  EXPULSAR    B  VOLVER" : "A/B  VOLVER", 300, 592, 16, accent);
     } else if (view.page == 9) {
         drawRoundRect(286, 120, 708, 480, 18, panel);
         text::drawText("Trucos", 320, 150, 25, white);

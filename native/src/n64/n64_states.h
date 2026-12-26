@@ -21,6 +21,12 @@ int n64_states_load_pending(void);
 /* Called only after go() stops; mirrors the pinned engine's load path. */
 int n64_states_apply_load(void);
 
+/* Netplay en memoria: captura en el limite de VI y restauracion por el mismo
+ * flujo que una carga de slot (stop + gfx_reset + dynarec reset). */
+int n64_states_capture_memory(uint8_t *out, unsigned cap, unsigned *size_out);
+int n64_states_request_load_memory(const uint8_t *data, unsigned size);
+uint32_t n64_states_hash(void);
+
 #ifdef __cplusplus
 }
 #endif

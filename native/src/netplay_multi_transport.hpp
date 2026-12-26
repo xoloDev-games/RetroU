@@ -42,6 +42,7 @@ public:
     bool hostListening() const { return listenFd_ >= 0; }
     int connectedGuests() const;
     bool guestConnected() const;
+    bool peerConnected(uint8_t peerId) const;
     uint8_t localPeerId() const { return host_ ? 0 : peerId_; }
     void setLocalPeerId(uint8_t id) { peerId_ = id; }
 

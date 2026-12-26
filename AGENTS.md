@@ -15,6 +15,27 @@
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
 
+## N64 online (NET-13) y build de prueba - 2026-12-26
+
+Implementado `native/src/n64/n64_netplay.{hpp,cpp}` sobre
+`netplay_multi_transport/netplay_multi_session` (pausa, peers conectados,
+chunks de estado 4000 bytes y limite 16 MiB) e integrado en `n64_session`,
+`n64_states` (captura/restauracion/hash en memoria), `n64_frontend_core`,
+`n64_video` y `gx2_core_test_main.cpp`: salas desde `X -> Partida online`,
+host/guest hasta 4 jugadores por puertos locales, reparto dinamico, espectador
+unico, union en caliente con estado raw de mismo endianness, retardo 3 VIs,
+handshake/ROM/contrasena, expulsion/cierre/abandono, menu rapido online con
+pausa coordinada, guardados online aislados, UPnP/NAT-PMP host y hash de
+desync cada 120 VIs. Compila con `RETROU_NETPLAY=1` para `retrou_n64_gx2`.
+
+**Sin validar en hardware ni Cemu.** Cemu no ejecuta el dynarec PowerPC de
+Not64 de forma fiable (negro tras `stage=10 ejecutando`); los marcadores de
+diagnostico se revirtieron y quedaron en `native/build/n64-cemu-diagnostics.patch`.
+Build de prueba `v0.13.0-dev.1` para Discord (dos Wii U/Aroma, mismo build y
+ROM); guia en `docs/n64-netplay-validation.md`. No se publico release nueva.
+El menu se comparte; la logica de online sigue separada por sistema (v6 para
+NES/SNES, multi-peer FBNeo y stack N64 propio).
+
 ## Cierre online FBNeo y release v0.12.0 - 2026-12-24
 
 Online multi-peer de FBNeo integrado con módulos aislados

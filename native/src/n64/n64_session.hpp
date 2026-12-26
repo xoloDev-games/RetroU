@@ -2,6 +2,7 @@
 
 #include "n64_input.hpp"
 #include "n64_data_paths.hpp"
+#include "n64_netplay.hpp"
 
 #include <atomic>
 #include <array>
@@ -26,6 +27,24 @@ public:
     bool setMap(int type, const input_map &map);
     bool start(const std::string &romPath, const std::string &root);
     void requestStop();
+    void configureNetplay(const retrou::n64_netplay::Options &options) { netplayOptions_ = options; }
+    bool netplayActive() const { return netplay_.active(); }
+    bool netplayHost() const { return netplay_.isHost(); }
+    bool netplayEnded() const { return netplay_.ended(); }
+    bool netplayReturnToLibrary() const { return netplay_.returnToLibrary(); }
+    bool netplayKicked() const { return netplay_.wasKicked(); }
+    std::string netplayEndMessage() const { return netplay_.endMessage(); }
+    std::string netplayInviteText() const { return netplay_.inviteText(); }
+    std::string netplayStatusLine() const { return netplay_.statusLine(); }
+    std::vector<std::pair<int, std::string>> netplayPeerList() const { return netplay_.peerList(); }
+    void netplayKick(int peer) { netplay_.requestKick(peer); }
+    void netplayCloseRoom() { netplay_.requestCloseRoom(); }
+    void netplayLeaveRoom() { netplay_.requestLeaveRoom(); }
+    void netplayRequestStop() { netplay_.requestStop(); }
+    void netplayUpdateNetworkInfo(const std::string &localIp, const std::string &publicIp, int externalPort)
+    {
+        netplay_.setNetworkInfo(localIp, publicIp, externalPort);
+    }
     uint32_t physicalSources(int port) const { return port >= 0 && port < 4 ? physical_[port].load() : 0; }
     void setRumbleSettings(const std::array<bool, 4> &allowed) {
         for (unsigned p = 0; p < 4; ++p) rumbleAllowed_[p].store(allowed[p]);
@@ -89,4 +108,7 @@ private:
     int traceCount_ = 0;
     std::atomic<uint32_t> menuButtons_{0};
     bool started_ = false;
+    retrou::n64_netplay::Options netplayOptions_;
+    retrou::n64_netplay::Session netplay_;
+    bool netplayLoadIssued_ = false;
 };

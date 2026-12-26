@@ -600,6 +600,8 @@ target_include_directories(retrou_fbneo_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_compile_definitions(retrou_fbneo_gx2 PRIVATE RETROU_FBNEO=1)
 target_sources(retrou_fbneo_gx2 PRIVATE ${NES_NETPLAY_SOURCES})
 target_compile_definitions(retrou_fbneo_gx2 PRIVATE RETROU_NETPLAY=1)
+target_sources(retrou_n64_gx2 PRIVATE ${NES_NETPLAY_SOURCES} src/n64/n64_netplay.cpp)
+target_compile_definitions(retrou_n64_gx2 PRIVATE RETROU_NETPLAY=1)
 target_compile_definitions(retrou_msx_gx2 PRIVATE RETROU_MSX=1)
 
 # Use the same upstream module/ABI with a family-only registry. The full archive

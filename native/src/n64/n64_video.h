@@ -30,6 +30,13 @@ typedef struct {
     char device_labels[4][64];
     char status[96], rumble_label[64];
     char rom_title[96];
+    int online_mode; /* 0 local, 1 host, 2 guest */
+    char item_labels[8][64];
+    char online_title[64];
+    char online_lines[8][128];
+    int online_line_count;
+    int online_selected;
+    char online_hint[96];
     char control_lines[18][96];
     const uint16_t *slot_thumbnails[4];
     int output_mode;

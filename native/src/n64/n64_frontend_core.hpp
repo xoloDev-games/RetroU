@@ -10,8 +10,10 @@
 
 #include <padscore/wpad.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 // Adapter for the shared RetroU GX2 library screen. N64 renders directly on
 // GLideN64's GX2 thread, so frame access and runFrame are intentionally empty.
@@ -65,7 +67,55 @@ public:
         running_ = session_->start(romPath_, root);
         return running_;
     }
-    void requestStop() { if (running_) session_->requestStop(); }
+    void requestStop()
+    {
+        if (running_) {
+            if (session_->netplayActive()) session_->requestStop();
+            else session_->requestStop();
+        }
+    }
+    void configureNetplay(const retrou::n64_netplay::Options &options)
+    {
+        retrou::n64_netplay::Options o = options;
+        int ports = 0;
+        for (int p = 0; p < 4; ++p) if (devices_[p] >= 0) ++ports;
+        o.localPorts = std::max(1, ports);
+        session_->configureNetplay(o);
+    }
+    bool netplayActive() const { return session_->netplayActive(); }
+    bool netplayHost() const { return session_->netplayHost(); }
+    bool netplayEnded() const { return session_->netplayEnded(); }
+    bool netplayReturnToLibrary() const { return session_->netplayReturnToLibrary(); }
+    bool netplayKicked() const { return session_->netplayKicked(); }
+    std::string netplayEndMessage() const { return session_->netplayEndMessage(); }
+    std::string netplayInviteText() const { return session_->netplayInviteText(); }
+    std::string netplayStatusLine() const { return session_->netplayStatusLine(); }
+    std::vector<std::pair<int, std::string>> netplayPeerList() const { return session_->netplayPeerList(); }
+    void netplayKick(int peer) { session_->netplayKick(peer); }
+    void netplayCloseRoom() { session_->netplayCloseRoom(); }
+    void netplayLeaveRoom() { session_->netplayLeaveRoom(); }
+    void netplayUpdateNetworkInfo(const std::string &localIp, const std::string &publicIp, int externalPort)
+    {
+        session_->netplayUpdateNetworkInfo(localIp, publicIp, externalPort);
+    }
+    const char *name() const { return "RetroU64"; }
+    const char *libraryVersion() const { return "not64-gliden64"; }
+    bool resetGame() { return false; }
+    size_t netplaySerializeSize() const { return 0; }
+    bool netplaySerialize(void *data, size_t size) { (void)data; (void)size; return false; }
+    bool netplayUnserialize(const void *data, size_t size) { (void)data; (void)size; return false; }
+    uint32_t netplayStateHash() const { return 0; }
+    netplay_input captureNetplayInput() { netplay_input in{}; in.device = 1; return in; }
+    void setNetplayInput(const netplay_input *, const netplay_input *, bool) {}
+    void setNetplayActive(bool) {}
+    void setNetplayHost(bool) {}
+    void setDebugStageHook(void (*)(unsigned)) {}
+    void cheatReset() {}
+    void cheatSet(unsigned, bool, const char *) {}
+    bool copySram(std::vector<uint8_t> &) const { return false; }
+    bool copySramTo(uint8_t *, size_t, size_t *out) const { if (out) *out = 0; return false; }
+    bool restoreSram(const std::vector<uint8_t> &) { return false; }
+    std::string saveDirectory() const { return {}; }
     int takeMenuRequest() { return session_->takeMenuRequest(); }
     uint32_t takeMenuButtons() { return session_->takeMenuButtons(); }
     int takeMenuDevice() { return session_->takeMenuDevice(); }

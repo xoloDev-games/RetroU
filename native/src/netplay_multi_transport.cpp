@@ -217,6 +217,14 @@ int MultiTransport::connectedGuests() const
     return n;
 }
 
+bool MultiTransport::peerConnected(uint8_t peerId) const
+{
+    if (!host_) return peerId == 0 && guestConnected();
+    if (peerId == 0 || peerId > kMaxGuests) return false;
+    const Conn &c = conns_[peerId - 1];
+    return c.fd >= 0 && !c.connecting;
+}
+
 bool MultiTransport::guestConnected() const
 {
     return !host_ && guestConn_.fd >= 0 && !guestConn_.connecting;

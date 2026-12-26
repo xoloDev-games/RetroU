@@ -13,6 +13,11 @@ public:
 
     // -1: libre, 0: GamePad, 1..4: slot lógico de mando externo de RetroU.
     void assign(int port, int device);
+    int assignedPortCount() const {
+        int count = 0;
+        for (int p = 0; p < 4; ++p) if (devices_[p] >= 0) ++count;
+        return count;
+    }
     void setChannel(int slot, int channel); // canal físico KPAD o -1
     void setMap(int type, const input_map &map);
     void poll(uint32_t ports[4], bool suppressConfirm = false); // una vez por VI

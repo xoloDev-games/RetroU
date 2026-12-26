@@ -22,6 +22,7 @@ constexpr uint8_t kWireReady = static_cast<uint8_t>(MsgType::Ready);
 constexpr uint8_t kWirePeerPorts = static_cast<uint8_t>(MsgType::PeerPorts);
 constexpr uint8_t kWireSlotRemap = static_cast<uint8_t>(MsgType::SlotRemap);
 constexpr uint8_t kWireHash = static_cast<uint8_t>(MsgType::Hash);
+constexpr uint8_t kWirePause = static_cast<uint8_t>(MsgType::Pause);
 
 void put32b(uint8_t *p, uint32_t v)
 {
@@ -94,6 +95,7 @@ void Session::stop()
     peerPorts_.clear();
     remaps_.clear();
     hashes_.clear();
+    pauses_.clear();
     states_.clear();
     stateRxActive_ = false;
     stateRxBuf_.clear();
@@ -144,7 +146,7 @@ void Session::update()
                 stateRxSize_ = get32b(body + 4);
                 stateRxBuf_.clear();
                 stateRxBuf_.reserve(stateRxSize_);
-                stateRxActive_ = stateRxSize_ <= 8u * 1024u * 1024u;
+                stateRxActive_ = stateRxSize_ > 0 && stateRxSize_ <= 16u * 1024u * 1024u;
             }
         } else if (type == kWireStateChunk && !host_) {
             if (stateRxActive_ && len >= 4) {
@@ -168,6 +170,8 @@ void Session::update()
             remaps_.push_back(own);
         } else if (type == kWireHash && host_ && len >= 8) {
             hashes_.push_back({msg.peerId, get32b(body), get32b(body + 4)});
+        } else if (type == kWirePause && len >= 1) {
+            pauses_.push_back({msg.peerId, body[0] != 0});
         }
     }
 }
@@ -280,8 +284,7 @@ bool Session::sendStateStart(uint8_t peer, uint32_t frame, uint32_t size)
 
 bool Session::sendStateChunk(uint8_t peer, uint32_t offset, const uint8_t *data, size_t len)
 {
-    if (!host_ || !data || len == 0 || len > netplay_room::kFrameInputsSize + 4096) return false;
-    if (len > 1024) len = 1024;
+    if (!host_ || !data || len == 0 || len > 4000) return false;
     std::vector<uint8_t> body(4 + len);
     put32b(body.data(), offset);
     std::memcpy(body.data() + 4, data, len);
@@ -379,6 +382,28 @@ bool Session::popHash(uint8_t *peer, uint32_t *frame, uint32_t *hash)
     *frame = hashes_.front().frame;
     *hash = hashes_.front().hash;
     hashes_.pop_front();
+    return true;
+}
+
+bool Session::peerConnected(uint8_t peer) const
+{
+    return transport_.peerConnected(peer);
+}
+
+bool Session::sendPause(bool paused)
+{
+    const uint8_t body = paused ? 1 : 0;
+    const auto msg = wrap(kWirePause, &body, 1);
+    return host_ ? transport_.broadcast(msg.data(), msg.size())
+                 : transport_.sendTo(0, msg.data(), msg.size());
+}
+
+bool Session::popPause(uint8_t *peer, bool *paused)
+{
+    if (!peer || !paused || pauses_.empty()) return false;
+    *peer = pauses_.front().first;
+    *paused = pauses_.front().second;
+    pauses_.pop_front();
     return true;
 }
 

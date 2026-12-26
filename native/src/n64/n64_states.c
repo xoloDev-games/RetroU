@@ -43,6 +43,8 @@ static unsigned char *s_raw, *s_work;
 static unsigned s_work_size;
 static char s_dir[384];
 static int s_ready, s_slot, s_result, s_load_pending;
+static int s_load_memory;
+static unsigned s_load_memory_size;
 static uint16_t s_thumbnail[THUMB_W * THUMB_H];
 
 #define N64_STATE_MAX_PARTS 32
@@ -193,6 +195,8 @@ int n64_states_init(const char *directory)
     s_slot = -1;
     s_result = 0;
     s_load_pending = 0;
+    s_load_memory = 0;
+    s_load_memory_size = 0;
     savestates_job = 0;
     s_ready = 1;
     return 0;
@@ -203,6 +207,7 @@ void n64_states_finish(void)
     s_ready = 0;
     savestates_job = 0;
     s_load_pending = 0;
+    s_load_memory = 0;
     free(s_raw); s_raw = NULL;
     free(s_work); s_work = NULL;
 }
@@ -258,6 +263,61 @@ void savestates_save(void)
     savestates_job &= ~SAVESTATE;
 }
 
+int n64_states_capture_memory(uint8_t *out, unsigned cap, unsigned *size_out)
+{
+    if (!s_ready || !out || !size_out) return -1;
+    if (skip_jump || delay_slot) return -2;
+    const unsigned size = capture();
+    if (size == 0 || size > cap) return -3;
+    memcpy(out, s_raw, size);
+    *size_out = size;
+    return 0;
+}
+
+int n64_states_request_load_memory(const uint8_t *data, unsigned size)
+{
+    if (!s_ready || !data || size == 0 || size > N64_RAW_MAX || s_load_pending) return -1;
+    memcpy(s_raw, data, size);
+    s_load_memory = 1;
+    s_load_memory_size = size;
+    s_slot = -1;
+    s_result = 0;
+    s_load_pending = 1;
+    stop = 1;
+    return 0;
+}
+
+uint32_t n64_states_hash(void)
+{
+    if (!s_ready) return 0;
+    StatePart p[N64_STATE_MAX_PARTS];
+    save_flashram_infos(s_flash_infos);
+    s_misc[0] = interp_addr;
+    s_misc[1] = next_interupt;
+    s_misc[2] = next_vi;
+    s_misc[3] = vi_field;
+    uint32_t hash = 2166136261u;
+    const uint8_t *rdram_bytes = (const uint8_t *)rdram;
+    for (unsigned i = 0; i < 0x800000u; ++i) {
+        hash ^= rdram_bytes[i];
+        hash *= 16777619u;
+    }
+    const unsigned n = state_parts(p);
+    for (unsigned i = 0; i < n; ++i) {
+        const uint8_t *bytes = (const uint8_t *)p[i].at;
+        for (unsigned k = 0; k < p[i].size; ++k) {
+            hash ^= bytes[k];
+            hash *= 16777619u;
+        }
+    }
+    const unsigned events_len = save_eventqueue_infos_max(s_events, sizeof(s_events));
+    for (unsigned i = 0; i < events_len; ++i) {
+        hash ^= (uint8_t)s_events[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
 int n64_states_apply_load(void)
 {
     if (!s_ready || !s_load_pending) return -1;
@@ -266,9 +326,16 @@ int n64_states_apply_load(void)
     int result = STATEFILE_DAMAGED;
     unsigned size = 0;
     state_info info = {0};
-    if (!slot_path(path, sizeof(path), s_slot))
+    if (s_load_memory) {
+        s_load_memory = 0;
+        size = s_load_memory_size;
+        info.version = STATEFILE_VERSION;
+        result = STATEFILE_OK;
+        s_load_memory_size = 0;
+    } else if (!slot_path(path, sizeof(path), s_slot)) {
         result = statefile_read(path, ROM_HEADER.CRC1, ROM_HEADER.CRC2,
                                 &info, s_raw, N64_RAW_MAX, &size);
+    }
     if (result == STATEFILE_OK && restore(size, info.version))
         result = STATEFILE_DAMAGED;
     s_result = result == STATEFILE_OK ? 1 : -result - 1;
