@@ -13,7 +13,13 @@
   ajustes, controles, estados, netplay, trucos, actualizador y presentación GX2.
 - `native/src/rpl_core.*`: adaptador de cores Libretro estáticos; entrada,
   audio, vídeo, SRAM, estados, opciones y API de trucos.
-- `native/src/netplay*`: transporte TCP (`netplay.cpp`), formato/protocolo v6,
+- `native/src/retronet/`: cliente C++/WUT RetroNet (NET-14): codec RN, STUN,
+  rendezvous HTTP/JSON, capa fiable, sesiones Host/Guest y relay WebSocket con
+  libcurl/mbedTLS (`libretronet_client.a`). Enlazado en NES/SNES via
+  `netplay_retronet.{hpp,cpp}` (NET-15: Bridge con hilo de red, `probeRoom` y
+  `listRooms` filtrado por sistema + hash de ROM; salas `listed` abiertas o
+  personalizadas ocultas).
+- `native/src/netplay*`: transporte TCP/RetroNet (`netplay.cpp`), formato/protocolo v6,
   sesión rollback, identidad/huella, perfil online, persistencia SRAM online y
   Fase 5 NAT (`netplay_nat.{hpp,cpp}`: UPnP IGD/NAT-PMP en hilo propio).
   Netplay multi-peer de FBNeo aislado en `netplay_room.{hpp,cpp}`,

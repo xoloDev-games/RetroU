@@ -32,6 +32,30 @@ typedef uint32_t netplay_peer_id;
 /* Nombre local de usuario para anunciar la conexion. */
 #define NETPLAY_USERNAME_MAX 24
 
+/* RetroNet (NET-14/NET-15): lobby HTTPS, codigo de sala y contrasena en claro
+ * solo en memoria para el registro/union en el lobby. */
+#define NETPLAY_RETRONET_LOBBY_MAX 159
+#define NETPLAY_RETRONET_ROOM_MAX 15
+#define NETPLAY_RETRONET_PASSWORD_MAX 64
+#define NETPLAY_RETRONET_GAME_MAX 95
+#define NETPLAY_RETRONET_SYSTEM_MAX 31
+#define NETPLAY_RETRONET_HASH_MAX 127
+#define NETPLAY_ROOM_ID_MAX 15
+#define NETPLAY_ROOM_HOST_MAX 31
+
+/* Metadatos de una sala RetroNet expuestos a la UI (sin token ni secretos). */
+typedef struct {
+    char room_id[NETPLAY_ROOM_ID_MAX + 1];
+    char system[NETPLAY_RETRONET_SYSTEM_MAX + 1];
+    char fingerprint[NETPLAY_RETRONET_HASH_MAX + 1];
+    char game[NETPLAY_RETRONET_GAME_MAX + 1];
+    char host_name[NETPLAY_ROOM_HOST_MAX + 1];
+    int players;
+    int max_players;
+    bool password_required;
+    bool listed;
+} netplay_room_info;
+
 /*
  * Estados de la sesion.
  */
@@ -55,6 +79,17 @@ typedef struct {
     bool has_password;
     uint8_t password_hash[32];
     char username[NETPLAY_USERNAME_MAX + 1];
+    /* Transporte RetroNet (solo si se compila con RETROU_RETRONET; si no, se
+     * ignora y se usa el TCP directo clasico). */
+    bool retronet;
+    bool retronet_force_relay;
+    bool retronet_listed; /* true = partida abierta (Partida rapida); false = personalizada */
+    char retronet_lobby[NETPLAY_RETRONET_LOBBY_MAX + 1];
+    char retronet_room[NETPLAY_RETRONET_ROOM_MAX + 1];
+    char retronet_password[NETPLAY_RETRONET_PASSWORD_MAX + 1];
+    char retronet_game[NETPLAY_RETRONET_GAME_MAX + 1];
+    char retronet_system[NETPLAY_RETRONET_SYSTEM_MAX + 1];
+    char retronet_hash[NETPLAY_RETRONET_HASH_MAX + 1]; /* SHA-256 del contenido de la ROM */
 } netplay_config;
 
 /*
@@ -171,5 +206,39 @@ int netplay_get_input_delay(void);
  * delay: nuevo retraso en frames (0 a 10).
  */
 void netplay_set_input_delay(int delay);
+
+/* Logger opcional (bootLog del frontend) para eventos de netplay/RetroNet. */
+typedef void (*netplay_log_fn)(const char *message);
+void netplay_set_logger(netplay_log_fn logger);
+
+/* Estado RetroNet para la UI (cadena vacia / "none" si no aplica). */
+bool netplay_retronet_is_active(void);
+const char *netplay_retronet_room_code(void);
+const char *netplay_retronet_path(void);
+const char *netplay_retronet_error(void);
+const char *netplay_retronet_status(void);
+
+/* Preflight RetroNet: consulta el lobby (bloqueante) y devuelve los metadatos
+ * de la sala. Devuelve false con motivo legible si no existe o falla la red. */
+bool netplay_retronet_probe_room(const char *lobby_url, const char *room_code,
+                                 netplay_room_info *info,
+                                 char *reason, size_t reason_cap);
+
+/* Lista salas abiertas del lobby para el sistema y hash de ROM indicados.
+ * Devuelve el numero de salas copiadas (0 si no hay) o -1 si falla la consulta. */
+int netplay_retronet_list_rooms(const char *lobby_url, const char *system,
+                                const char *content_hash,
+                                netplay_room_info *out, int max_rooms,
+                                char *reason, size_t reason_cap);
+
+/* Partida rapida asincrona: la consulta HTTP/TLS del lobby se ejecuta en un
+ * hilo propio (no en el hilo de UI). start -> pending hasta que termine ->
+ * finish (une el hilo y copia salas/error) o cancel. */
+bool netplay_retronet_search_start(const char *lobby_url, const char *system,
+                                   const char *content_hash);
+bool netplay_retronet_search_pending(void);
+int netplay_retronet_search_finish(netplay_room_info *out, int max_rooms,
+                                   char *reason, size_t reason_cap);
+void netplay_retronet_search_cancel(void);
 
 #endif /* RETROU_NETPLAY_HPP */

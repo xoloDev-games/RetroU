@@ -1,4 +1,193 @@
-# Contexto activo
+﻿# Contexto activo
+
+## Integracion RetroNet NES/SNES — NET-15 (2026-12-29)
+- `native/src/netplay_retronet.{hpp,cpp}`: `Bridge` (hilo de red propio con
+  `HostSession`/`GuestSession`, colas fiables, estado/codigo/ruta/error) y
+  `probeRoom()` (`GET /v1/rooms/:id` para preflight).
+- `netplay.cpp/.hpp`: `netplay_config.retronet` + lobby/codigo/contrasena/
+  force_relay; con `RETROU_RETRONET=1` `netplay_init` usa el Bridge y
+  `send/recv/has_data/peer_is_connected/get_peer_count` delegan en el; TCP+UPnP
+  clasico se conserva (`retronet=0`/`transport=tcp` o Avanzadas).
+- `netplay.conf`: `retronet=`, `lobby=`, `room_code=`, `retronet_force_relay=`;
+  por defecto lobby `https://retronet.xolodev.dev`.
+- UI NES/SNES: Crear sala RetroNet (codigo en Invitar), Unirse por codigo +
+  contrasena, preflight por lobby (inexistente/llena/requiere contrasena),
+  Invitar y Diagnostico con codigo/ruta/estado/error, Avanzadas con toggle
+  RetroNet/TCP. Enlazado solo en `retrou_nes_gx2`/`retrou_snes_gx2`.
+- Verificado local: `retrou_nes_gx2` y `retrou_snes_gx2` WUHB compilan con
+  curl/mbedTLS y se copian a `dist/wiiu/apps/RetroNESU/` y
+  `dist/wiiu/apps/RetroSNESU/` (WUHB+RPX, SHA-256 igual a `native/build`)
+  mediante `stage_pair_nes`/`stage_pair_snes` (sin TLS vars: se quitaron
+  `thread_local` y atomico 64 bits de `rn_protocol.cpp`/`netplay.cpp` por
+  limitaciones de WUT/elf2rpl y PPC32);
+  suite host completa en verde incluido `testNetplayRetronetBridge` (crear
+  sala, preflight, guest relay WS simulado, mensajes 2 sentidos).
+- Ampliacion 2026-12-29: menu Crear sala / Partida rapida / Partida
+  personalizada / Diagnostico / Salir. Crear sala: Abierta (`listed=true`, sin
+  contrasena, visible en Partida rapida) o Personalizada (`listed=false`,
+  oculta, contrasena opcional). Sala expone `fingerprint` = SHA-256 del
+  contenido de la ROM y `system`. Partida rapida consulta `listRooms` con
+  `system=RETROU_CORE_SYSTEM` + hash de la ROM seleccionada, vuelve a filtrar
+  en cliente (sistema, hash, listed, sin contrasena, con hueco), y al elegir
+  sala auto-lanza la ROM seleccionada (`netplayPendingLaunchRom` +
+  `launchLibraryRom`). Preflight rechaza sala de otro sistema/hash, llena o con
+  contrasena no introducida. `netplay.conf`: `retronet_listed=0/1`.
+  Lobby Cloudflare v0.2.1: version `397e3bd1-e027-4e21-9345-28d63fb20505`,
+  deploy `85daf67c-7b90-431b-a29b-6647cfa9cc9d`, migracion D1 `0003_listed.sql`;
+  verificado en vivo (oculta no aparece en GET /v1/rooms, abierta si, acceso
+  por codigo y filtro por sistema). Futuro FBNeo: `system` = `neogeo`/`pocket`/
+  `cps`. Sin commit/push/release.
+- Lobby con dominio propio `https://retronet.xolodev.dev` (Worker custom domain
+  en la zona `xolodev.dev`; relay `wss://retronet.xolodev.dev/v1/relay`), sin
+  mostrar el subdominio workers.dev personal. `loadNetplayConfig` migra `lobby=`
+  antiguo. Partida rapida ahora consulta el lobby en hilo propio
+  (`netplay_retronet_search_start/pending/finish/cancel` en `netplay.cpp`), sin
+  curl/TLS en el hilo de UI; pantalla 5 muestra «Buscando partidas abiertas...»
+  y registra `netplay_quick_search_start`/`done` con el motivo del error.
+- Pendiente NET-15: validar en Cemu/Wii U contra el lobby real
+  (crear/unirse, partida rapida con auto-lanzamiento, abierta/personalizada con
+  y sin contrasena, sala inexistente/llena/sistema u hash distinto, ruta
+  directa/relay, latencia por HTTP bloqueante del hilo de red). Si Partida
+  rapida falla, revisar en `retrou_rpx.log` la linea `netplay_quick_search_done`
+  (incluye el error exacto de curl/lobby).
+- Diagnostico logs Cemu 2026-12-29: `Couldn't resolve host name` transitorio
+  al inicio del dominio y `Problem with the SSL CA cert` por el CAPATH por
+  defecto de WUT (`.../10054000/content/scerts`) que mbedTLS intenta leer aunque
+  haya CAINFO_BLOB. Corregido en `rn_curl.cpp` apuntando CURLOPT_CAPATH a
+  `/vol/external01/retrou/config/retronet-ca-empty` (directorio vacio) y
+  manteniendo el blob CA. Despues aparecio `BADCERT_FUTURE`: el certificado
+  dedicado de Workers Custom Domain se emitio el 30/12 02:56 GMT y el reloj
+  local de Cemu/Wii U (21:22, hora local) lo veia futuro. Solucion: se quito el
+  custom domain y se dejo `retronet.xolodev.dev` como DNS proxied (`AAAA 100::`)
+  + Worker Route `retronet.xolodev.dev/*` en la zona `xolodev.dev`, que sirve
+  el certificado Universal SSL de la zona con NotBefore 19/12/2026 05:45 GMT
+  (valido para el reloj de consola). Subdominio workers.dev renombrado de
+  joguel96 a `xolodev` (`retronet-lobby.xolodev.workers.dev`, fallback).
+  Verificado en vivo: config, create/delete, listed oculto/abierto y filtro por
+  sistema. Builds NES/SNES en `dist`.
+- 2026-12-29 (tanda 3): corregido bug por el que el host anunciaba
+  `fingerprint` vacio (np.retronet_hash se copiaba antes de
+  `buildNetplayFingerprint()`), por lo que Partida rapida devolvia 0 salas
+  aunque la sala personalizada si funcionaba; ahora se copia despues y se
+  registra `hash=` en `netplay_init`. Mitigacion de tirones: `HostSession` deja
+  de sondear el lobby (HTTPS bloqueante) mientras hay un peer conectado,
+  `HostOptions.roomTtlSeconds=300` (heartbeat de sala ~100 s) y
+  `SessionOptions.peerHeartbeatMs=40000` (guest). Desconexion abrupta: timeout
+  de peer/host de 15 s sin paquetes; el host borra el peer y llama
+  `leaveRoom` para liberar la plaza; el guest cierra con `host_timeout` y la
+  sesion v6 sale con «Se perdio la conexion». Dos Cemus en el mismo PC siguen
+  compitiendo por CPU/GPU (y suele usarse relay, RTT ~30-50 ms).
+- 2026-12-29 (tanda 4): Partida rapida ya encuentra salas (`host hash=` en log,
+  rooms=1, quick_join OK) y el preflight casa hash. Nuevo fix: tras
+  `netplay_cleanup()` Cemu hace `socket_lib_finish()` y cualquier HTTP
+  posterior de RetroNet fallaba al instante ("Couldn't connect ... port 443
+  after 0 ms"); `netplay_retronet_probe_room`/`list_rooms` ahora usan un
+  `RetronetSocketGuard` que mantiene socket_lib activo. Se anadio logging del
+  Bridge (`netplay_retronet host_start/host_room_created/host_peer_connected/
+  host_peer_lost/host_session_ended/guest_connect/guest_connected/
+  guest_connect_failed/guest_session_ended` via `netplay_set_logger(bootLog)`)
+  y timeout de peer/host subido a 25 s.
+- 2026-12-29 (tanda 5): el log mostro `host_peer_connected path=direct` y a los
+  25 s `host_peer_lost error=peer_timeout` + `guest_session_ended
+  error=host_timeout`: el camino directo (dos Cemus en el mismo PC/NAT) dejaba
+  de entregar paquetes en ambos sentidos tras el handshake y el cliente no
+  tenia fallback. Corregido en `rn_session`: `relayAllowed` optimista si el
+  lobby ofrece WS, y si no llegan paquetes DIRECTOS durante 2 s se degrada a
+  relay WebSocket (`directFailed`, sin volver a subir a directo); se sigue
+  usando `lastSeen` para el timeout de 25 s. Nuevos logs `host_path`/
+  `guest_path path=relay` muestran la caida.
+- 2026-12-29 (tanda 6): el log con `bridge=20261229-fallback3` sigue mostrando
+  `guest_session_ended error=host_timeout` y `host_peer_lost error=` sin
+  `host_path/guest_path path=relay`; el log compartido por dos Cemus se pisa
+  lineas. Se anadio diagnostico en `rn_session` via `SessionOptions.log`:
+  `relay_ws=`, `ws_open`, `ws_connect_failed error=`, `ws_close error=`,
+  `host/guest direct_fallback ws_open=`, `peer_timeout`, `host_timeout path=`.
+  Marcador `bridge=20261229-fallback4`. WUHB en `dist` 22:19. Probar tambien
+  con `retronet_force_relay=1` en netplay.conf para aislar relay.
+- 2026-12-29 (tanda 7): log con fallback4: `host ws_open` y `guest ws_open`
+  correctos; tras `direct_fallback` ambos pasan a `path=relay`, pero siguen
+  `host peer_timeout` y `guest host_timeout path=relay relay_ws=1 ws_open=1`.
+  Causa encontrada en `CurlWebSocketTransport::flushTx` (`rn_curl.cpp`):
+  cuando `curl_ws_send` devuelve `CURLE_AGAIN` con `sent > 0` (libcurl ya
+  bufferizo bytes), no se avanzaba `txOffset_`; el siguiente intento reenviaba
+  el payload desde el inicio duplicando/corrompiendo frames RN (en Cemu el
+  socket TLS devuelve AGAIN con frecuencia). Corregido avanzando por `sent`
+  tambien en AGAIN y forzando `ws_flush` con frame vacio si queda pendiente.
+  Marcador `bridge=20261229-fallback5`. WUHB en `dist` 22:2x. Relay live
+  verificado con Node (`retronet.xolodev.dev`, forceRelay, eco OK).
+- 2026-12-29 (tanda 8): con fallback5 el log sigue mostrando `ws_open` y
+  `guest direct_fallback ws_open=1` pero `guest host_timeout path=relay
+  relay_ws=1 ws_open=1`; los frames WS no llegan. Se anadio instrumentacion en
+  `rn_curl.cpp` (`setCurlWsLogger`): `ws_connect_ok`, `ws_tx_first len/rc/sent`,
+  `ws_rx_first flags/bytes/left`, `ws_fail reason=`, y en Bridge
+  `hostId`/`peerId`/`token=set`. Marcador `bridge=20261229-fallback6`, WUHB en
+  `dist` 22:28.
+- 2026-12-29 (tanda 9): log fallback6 valida token y WS: `ws_connect_ok`,
+  `ws_tx_first len=24 rc=0 sent=24`, `ws_rx_first flags=2 bytes=24 left=0`,
+  hostId=1475474201 peerId=908861608. El relay entrega frames; el problema es
+  que al caer guest a relay, host seguia con `path=direct` (su tick de
+  fallback no llegaba a ejecutarse/registrarse) y enviaba los Data por UDP
+  directo roto. Corregido: al recibir CUALQUIER paquete viaRelay de un peer
+  cuyo path es direct, host/guest cambian inmediatamente a relay
+  (`host relay_switch_on_rx` / `guest relay_switch_on_rx`). Marcador
+  `bridge=20261229-fallback7`, WUHB en `dist` 22:39.
+- 2026-12-29 (tanda 10): fallback7 log muestra token/WS OK, `guest
+  direct_fallback`, `host relay_switch_on_rx`, un unico `ws_rx_first flags=2
+  bytes=24` y aun `host_timeout`. Se instrumentan los 12 primeros frames WS con
+  su tipo RN (`ws_tx type=N len= rc= sent=`, `ws_rx type=N flags= bytes= left=`)
+  para ver que mensajes cruzan (Bind=6, Punch=1, PunchAck=2, Data=3,
+  Keepalive=4, Bye=5). Marcador `bridge=20261229-fallback9`, WUHB `dist` 22:45.
+- 2026-12-29 (tanda 11, causa raiz): logs separados `retronet_host.log` /
+  `retronet_guest.log` (via `netplayBridgeLog` en main, con `t=` SDL_GetTicks;
+  `retronet_log_cb` prefija H/G) mostraron `host peer_timeout` 22 ms despues de
+  `host_peer_connected` y `guest host_timeout` 29 ms despues del fallback.
+  Causa: en `HostSession::update`/`GuestSession::step` se capturaba `now` al
+  entrar, pero `processPacket` (UDP/WS dentro de update/step) actualizaba
+  `lastSeenMs`/`lastDirectSeenMs`/`lastHostSeenMs_` con un `nowMs()` posterior;
+  al restar `now - lastSeen` en uint64 se producia underflow y timeout/fallback
+  instantaneos. Corregido recalculando `liveNow = nowMs()` tras procesar
+  paquetes y comparando con `>` antes de restar. Marcador
+  `bridge=20261229-fallback11`, WUHB `dist` 22:56.
+- 2026-12-29 (tanda 12, feedback usuario): conexion, expulsion y host
+  desconectado abruptamente ya funcionan sin congelar; el guest tardaba ~25 s
+  en reaccionar (timeout) y una sala con host muerto seguia en el listado
+  porque el TTL de sala se habia subido a 300 s. Ajustes: keepalive cada 2 s
+  (host y guest), timeout de peer/host 10 s, fallback directo->relay 4 s, y
+  TTL de sala 45 s otra vez (heartbeat ~15 s) para que la sala huerfana
+  desaparezca del listado en <1 min. Marcador
+  `bridge=20261230-timeout10s-ttl45`, WUHB `dist` 23:07. Sala huerfana de
+  prueba 6ZFER5 borrada de D1 manualmente.
+- 2026-12-29 CIERRE NET-14/NET-15 ✅ (Cemu): usuario confirma NES y SNES conectando por
+  Partida rapida/personalizada, expulsion, desconexion abrupta del host sin
+  congelar, savestates correctos y cierre normal que elimina la sala del
+  listado; SNES con tirones atribuidos a limitacion del PC (dos Cemus).
+
+## Cliente RetroNet C++/WUT — NET-14 (2026-12-29)
+- Modulo nuevo y aislado `native/src/retronet/` (no enlazado a las apps):
+  `rn_protocol` (paquetes RN), `rn_net` (UDP WUT/WinSock/POSIX), `rn_stun`
+  (RFC 5389), `rn_rendezvous` (API HTTP/JSON del lobby, JSON de
+  `update_json.hpp`), `rn_reliable` (capa fiable ordenada sobre DATA con
+  ACK acumulativo+bitmap, fragmentacion y RTO), `rn_session` (HostSession y
+  GuestSession: STUN, union, hole punching, relay WebSocket de respaldo,
+  keepalive, heartbeat, mensajes fiables por peer), `rn_curl`
+  (`CurlHttpTransport` + `CurlWebSocketTransport` con libcurl 8.7.1
+  `CONNECT_ONLY=2L` y `curl_ws_*`, CA de `update_ca_bundle.hpp`).
+- Target CMake `retronet_client` -> `native/build/libretronet_client.a`
+  compilado para WUT; prueba host `native/tests/retronet_client_test.cpp`
+  (en `run-host-tests.cmd`) en verde: codec, STUN loopback, fiable con
+  perdida/reorden/duplicados, JSON rendezvous, Host+Guest directo y por relay
+  WS simulado (hub tipo Durable Object), con UDP real en loopback.
+- Lobby online real: `https://retronet.xolodev.dev`
+  (Worker `retronet-lobby`, D1 `retronet-lobby`, Durable Object RelayRoom).
+  Version desplegada `69c8b6b9-b884-4dbe-8923-9a084f7e14fa`; relay
+  `wss://retronet.xolodev.dev/v1/relay?token=...`.
+- Pendiente NET-14: integrar en motores/UI online de RetroU y validar en
+  Wii U/Cemu contra el lobby real (el modulo C++ solo soporta relay WS, no el
+  relay UDP del demonio autoalojado). Sin commit/push ni release.
+- Pendiente acordado MAME-1 (2026-12-29): crear RetroU MAME (app/core MAME
+  para romsets MAME no cubiertos por FBNeo) **despues de liberar lo de los
+  servidores online**; no iniciar antes.
+- Contexto historico previo sigue abajo.
 
 ## Cierre FBNeo online y release v0.12.0 (2026-12-24)
 - Online multi-peer de FBNeo validado por el usuario en Cemu multi-instancia:

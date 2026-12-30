@@ -14,6 +14,7 @@
 
 #include "netplay.hpp"
 #include <atomic>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -49,6 +50,15 @@ typedef ssize_t netplay_ssize_t;
 #endif
 
 #include "netplay_socket_lib.hpp"
+#ifdef RETROU_RETRONET
+#include "netplay_retronet.hpp"
+#include <memory>
+#include <mutex>
+#include <stdio.h>
+#include <string>
+#include <thread>
+#include <vector>
+#endif
 
 #ifdef __WUT__
 namespace retrou {
@@ -114,6 +124,7 @@ static struct {
     bool initialized;
     bool platform_ready;
     bool connected;           /* conexion TCP establecida con el par remoto */
+    bool retronet;            /* transporte RetroNet activo (si RETROU_RETRONET) */
     int retry_updates;        /* espera antes de reintentar listen/connect */
     netplay_config config;
     char host_ip[NETPLAY_HOST_IP_MAX];
@@ -122,6 +133,58 @@ static struct {
     netplay_socket listen_fd;
     netplay_connection conn;
 } netplay;
+
+static netplay_log_fn g_netplay_logger = nullptr;
+
+#ifdef RETROU_RETRONET
+static bool g_retronet_is_host = true;
+static std::unique_ptr<retrou::netplay_retronet::Bridge> retronet_bridge;
+static std::vector<uint8_t> retronet_rx_message;
+static size_t retronet_rx_pos = 0;
+
+struct RetronetQuickSearch {
+    std::thread thread;
+    std::atomic<bool> running{false};
+    std::atomic<bool> finished{false};
+    bool ok = false;
+    int count = 0;
+    netplay_room_info rooms[32];
+    char error[200] = {};
+    std::mutex mutex;
+    ~RetronetQuickSearch() {
+        if (thread.joinable()) thread.join();
+    }
+};
+static RetronetQuickSearch retronet_search;
+
+static const char *retronet_cstr(const std::string &value) {
+    /* Sin thread_local (WUT/elf2rpl); solo se consulta desde el hilo de UI. */
+    static char buffer[256];
+    snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+    return buffer;
+}
+
+/* Mantiene socket_lib_init activo mientras una consulta HTTP/STUN de RetroNet
+ * corre fuera de netplay_init (p. ej. Partida rapida en la biblioteca o el
+ * preflight). Sin esto, tras netplay_cleanup() (socket_lib_finish en Cemu)
+ * curl falla al instante con "Couldn't connect to server ... after 0 ms". */
+struct RetronetSocketGuard {
+    RetronetSocketGuard() { retrou::netplay_socket_lib::acquire(); }
+    ~RetronetSocketGuard() { retrou::netplay_socket_lib::release(); }
+};
+
+static void retronet_log_cb(const char *message) {
+    if (!g_netplay_logger || !message) return;
+    char line[400];
+    snprintf(line, sizeof(line), "%s %s", g_retronet_is_host ? "H" : "G", message);
+    g_netplay_logger(line);
+}
+#endif
+
+void netplay_set_logger(netplay_log_fn logger)
+{
+    g_netplay_logger = logger;
+}
 
 static bool socket_is_valid(netplay_socket fd)
 {
@@ -585,6 +648,11 @@ static void netplay_pump(void)
     if (!netplay.initialized) {
         return;
     }
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        return; /* el Bridge tiene su propio hilo de red */
+    }
+#endif
 
     if (netplay.config.peer_id == NETPLAY_PEER_HOST) {
         update_host_connection();
@@ -642,6 +710,38 @@ bool netplay_init(const netplay_config *config)
     netplay.platform_ready = true;
     netplay.initialized = true;
 
+#ifdef RETROU_RETRONET
+    if (netplay.config.retronet && netplay.config.retronet_lobby[0] != '\0') {
+        g_retronet_is_host = netplay.config.peer_id == NETPLAY_PEER_HOST;
+        retrou::netplay_retronet::Config rcfg;
+        rcfg.host = netplay.config.peer_id == NETPLAY_PEER_HOST;
+        rcfg.lobbyUrl = netplay.config.retronet_lobby;
+        rcfg.roomCode = netplay.config.retronet_room;
+        rcfg.password = netplay.config.retronet_password;
+        rcfg.username = netplay.config.username;
+        rcfg.game = netplay.config.retronet_game;
+        rcfg.system = netplay.config.retronet_system;
+        rcfg.fingerprint = netplay.config.retronet_hash;
+        rcfg.listed = netplay.config.retronet_listed;
+        rcfg.forceRelay = netplay.config.retronet_force_relay;
+        rcfg.log = &retronet_log_cb;
+        rcfg.connectTimeoutMs = 4500;
+        retronet_rx_message.clear();
+        retronet_rx_pos = 0;
+        retronet_bridge.reset(new retrou::netplay_retronet::Bridge());
+        if (!retronet_bridge->start(rcfg, nullptr)) {
+            retronet_bridge.reset();
+            platform_socket_cleanup();
+            netplay.platform_ready = false;
+            netplay.initialized = false;
+            return false;
+        }
+        netplay.retronet = true;
+        netplay.connected = false;
+        return true;
+    }
+#endif
+
     if (netplay.config.peer_id == NETPLAY_PEER_HOST) {
         if (!start_host_listener()) {
             netplay.retry_updates = NETPLAY_RETRY_UPDATES;
@@ -660,6 +760,15 @@ bool netplay_init(const netplay_config *config)
  */
 void netplay_cleanup(void)
 {
+#ifdef RETROU_RETRONET
+    netplay_retronet_search_cancel();
+    if (retronet_bridge) {
+        retronet_bridge->stop();
+        retronet_bridge.reset();
+    }
+    retronet_rx_message.clear();
+    retronet_rx_pos = 0;
+#endif
     if (!netplay.initialized && !netplay.platform_ready) {
         netplay.listen_fd = NETPLAY_INVALID_SOCKET;
         netplay.conn.fd = NETPLAY_INVALID_SOCKET;
@@ -803,6 +912,18 @@ bool netplay_send(netplay_peer_id peer, const uint8_t *data, size_t len)
         return false;
     }
 
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        if (!retronet_bridge || !retronet_bridge->connected()) {
+            return false;
+        }
+        if (peer != NETPLAY_PEER_NONE && peer != remote_peer_id()) {
+            return false;
+        }
+        return retronet_bridge->send(data, len);
+    }
+#endif
+
     netplay_pump();
     if (!netplay.connected) {
         return false;
@@ -851,6 +972,35 @@ size_t netplay_recv(netplay_peer_id *peer, uint8_t *buffer, size_t max_len)
     if (!netplay.initialized || !buffer || max_len == 0) {
         return 0;
     }
+
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        if (!retronet_bridge) {
+            return 0;
+        }
+        if (retronet_rx_pos >= retronet_rx_message.size()) {
+            retronet_rx_message.clear();
+            retronet_rx_pos = 0;
+            std::vector<uint8_t> message;
+            if (!retronet_bridge->recv(message) || message.empty()) {
+                return 0;
+            }
+            retronet_rx_message = std::move(message);
+        }
+        const size_t remaining = retronet_rx_message.size() - retronet_rx_pos;
+        const size_t take = remaining < max_len ? remaining : max_len;
+        memcpy(buffer, retronet_rx_message.data() + retronet_rx_pos, take);
+        retronet_rx_pos += take;
+        if (peer) {
+            *peer = remote_peer_id();
+        }
+        if (retronet_rx_pos >= retronet_rx_message.size()) {
+            retronet_rx_message.clear();
+            retronet_rx_pos = 0;
+        }
+        return take;
+    }
+#endif
 
     netplay_pump();
     if (!netplay.connected || !netplay.conn.rx_have_message) {
@@ -922,6 +1072,15 @@ bool netplay_has_data(void)
         return false;
     }
 
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        if (retronet_rx_pos < retronet_rx_message.size()) {
+            return true;
+        }
+        return retronet_bridge && retronet_bridge->hasIncoming();
+    }
+#endif
+
     netplay_pump();
     return netplay.connected && netplay.conn.rx_have_message;
 }
@@ -935,6 +1094,12 @@ int netplay_get_peer_count(void)
         return 0;
     }
 
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        return (retronet_bridge && retronet_bridge->connected()) ? 1 : 0;
+    }
+#endif
+
     netplay_pump();
     return netplay.connected ? 1 : 0;
 }
@@ -947,6 +1112,12 @@ bool netplay_peer_is_connected(netplay_peer_id peer)
     if (!netplay.initialized) {
         return false;
     }
+
+#ifdef RETROU_RETRONET
+    if (netplay.retronet) {
+        return peer == remote_peer_id() && retronet_bridge && retronet_bridge->connected();
+    }
+#endif
 
     netplay_pump();
     return netplay.connected && peer == remote_peer_id();
@@ -981,4 +1152,254 @@ void netplay_set_input_delay(int delay)
     }
 
     netplay.input_delay = delay;
+}
+
+bool netplay_retronet_is_active(void)
+{
+#ifdef RETROU_RETRONET
+    return netplay.initialized && netplay.retronet && retronet_bridge != nullptr;
+#else
+    return false;
+#endif
+}
+
+const char *netplay_retronet_room_code(void)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_bridge) {
+        return retronet_cstr(retronet_bridge->roomCode());
+    }
+#endif
+    return "";
+}
+
+const char *netplay_retronet_path(void)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_bridge) {
+        return retronet_cstr(retronet_bridge->pathKind());
+    }
+#endif
+    return "none";
+}
+
+const char *netplay_retronet_error(void)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_bridge) {
+        return retronet_cstr(retronet_bridge->lastError());
+    }
+#endif
+    return "";
+}
+
+const char *netplay_retronet_status(void)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_bridge) {
+        return retronet_cstr(retronet_bridge->status());
+    }
+#endif
+    return "";
+}
+
+#ifdef RETROU_RETRONET
+static void fill_room_info(const retrou::retronet::RoomSummary &summary,
+                           netplay_room_info *info)
+{
+    if (!info) {
+        return;
+    }
+    memset(info, 0, sizeof(*info));
+    snprintf(info->room_id, sizeof(info->room_id), "%s", summary.roomId.c_str());
+    snprintf(info->system, sizeof(info->system), "%s", summary.system.c_str());
+    snprintf(info->fingerprint, sizeof(info->fingerprint), "%s", summary.fingerprint.c_str());
+    snprintf(info->game, sizeof(info->game), "%s", summary.game.c_str());
+    snprintf(info->host_name, sizeof(info->host_name), "%s", summary.hostName.c_str());
+    info->players = summary.players;
+    info->max_players = summary.maxPlayers;
+    info->password_required = summary.passwordRequired;
+    info->listed = summary.listed;
+}
+#endif
+
+bool netplay_retronet_probe_room(const char *lobby_url, const char *room_code,
+                                 netplay_room_info *info,
+                                 char *reason, size_t reason_cap)
+{
+    if (info) memset(info, 0, sizeof(*info));
+    if (reason && reason_cap > 0) reason[0] = '\0';
+#ifdef RETROU_RETRONET
+    RetronetSocketGuard socketGuard;
+    std::string error;
+    retrou::retronet::RoomSummary summary;
+    if (!retrou::netplay_retronet::probeRoom(lobby_url ? lobby_url : "",
+                                             room_code ? room_code : "",
+                                             &error, &summary, nullptr)) {
+        if (reason && reason_cap > 0) {
+            snprintf(reason, reason_cap, "%s", error.c_str());
+        }
+        return false;
+    }
+    fill_room_info(summary, info);
+    return true;
+#else
+    (void)lobby_url;
+    (void)room_code;
+    if (reason && reason_cap > 0) {
+        snprintf(reason, reason_cap, "%s", "RetroNet no disponible en este build");
+    }
+    return false;
+#endif
+}
+
+int netplay_retronet_list_rooms(const char *lobby_url, const char *system,
+                                const char *content_hash,
+                                netplay_room_info *out, int max_rooms,
+                                char *reason, size_t reason_cap)
+{
+    if (reason && reason_cap > 0) reason[0] = '\0';
+#ifdef RETROU_RETRONET
+    if (!out || max_rooms <= 0) return 0;
+    RetronetSocketGuard socketGuard;
+    std::string error;
+    std::vector<retrou::retronet::RoomSummary> rooms;
+    if (!retrou::netplay_retronet::listRooms(lobby_url ? lobby_url : "",
+                                             system ? system : "",
+                                             content_hash ? content_hash : "",
+                                             &rooms, &error, nullptr)) {
+        if (reason && reason_cap > 0) {
+            snprintf(reason, reason_cap, "%s", error.c_str());
+        }
+        return -1;
+    }
+    int count = 0;
+    for (const retrou::retronet::RoomSummary &summary : rooms) {
+        if (count >= max_rooms) break;
+        fill_room_info(summary, &out[count]);
+        ++count;
+    }
+    return count;
+#else
+    (void)lobby_url;
+    (void)system;
+    (void)content_hash;
+    (void)out;
+    (void)max_rooms;
+    if (reason && reason_cap > 0) {
+        snprintf(reason, reason_cap, "%s", "RetroNet no disponible en este build");
+    }
+    return -1;
+#endif
+}
+
+bool netplay_retronet_search_start(const char *lobby_url, const char *system,
+                                   const char *content_hash)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_search.thread.joinable()) {
+        retronet_search.thread.join();
+    }
+    {
+        std::lock_guard<std::mutex> lock(retronet_search.mutex);
+        retronet_search.ok = false;
+        retronet_search.count = 0;
+        retronet_search.error[0] = '\0';
+    }
+    retronet_search.running = true;
+    retronet_search.finished = false;
+    const std::string lobby = lobby_url ? lobby_url : "";
+    const std::string sys = system ? system : "";
+    const std::string hash = content_hash ? content_hash : "";
+    try {
+        retronet_search.thread = std::thread([lobby, sys, hash]() {
+            netplay_room_info rooms[32];
+            char reason[200] = {};
+            const int count = netplay_retronet_list_rooms(
+                lobby.c_str(), sys.c_str(), hash.c_str(), rooms, 32,
+                reason, sizeof(reason));
+            std::lock_guard<std::mutex> lock(retronet_search.mutex);
+            if (count < 0) {
+                retronet_search.ok = false;
+                retronet_search.count = 0;
+                snprintf(retronet_search.error, sizeof(retronet_search.error),
+                         "%s", reason[0] ? reason : "No se pudo consultar el lobby");
+            } else {
+                retronet_search.ok = true;
+                retronet_search.count = count > 32 ? 32 : count;
+                if (retronet_search.count > 0) {
+                    memcpy(retronet_search.rooms, rooms,
+                           sizeof(netplay_room_info) * size_t(retronet_search.count));
+                }
+            }
+            retronet_search.running = false;
+            retronet_search.finished = true;
+        });
+    } catch (...) {
+        retronet_search.running = false;
+        retronet_search.finished = true;
+        return false;
+    }
+    return true;
+#else
+    (void)lobby_url;
+    (void)system;
+    (void)content_hash;
+    return false;
+#endif
+}
+
+bool netplay_retronet_search_pending(void)
+{
+#ifdef RETROU_RETRONET
+    return retronet_search.running.load();
+#else
+    return false;
+#endif
+}
+
+int netplay_retronet_search_finish(netplay_room_info *out, int max_rooms,
+                                   char *reason, size_t reason_cap)
+{
+    if (reason && reason_cap > 0) reason[0] = '\0';
+#ifdef RETROU_RETRONET
+    if (retronet_search.thread.joinable()) {
+        retronet_search.thread.join();
+    }
+    std::lock_guard<std::mutex> lock(retronet_search.mutex);
+    if (!retronet_search.ok) {
+        if (reason && reason_cap > 0) {
+            snprintf(reason, reason_cap, "%s",
+                     retronet_search.error[0] ? retronet_search.error
+                                              : "No se pudo consultar el lobby");
+        }
+        return -1;
+    }
+    if (!out || max_rooms <= 0) return 0;
+    int count = retronet_search.count;
+    if (count > max_rooms) count = max_rooms;
+    if (count > 0) {
+        memcpy(out, retronet_search.rooms, sizeof(netplay_room_info) * size_t(count));
+    }
+    return count;
+#else
+    (void)out;
+    (void)max_rooms;
+    return -1;
+#endif
+}
+
+void netplay_retronet_search_cancel(void)
+{
+#ifdef RETROU_RETRONET
+    if (retronet_search.thread.joinable()) {
+        retronet_search.thread.join();
+    }
+    std::lock_guard<std::mutex> lock(retronet_search.mutex);
+    retronet_search.running = false;
+    retronet_search.finished = false;
+    retronet_search.ok = false;
+    retronet_search.count = 0;
+    retronet_search.error[0] = '\0';
+#endif
 }

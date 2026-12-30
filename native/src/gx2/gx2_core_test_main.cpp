@@ -130,9 +130,11 @@ using namespace retrou::gx2;
 
 static std::string &bootLogDirectory = appLogDirectory();
 static std::string pendingBootLog;
+static std::mutex bootLogMutex;
 
 static void bootLog(const char *stage)
 {
+    std::lock_guard<std::mutex> logLock(bootLogMutex);
     const std::string line = std::string("GX2 boot " RETROU_CORE_SYSTEM ": ") + stage + "\n";
     if (bootLogDirectory.empty()) {
         if (pendingBootLog.size() + line.size() <= 8192) pendingBootLog += line;
@@ -142,6 +144,21 @@ static void bootLog(const char *stage)
     std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
     if (out) out << line;
 }
+
+#ifdef RETROU_RETRONET
+/* Log de red RetroNet en archivo propio por rol (host/guest) para que dos
+ * instancias en el mismo PC no se pisen las lineas al compartir SD. */
+static void netplayBridgeLog(const char *message)
+{
+    if (!message) return;
+    std::lock_guard<std::mutex> logLock(bootLogMutex);
+    const bool host = message[0] == 'H';
+    if (bootLogDirectory.empty()) return;
+    std::ofstream out(bootLogDirectory + (host ? "/retronet_host.log" : "/retronet_guest.log"),
+                      std::ios::app);
+    if (out) out << "t=" << SDL_GetTicks() << " " << message << "\n";
+}
+#endif
 
 static void startAppLogs(const std::string &mount)
 {
@@ -639,6 +656,12 @@ struct NetplayDebugConfig {
     int localSlots = 0;       // FBNeo multi: slots locales del host (0 = auto)
     int guestSlots = 0;       // FBNeo multi: slots por guest (0 = auto)
     bool autoStart = false;    // depuracion: permite arrancar online sin UI
+    // NES/SNES: RetroNet (lobby HTTPS + STUN/hole punching + relay WebSocket).
+    bool retronet = true;
+    std::string retronetLobby = "https://retronet.xolodev.dev";
+    std::string retronetRoomCode;     // guest: codigo de sala; host: opcional
+    bool retronetListed = true;       // host: abierta (Partida rapida) o personalizada (oculta)
+    bool retronetForceRelay = false;  // depuracion: forzar relay WebSocket
 };
 
 static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &config)
@@ -717,10 +740,44 @@ static void loadNetplayConfig(const std::string &sdRoot, NetplayDebugConfig &con
             config.localSlots = std::max(0, std::min(4, atoi(value.c_str())));
         } else if (key == "guest_slots") {
             config.guestSlots = std::max(0, std::min(4, atoi(value.c_str())));
+        } else if (key == "retronet" || key == "transport") {
+            const std::string v = lower(value);
+            if (key == "transport") {
+                if (v == "tcp" || v == "directo" || v == "direct" || v == "off") config.retronet = false;
+                else if (v == "retronet" || v == "lobby" || v == "udp" || v == "on") config.retronet = true;
+            } else {
+                config.retronet = (v == "1" || v == "true" || v == "yes" || v == "on");
+            }
+        } else if (key == "lobby" || key == "retronet_lobby") {
+            if (!value.empty() && value.size() <= NETPLAY_RETRONET_LOBBY_MAX) {
+                config.retronetLobby = value;
+            }
+        } else if (key == "room_code" || key == "retronet_room") {
+            if (value.size() <= 12) {
+                std::string code;
+                for (char c : value) {
+                    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+                    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) code += c;
+                }
+                config.retronetRoomCode = code;
+            }
+        } else if (key == "retronet_force_relay" || key == "force_relay") {
+            const std::string v = lower(value);
+            config.retronetForceRelay = (v == "1" || v == "true" || v == "yes" || v == "on");
+        } else if (key == "retronet_listed" || key == "room_listed" || key == "listed" ||
+                   key == "room_open" || key == "room_public") {
+            const std::string v = lower(value);
+            config.retronetListed = !(v == "0" || v == "false" || v == "no" ||
+                                      v == "off" || v == "privada" || v == "personalizada");
         } else if (key == "auto_start") {
             const std::string v = lower(value);
             config.autoStart = (v == "1" || v == "true" || v == "yes" || v == "on");
         }
+    }
+    /* Migracion: el lobby paso del subdominio workers.dev personal a
+     * retronet.xolodev.dev; las configuraciones antiguas se actualizan solas. */
+    if (config.retronetLobby.find("joguel96") != std::string::npos) {
+        config.retronetLobby = "https://retronet.xolodev.dev";
     }
 }
 
@@ -762,6 +819,13 @@ static bool saveNetplayConfig(const std::string &sdRoot,
     }
     text += std::string("separate_save=") + (config.separateSave ? "1" : "0") + "\n";
     text += std::string("upnp=") + (config.natEnabled ? "1" : "0") + "\n";
+    text += std::string("retronet=") + (config.retronet ? "1" : "0") + "\n";
+    text += "lobby=" + config.retronetLobby + "\n";
+    if (!config.retronetRoomCode.empty()) {
+        text += "room_code=" + config.retronetRoomCode + "\n";
+    }
+    text += std::string("retronet_listed=") + (config.retronetListed ? "1" : "0") + "\n";
+    text += std::string("retronet_force_relay=") + (config.retronetForceRelay ? "1" : "0") + "\n";
     std::string error;
     const bool ok = netplay_persistence::writeFileAtomic(
         netplayConfigPath(sdRoot),
@@ -2467,8 +2531,16 @@ int main()
     int optionsRom = -1, optionsRow = 0;
     RomSettings editedOptions, generalCoreOptions;
 #ifdef RETROU_NETPLAY
+#ifdef RETROU_RETRONET
+    netplay_set_logger(&netplayBridgeLog);
+#else
+    netplay_set_logger(&bootLog);
+#endif
     NetplayDebugConfig netplayConfig;
     loadNetplayConfig(library.sd_root, netplayConfig);
+#ifndef RETROU_RETRONET
+    netplayConfig.retronet = false;
+#endif
     {
         const std::string sharedName = loadSharedNetplayUsername(library.sd_root, "");
         if (!sharedName.empty()) {
@@ -2487,6 +2559,7 @@ int main()
     int netplayUiKeyCursor = 0;
     std::string netplayUiHost = netplayConfig.host;
     std::string netplayUiPort = std::to_string(netplayConfig.port);
+    std::string netplayUiRoomCode = netplayConfig.retronetRoomCode;
     std::string netplayUiPassword;
     std::string netplayUiUsername = netplayConfig.username;
     auto commitNetplayUiUsername = [&]() {
@@ -2513,6 +2586,14 @@ int main()
     loadNetplayRooms(library.sd_root, netplayRecentRooms);
     std::string netplayErrorBanner;
     Uint32 netplayErrorUntil = 0;
+    int netplaySelectedRom = -1;      // ROM desde cuyas opciones se abrio Partida online
+    bool netplayUiRoomOpen = true;    // crear sala: true = abierta, false = personalizada
+    std::vector<netplay_room_info> netplayQuickRooms;
+    int netplayQuickIndex = 0;
+    int netplayQuickScroll = 0;
+    std::string netplayQuickError;
+    bool netplayQuickSearchPending = false; // consulta asincrona al lobby en curso
+    int netplayPendingLaunchRom = -1; // Partida rapida: lanzar esta ROM automaticamente
     static const char *kNetplayKbChars =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_ ";
     const int kNetplayKbCharsLen = static_cast<int>(strlen(kNetplayKbChars));
@@ -2878,6 +2959,9 @@ int main()
     text::prewarm("Partida online", 30);
     text::prewarm("Crear sala", 25);
     text::prewarm("Unirse a sala", 25);
+    text::prewarm("Partida rapida", 25);
+    text::prewarm("Partida personalizada", 25);
+    text::prewarm("Unirse", 22);
     text::prewarm("Salir", 25);
     text::prewarm("Puerto: ", 23);
     text::prewarm("Contrasena: ", 23);
@@ -3529,6 +3613,77 @@ core.setPortDevices(n64Devices, slotChannels);
             snprintf(np.username, sizeof(np.username), "%.*s",
                      NETPLAY_USERNAME_MAX, name.c_str());
         }
+#ifdef RETROU_RETRONET
+        np.retronet = netplayConfig.retronet;
+        if (np.retronet) {
+            snprintf(np.retronet_lobby, sizeof(np.retronet_lobby), "%s",
+                     netplayConfig.retronetLobby.c_str());
+            snprintf(np.retronet_room, sizeof(np.retronet_room), "%s",
+                     netplayConfig.retronetRoomCode.c_str());
+            snprintf(np.retronet_password, sizeof(np.retronet_password), "%s",
+                     netplayConfig.passwordPlain.c_str());
+            np.retronet_force_relay = netplayConfig.retronetForceRelay;
+            np.retronet_listed = false;
+            snprintf(np.retronet_hash, sizeof(np.retronet_hash), "%s",
+                     g_netplayContentHash.c_str());
+            if (romIndex >= 0 && romIndex < static_cast<int>(library.roms.size())) {
+                snprintf(np.retronet_game, sizeof(np.retronet_game), "%s",
+                         library.roms[romIndex].title.c_str());
+            }
+            snprintf(np.retronet_system, sizeof(np.retronet_system), "%s", RETROU_CORE_SYSTEM);
+        }
+#endif
+#ifdef RETROU_RETRONET
+        if (np.retronet) {
+            netplay_room_info roomInfo;
+            char probeReason[160] = {};
+            bool ok = netplay_retronet_probe_room(np.retronet_lobby, np.retronet_room,
+                                                  &roomInfo, probeReason,
+                                                  sizeof(probeReason));
+            if (ok) {
+                auto lowerText = [](std::string value) {
+                    for (char &c : value) {
+                        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+                    }
+                    return value;
+                };
+                if (lowerText(roomInfo.system) != lowerText(RETROU_CORE_SYSTEM)) {
+                    ok = false;
+                    snprintf(probeReason, sizeof(probeReason),
+                             "La sala es de %s, no de %s",
+                             roomInfo.system[0] ? roomInfo.system : "otro sistema",
+                             RETROU_CORE_SYSTEM);
+                } else if (!g_netplayContentHash.empty() && roomInfo.fingerprint[0] &&
+                           g_netplayContentHash != roomInfo.fingerprint) {
+                    ok = false;
+                    snprintf(probeReason, sizeof(probeReason),
+                             "%s", "La sala es de otra ROM (hash distinto)");
+                } else if (roomInfo.max_players > 0 &&
+                           roomInfo.players >= roomInfo.max_players) {
+                    ok = false;
+                    snprintf(probeReason, sizeof(probeReason),
+                             "La sala esta llena (%d/%d)",
+                             roomInfo.players, roomInfo.max_players);
+                } else if (roomInfo.password_required && !netplayConfig.hasPassword) {
+                    ok = false;
+                    snprintf(probeReason, sizeof(probeReason),
+                             "%s", "La sala requiere contrasena");
+                }
+            }
+            if (!ok) {
+                reason = probeReason[0] ? probeReason
+                                        : std::string("Sala no encontrada en RetroNet");
+                g_netplayPreflightMode = false;
+                bootLog((std::string("netplay_preflight_failed reason=") + reason).c_str());
+                return false;
+            }
+            g_netplayPreflightMode = false;
+            bootLog(("netplay_preflight_ok mode=retronet code=" +
+                     netplayConfig.retronetRoomCode + " system=" + roomInfo.system +
+                     " hash=" + std::string(roomInfo.fingerprint)).c_str());
+            return true;
+        }
+#endif
         if (!netplay_init(&np)) {
             reason = "No se pudo iniciar la conexion de netplay";
             g_netplayPreflightMode = false;
@@ -4192,8 +4347,44 @@ core.setPortDevices(n64Devices, slotChannels);
             snprintf(np.username, sizeof(np.username), "%.*s",
                      NETPLAY_USERNAME_MAX, name.c_str());
         }
+#ifdef RETROU_RETRONET
+        np.retronet = netplayConfig.retronet;
+        if (np.retronet) {
+            const bool host = np.peer_id == NETPLAY_PEER_HOST;
+            const std::string lobbyRoom = host ? std::string() : netplayConfig.retronetRoomCode;
+            snprintf(np.retronet_lobby, sizeof(np.retronet_lobby), "%s",
+                     netplayConfig.retronetLobby.c_str());
+            snprintf(np.retronet_room, sizeof(np.retronet_room), "%s", lobbyRoom.c_str());
+            snprintf(np.retronet_password, sizeof(np.retronet_password), "%s",
+                     netplayConfig.passwordPlain.c_str());
+            np.retronet_force_relay = netplayConfig.retronetForceRelay;
+            np.retronet_listed = host ? netplayConfig.retronetListed : false;
+            snprintf(np.retronet_hash, sizeof(np.retronet_hash), "%s",
+                     g_netplayContentHash.c_str());
+            if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size())) {
+                snprintf(np.retronet_game, sizeof(np.retronet_game), "%s",
+                         library.roms[activeRom].title.c_str());
+            }
+            snprintf(np.retronet_system, sizeof(np.retronet_system), "%s", RETROU_CORE_SYSTEM);
+            if (host && np.retronet_listed) {
+                /* Las salas abiertas (Partida rapida) nunca llevan contrasena. */
+                np.has_password = false;
+                memset(np.password_hash, 0, sizeof(np.password_hash));
+                np.retronet_password[0] = '\0';
+            }
+        }
+#endif
         netplayRemote = np.peer_id == NETPLAY_PEER_HOST ? NETPLAY_PEER_GUEST : NETPLAY_PEER_HOST;
         buildNetplayFingerprint();
+#ifdef RETROU_RETRONET
+        if (np.retronet) {
+            /* El hash de contenido se calcula en buildNetplayFingerprint(); debe
+             * copiarse despues para que la sala lo anuncie y Partida rapida la
+             * encuentre. */
+            snprintf(np.retronet_hash, sizeof(np.retronet_hash), "%s",
+                     g_netplayContentHash.c_str());
+        }
+#endif
         for (int slot = 0; slot < 4; ++slot) g_netplaySnapPaths[slot] = snapPath(slot);
         if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()) &&
             !g_netplayContentHash.empty()) {
@@ -4230,7 +4421,13 @@ core.setPortDevices(n64Devices, slotChannels);
                      " password=" + (netplayConfig.hasPassword ? "1" : "0") +
                      " username=" + std::string(np.username) +
                      " separate_save=" + (netplayConfig.separateSave ? "1" : "0") +
-                     " upnp=" + (netplayConfig.natEnabled ? "1" : "0")).c_str());
+                     " upnp=" + (netplayConfig.natEnabled ? "1" : "0") +
+                     " retronet=" + (np.retronet ? "1" : "0") +
+                     " lobby=" + (np.retronet ? std::string(np.retronet_lobby) : std::string("-")) +
+                     " room=" + (np.retronet ? std::string(np.retronet_room) : std::string("-")) +
+                     " listed=" + (np.retronet_listed ? "1" : "0") +
+                     " hash=" + (np.retronet ? std::string(np.retronet_hash) : std::string("-")) +
+                     " force_relay=" + (netplayConfig.retronetForceRelay ? "1" : "0")).c_str());
             if (np.peer_id == NETPLAY_PEER_HOST) {
                 char ip[64];
                 if (netplay_local_ip(ip, sizeof(ip))) {
@@ -4278,6 +4475,10 @@ core.setPortDevices(n64Devices, slotChannels);
             netplayNoticeBanner.clear();
             netplayNoticeUntil = 0;
             if (np.peer_id == NETPLAY_PEER_HOST) {
+                if (np.retronet) {
+                    netplayNatService.stop();
+                    bootLog("netplay_retronet_nat_skipped");
+                } else {
                 retrou::netplay_nat::Config natConfig;
                 natConfig.enabled = netplayConfig.natEnabled;
                 natConfig.local_ip = netplayLocalIp;
@@ -4289,6 +4490,7 @@ core.setPortDevices(n64Devices, slotChannels);
                          std::string(natConfig.enabled ? "1" : "0") +
                          " local_ip=" + natConfig.local_ip +
                          " port=" + std::to_string(natConfig.internal_port)).c_str());
+                }
             } else {
                 netplayNatService.stop();
             }
@@ -4574,6 +4776,62 @@ core.setPortDevices(n64Devices, slotChannels);
         OSEnableHomeButtonMenu(TRUE);
         waitingRelease = false;
     };
+#ifdef RETROU_RETRONET
+    /* Lanzamiento de una ROM desde la biblioteca (A o Partida rapida). */
+    auto launchLibraryRom = [&](int romIndex) {
+        if (romIndex < 0 || romIndex >= static_cast<int>(library.roms.size())) return;
+        netplayUiBanner.clear();
+        bool guestPreflightOk = true;
+        if (netplayArmed && netplayConfig.role == "guest") {
+            beginFrame(kThemes[themeIndex].bgBottom);
+            text::drawText("Buscando sala...", 430.0f, 330.0f, 28,
+                           Color{255, 255, 255, 255});
+            endFrame();
+            std::string preflightReason;
+            guestPreflightOk = runGuestPreflight(romIndex, preflightReason);
+            if (!guestPreflightOk) {
+                netplayErrorBanner = preflightReason.empty()
+                                         ? std::string("Sala no encontrada o host no disponible")
+                                         : preflightReason;
+                netplayErrorUntil = SDL_GetTicks() + 8000;
+                bootLog(("netplay_preflight_failed host=" +
+                         netplayConfig.host + " port=" +
+                         std::to_string(netplayConfig.port) + " reason=" +
+                         preflightReason).c_str());
+            } else {
+                bootLog(("netplay_preflight_ok host=" +
+                         netplayConfig.host + " port=" +
+                         std::to_string(netplayConfig.port)).c_str());
+            }
+        }
+        if (!guestPreflightOk) return;
+        OSEnableHomeButtonMenu(FALSE);
+        beginFrame(kThemes[themeIndex].bgBottom);
+        text::drawText("Cargando juego...", 440.0f, 330.0f, 28,
+                       Color{255, 255, 255, 255});
+        endFrame();
+        error.clear();
+        uiStage(UiStage::LoadGame);
+        if (prepareRomOptions(romIndex) && core.loadGame(library.roms[romIndex].path, error)) {
+            activeRom = romIndex;
+            player1Device = globalPlayer1;
+            player2Device = globalPlayer2;
+            loadRomMaps(activeRom);
+            player1Device = globalPlayer1;
+            player2Device = globalPlayer2;
+            bootLog(("core_ports_global p1=" + std::to_string(player1Device) +
+                     " p2=" + std::to_string(player2Device)).c_str());
+            refreshControllers();
+            inGame = true;
+            prepareRetroCheats(activeRom);
+            startNetplay();
+            slotMode = 0;
+        } else {
+            restoreGlobalControls();
+            OSEnableHomeButtonMenu(TRUE);
+        }
+    };
+#endif
 #endif
     N64StateFeedback stateToast; // Same feedback/timing as the N64 menu.
     bool scanToastStarted = false;
@@ -5599,7 +5857,8 @@ core.setPortDevices(n64Devices, slotChannels);
                 if (netplayUiEditField >= 0) {
                     const int cols = 6;
                     const int total = kNetplayKbCharsLen + 2;
-                    std::string *target = netplayUiEditField == 0 ? &netplayUiHost :
+                    const bool editingRoomCode = netplayUiEditField == 0 && netplayConfig.retronet && netplayUiScreen == 2;
+                    std::string *target = netplayUiEditField == 0 ? (editingRoomCode ? &netplayUiRoomCode : &netplayUiHost) :
                                           netplayUiEditField == 1 ? &netplayUiPort :
                                           netplayUiEditField == 2 ? &netplayUiPassword :
                                                                     &netplayUiUsername;
@@ -5623,14 +5882,21 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
                         netplayUiKeyCursor = (netplayUiKeyCursor + cols) % total;
                     } else if (navTrigger & VPAD_BUTTON_A) {
-                        const size_t maxLen = netplayUiEditField == 0 ? 63 :
+                        const size_t maxLen = netplayUiEditField == 0 ? (editingRoomCode ? 12 : 63) :
                                               netplayUiEditField == 1 ? 5 :
                                               netplayUiEditField == 2 ? 32 :
                                                                         NETPLAY_USERNAME_MAX;
                         if (netplayUiKeyCursor < kNetplayKbCharsLen) {
                             if (target->size() < maxLen) {
-                                *target += kNetplayKbChars[netplayUiKeyCursor];
-                                if (netplayUiEditField == 2) netplayUiKeepPassword = false;
+                                const char typed = kNetplayKbChars[netplayUiKeyCursor];
+                                if (editingRoomCode) {
+                                    if ((typed >= 'A' && typed <= 'Z') || (typed >= '0' && typed <= '9')) {
+                                        *target += typed;
+                                    }
+                                } else {
+                                    *target += typed;
+                                    if (netplayUiEditField == 2) netplayUiKeepPassword = false;
+                                }
                             }
                         } else if (netplayUiKeyCursor == kNetplayKbCharsLen) {
                             if (!target->empty()) {
@@ -5643,56 +5909,104 @@ core.setPortDevices(n64Devices, slotChannels);
                         }
                     }
                 } else if (netplayUiScreen == 0) {
+                    const bool retroMenu = netplayConfig.retronet;
+                    const int menuRows = retroMenu ? 5 : 4;
+                    if (netplayUiRow >= menuRows) netplayUiRow = 0;
+                    auto openDiagnostics = [&]() {
+                        netplayUiScreen = 4;
+                        netplayUiRow = 0;
+                        netplayUiStatus.clear();
+                        char ip[64];
+                        const bool haveIp = netplay_local_ip(ip, sizeof(ip));
+                        netplayLocalIp = haveIp ? std::string(ip)
+                                                : std::string("No disponible");
+                        if (!netplayActive) {
+                            retrou::netplay_nat::Config diagConfig;
+                            diagConfig.enabled = true;
+                            diagConfig.local_ip = haveIp ? std::string(ip)
+                                                         : std::string();
+                            diagConfig.internal_port = netplayConfig.port;
+                            netplayNatLastLog.clear();
+                            netplayNatService.start(diagConfig);
+                            bootLog(("netplay_nat_diag_start port=" +
+                                     std::to_string(diagConfig.internal_port)).c_str());
+                        }
+                    };
                     if (navTrigger & VPAD_BUTTON_B) {
                         netplayUiOpen = false;
                         netplayArmed = false;
                         netplayConfig.enabled = false;
                         netplayUiBanner.clear();
                     } else if (navTrigger & VPAD_BUTTON_UP) {
-                        netplayUiRow = (netplayUiRow + 3) % 4;
+                        netplayUiRow = (netplayUiRow + menuRows - 1) % menuRows;
                     } else if (navTrigger & VPAD_BUTTON_DOWN) {
-                        netplayUiRow = (netplayUiRow + 1) % 4;
+                        netplayUiRow = (netplayUiRow + 1) % menuRows;
                     } else if (navTrigger & VPAD_BUTTON_A) {
+                        const int quickRow = retroMenu ? 1 : -1;
+                        const int joinRow = retroMenu ? 2 : 1;
+                        const int diagRow = retroMenu ? 3 : 2;
                         if (netplayUiRow == 0) {
                             netplayUiScreen = 1;
                             netplayUiRow = 0;
                             netplayUiPort = std::to_string(netplayConfig.port);
+                            netplayUiRoomCode = netplayConfig.retronetRoomCode;
                             netplayUiPassword.clear();
                             netplayUiUsername = netplayConfig.username;
-                            netplayUiKeepPassword = netplayConfig.hasPassword;
+                            /* RetroNet necesita la contrasena en claro para el lobby:
+                             * si se deja vacia, la sala personalizada no lleva contrasena. */
+                            netplayUiKeepPassword = netplayConfig.hasPassword &&
+                                                    !netplayConfig.retronet;
+                            netplayUiRoomOpen = netplayConfig.retronetListed;
                             netplayUiStatus.clear();
                             char ip[64];
                             netplayLocalIp = netplay_local_ip(ip, sizeof(ip))
                                                  ? std::string(ip)
                                                  : std::string("No disponible");
-                        } else if (netplayUiRow == 1) {
+                        } else if (quickRow >= 0 && netplayUiRow == quickRow) {
+                            /* Partida rapida: salas abiertas del sistema actual y
+                             * de la ROM seleccionada (hash de contenido). */
+                            netplayQuickRooms.clear();
+                            netplayQuickError.clear();
+                            netplayQuickIndex = 0;
+                            netplayQuickScroll = 0;
+                            const int romIdx = netplaySelectedRom;
+                            if (romIdx < 0 || romIdx >= static_cast<int>(library.roms.size())) {
+                                netplayUiStatus = "Abre Partida online desde una ROM";
+                            } else {
+                                g_netplayProfileValues = preflightProfileForRom(romIdx);
+                                buildNetplayFingerprintFor(romIdx);
+                                if (!g_netplayFingerprintValid || g_netplayContentHash.empty()) {
+                                    netplayUiStatus = "No se pudo calcular el hash de la ROM";
+                                } else if (netplay_retronet_search_start(
+                                               netplayConfig.retronetLobby.c_str(),
+                                               RETROU_CORE_SYSTEM,
+                                               g_netplayContentHash.c_str())) {
+                                    /* La consulta al lobby corre en su propio hilo;
+                                     * el resultado se recoge en la pantalla 5. */
+                                    netplayQuickSearchPending = true;
+                                    netplayUiScreen = 5;
+                                    netplayUiRow = 0;
+                                    netplayUiStatus = "Buscando partidas abiertas...";
+                                    bootLog(("netplay_quick_search_start system=" +
+                                             std::string(RETROU_CORE_SYSTEM) +
+                                             " hash=" + g_netplayContentHash +
+                                             " lobby=" + netplayConfig.retronetLobby).c_str());
+                                } else {
+                                    netplayUiStatus = "No se pudo iniciar la busqueda de partidas";
+                                }
+                            }
+                        } else if (netplayUiRow == joinRow) {
                             netplayUiScreen = 2;
                             netplayUiRow = 0;
                             netplayUiHost = netplayConfig.host;
                             netplayUiPort = std::to_string(netplayConfig.port);
+                            netplayUiRoomCode = netplayConfig.retronetRoomCode;
                             netplayUiPassword.clear();
                             netplayUiKeepPassword = netplayConfig.hasPassword;
                             netplayUiUsername = netplayConfig.username;
                             netplayUiStatus.clear();
-                        } else if (netplayUiRow == 2) {
-                            netplayUiScreen = 4;
-                            netplayUiRow = 0;
-                            netplayUiStatus.clear();
-                            char ip[64];
-                            const bool haveIp = netplay_local_ip(ip, sizeof(ip));
-                            netplayLocalIp = haveIp ? std::string(ip)
-                                                    : std::string("No disponible");
-                            if (!netplayActive) {
-                                retrou::netplay_nat::Config diagConfig;
-                                diagConfig.enabled = true;
-                                diagConfig.local_ip = haveIp ? std::string(ip)
-                                                             : std::string();
-                                diagConfig.internal_port = netplayConfig.port;
-                                netplayNatLastLog.clear();
-                                netplayNatService.start(diagConfig);
-                                bootLog(("netplay_nat_diag_start port=" +
-                                         std::to_string(diagConfig.internal_port)).c_str());
-                            }
+                        } else if (netplayUiRow == diagRow) {
+                            openDiagnostics();
                         } else {
                             netplayUiOpen = false;
                             netplayArmed = false;
@@ -5701,6 +6015,7 @@ core.setPortDevices(n64Devices, slotChannels);
                         }
                     }
                 } else if (netplayUiScreen == 1) {
+                    const bool retroCreate = netplayConfig.retronet;
                     if (navTrigger & VPAD_BUTTON_B) {
                         netplayUiScreen = 0;
                     } else if (navTrigger & VPAD_BUTTON_UP) {
@@ -5709,32 +6024,284 @@ core.setPortDevices(n64Devices, slotChannels);
                         netplayUiRow = (netplayUiRow + 1) % 6;
                     } else if (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) {
                         if (netplayUiRow == 2) {
-                            netplayUiStatus = "Maximo actual: 2 (host + invitado)";
+                            if (retroCreate) {
+                                netplayUiRoomOpen = !netplayUiRoomOpen;
+                                netplayUiStatus = netplayUiRoomOpen
+                                    ? "Partida abierta: aparece en Partida rapida (sin contrasena)"
+                                    : "Partida personalizada: oculta; contrasena opcional";
+                                navBlip();
+                            } else {
+                                netplayUiStatus = "Maximo actual: 2 (host + invitado)";
+                            }
                         }
                     } else if (navTrigger & VPAD_BUTTON_A) {
                         if (netplayUiRow == 0) {
                             netplayUiEditField = 3;
                             netplayUiKeyCursor = 0;
                         } else if (netplayUiRow == 1) {
-                            netplayUiEditField = 2;
-                            netplayUiKeyCursor = 0;
+                            if (retroCreate && netplayUiRoomOpen) {
+                                netplayUiStatus = "Las partidas abiertas no usan contrasena; cambia a Personalizada";
+                            } else {
+                                netplayUiEditField = 2;
+                                netplayUiKeyCursor = 0;
+                            }
                         } else if (netplayUiRow == 2) {
-                            netplayUiStatus = "Maximo actual: 2 (host + invitado)";
+                            if (retroCreate) {
+                                netplayUiRoomOpen = !netplayUiRoomOpen;
+                                netplayUiStatus = netplayUiRoomOpen
+                                    ? "Partida abierta: aparece en Partida rapida (sin contrasena)"
+                                    : "Partida personalizada: oculta; contrasena opcional";
+                                navBlip();
+                            } else {
+                                netplayUiStatus = "Maximo actual: 2 (host + invitado)";
+                            }
                         } else if (netplayUiRow == 3) {
                             netplayUiScreen = 3;
                             netplayUiRow = 0;
                             netplayUiStatus.clear();
                         } else if (netplayUiRow == 4) {
                             const int port = std::atoi(netplayUiPort.c_str());
-                            if (port <= 0 || port > 65535) {
+                            const bool useRetronet = netplayConfig.retronet;
+                            const bool openRoom = useRetronet && netplayUiRoomOpen;
+                            if (!useRetronet && (port <= 0 || port > 65535)) {
                                 netplayUiStatus = "Puerto invalido (1-65535)";
                             } else {
                                 commitNetplayUiUsername();
-                                netplayArmed = true;
+                                if (openRoom) {
+                                    /* Partida abierta: visible en Partida rapida, sin contrasena. */
+                                    netplayConfig.hasPassword = false;
+                                    netplayConfig.passwordPlain.clear();
+                                    memset(netplayConfig.passwordHash, 0, sizeof(netplayConfig.passwordHash));
+                                } else if (!netplayUiPassword.empty()) {
+                                    netplayConfig.hasPassword = netplay_identity::sha256Digest(
+                                        netplayUiPassword.data(), netplayUiPassword.size(),
+                                        netplayConfig.passwordHash);
+                                    netplayConfig.passwordPlain = netplayUiPassword;
+                                } else if (!netplayUiKeepPassword) {
+                                    netplayConfig.hasPassword = false;
+                                    netplayConfig.passwordPlain.clear();
+                                    memset(netplayConfig.passwordHash, 0, sizeof(netplayConfig.passwordHash));
+                                }
+                                if (useRetronet && !openRoom && netplayConfig.hasPassword &&
+                                    netplayConfig.passwordPlain.empty()) {
+                                    netplayUiStatus = "Escribe la contrasena (o dejala vacia para sala personalizada sin contrasena)";
+                                } else {
+                                    netplayArmed = true;
+                                    netplayConfig.enabled = false;
+                                    netplayConfig.role = "host";
+                                    netplayConfig.host = "127.0.0.1";
+                                    if (!useRetronet) netplayConfig.port = port;
+                                    netplayConfig.retronetListed = useRetronet ? openRoom : true;
+                                    netplayInvitePassword = netplayConfig.hasPassword
+                                                                ? netplayConfig.passwordPlain
+                                                                : std::string();
+                                    netplayConfig.kickAt = 0;
+                                    netplayConfig.joinAt = 0;
+                                    saveNetplayConfig(library.sd_root, netplayConfig);
+                                    netplayUiOpen = false;
+                                    netplayNoticeBanner.clear();
+                                    netplayNoticeUntil = 0;
+                                    netplayUiBanner = useRetronet
+                                        ? (openRoom
+                                            ? "Partida abierta configurada (host). Inicia el juego; aparecera en Partida rapida y en Invitar. Manten X 3 s para cancelar."
+                                            : "Partida personalizada configurada (host). Inicia el juego y comparte el codigo de Invitar. Manten X 3 s para cancelar.")
+                                        : "Sala creada (host). Elige un juego para iniciar. Manten X 3 s para cancelar.";
+                                    bootLog(("netplay_ui_room_created port=" + std::to_string(netplayConfig.port) +
+                                             " password=" + (netplayConfig.hasPassword ? "1" : "0") +
+                                             " username=" + netplayConfig.username +
+                                             " separate_save=" + (netplayConfig.separateSave ? "1" : "0") +
+                                             " upnp=" + (netplayConfig.natEnabled ? "1" : "0") +
+                                             " retronet=" + (useRetronet ? "1" : "0") +
+                                             " listed=" + (openRoom ? "1" : "0") +
+                                             " lobby=" + (useRetronet ? netplayConfig.retronetLobby : std::string("-"))).c_str());
+                                }
+                            }
+                        } else {
+                            netplayUiScreen = 0;
+                        }
+                    }
+                } else if (netplayUiScreen == 3) {
+#ifdef RETROU_RETRONET
+                    const int advanceRows = 5;
+                    const int rowOffset = 1;
+#else
+                    const int advanceRows = 4;
+                    const int rowOffset = 0;
+#endif
+                    if (navTrigger & VPAD_BUTTON_B) {
+                        netplayUiScreen = 1;
+                        netplayUiRow = 3;
+                    } else if (navTrigger & VPAD_BUTTON_UP) {
+                        netplayUiRow = (netplayUiRow + advanceRows - 1) % advanceRows;
+                    } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                        netplayUiRow = (netplayUiRow + 1) % advanceRows;
+                    } else if ((navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) ||
+                               (navTrigger & VPAD_BUTTON_A)) {
+                        const bool activate = (navTrigger & VPAD_BUTTON_A) != 0;
+#ifdef RETROU_RETRONET
+                        if (netplayUiRow == 0) {
+                            netplayConfig.retronet = !netplayConfig.retronet;
+                            netplayUiStatus = netplayConfig.retronet
+                                ? "RetroNet: lobby + STUN + relay WebSocket"
+                                : "Directo: TCP + UPnP/NAT-PMP";
+                        } else
+#endif
+                        {
+                            const int logical = netplayUiRow - rowOffset;
+                            if (logical == 0) {
+                                if (activate) {
+                                    netplayUiEditField = 1;
+                                    netplayUiKeyCursor = 0;
+                                } else {
+                                    int port = std::max(1, std::min(65535, std::atoi(netplayUiPort.c_str())));
+                                    port += (navTrigger & VPAD_BUTTON_RIGHT) ? 1 : -1;
+                                    port = std::max(1, std::min(65535, port));
+                                    netplayUiPort = std::to_string(port);
+                                }
+                            } else if (logical == 1) {
+                                netplayConfig.separateSave = !netplayConfig.separateSave;
+                            } else if (logical == 2) {
+                                netplayConfig.natEnabled = !netplayConfig.natEnabled;
+                                netplayUiStatus = netplayConfig.natEnabled
+                                                      ? "UPnP/NAT-PMP: se intentara al iniciar la sala"
+                                                      : "UPnP/NAT-PMP: abre el puerto TCP manualmente";
+                            } else {
+                                netplayUiScreen = 1;
+                                netplayUiRow = 3;
+                            }
+                        }
+                    }
+                } else if (netplayUiScreen == 5) {
+                    /* Partida rapida: lista de salas abiertas del sistema/ROM. */
+                    if (netplayQuickSearchPending) {
+                        if (!netplay_retronet_search_pending()) {
+                            netplay_room_info list[32];
+                            char reason[200] = {};
+                            const int count = netplay_retronet_search_finish(
+                                list, 32, reason, sizeof(reason));
+                            netplayQuickSearchPending = false;
+                            if (count < 0) {
+                                netplayQuickError = reason[0]
+                                    ? reason : std::string("No se pudo consultar el lobby");
+                                netplayUiStatus = netplayQuickError;
+                            } else {
+                                netplayQuickRooms.assign(list, list + count);
+                                netplayQuickIndex = 0;
+                                netplayQuickScroll = 0;
+                                netplayUiStatus = count > 0
+                                    ? std::string()
+                                    : std::string("No hay partidas abiertas para esta ROM");
+                            }
+                            bootLog(("netplay_quick_search_done system=" +
+                                     std::string(RETROU_CORE_SYSTEM) +
+                                     " hash=" + g_netplayContentHash +
+                                     " rooms=" + std::to_string(count) +
+                                     " reason=" + netplayQuickError).c_str());
+                        }
+                    } else if (navTrigger & VPAD_BUTTON_B) {
+                        netplayUiScreen = 0;
+                        netplayUiRow = 1;
+                    } else if (navTrigger & VPAD_BUTTON_UP) {
+                        if (!netplayQuickRooms.empty()) {
+                            netplayQuickIndex = (netplayQuickIndex +
+                                static_cast<int>(netplayQuickRooms.size()) - 1) %
+                                static_cast<int>(netplayQuickRooms.size());
+                            navBlip();
+                        }
+                    } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                        if (!netplayQuickRooms.empty()) {
+                            netplayQuickIndex = (netplayQuickIndex + 1) %
+                                static_cast<int>(netplayQuickRooms.size());
+                            navBlip();
+                        }
+                    } else if (navTrigger & VPAD_BUTTON_A) {
+                        if (netplayQuickError.empty() && !netplayQuickRooms.empty() &&
+                            netplayQuickIndex >= 0 &&
+                            netplayQuickIndex < static_cast<int>(netplayQuickRooms.size())) {
+                            const netplay_room_info &room = netplayQuickRooms[netplayQuickIndex];
+                            const int romIdx = netplaySelectedRom;
+                            if (romIdx < 0 || romIdx >= static_cast<int>(library.roms.size())) {
+                                netplayUiStatus = "No hay ROM seleccionada para lanzar";
+                            } else {
+                                commitNetplayUiUsername();
                                 netplayConfig.enabled = false;
-                                netplayConfig.role = "host";
-                                netplayConfig.host = "127.0.0.1";
-                                netplayConfig.port = port;
+                                netplayConfig.retronet = true;
+                                netplayConfig.role = "guest";
+                                netplayConfig.retronetRoomCode = room.room_id;
+                                netplayConfig.hasPassword = false;
+                                netplayConfig.passwordPlain.clear();
+                                memset(netplayConfig.passwordHash, 0,
+                                       sizeof(netplayConfig.passwordHash));
+                                netplayConfig.separateSave = true;
+                                netplayConfig.kickAt = 0;
+                                netplayConfig.joinAt = 0;
+                                netplayInvitePassword.clear();
+                                netplayArmed = true;
+                                saveNetplayConfig(library.sd_root, netplayConfig);
+                                netplayUiOpen = false;
+                                netplayNoticeBanner.clear();
+                                netplayNoticeUntil = 0;
+                                netplayUiBanner.clear();
+                                netplayPendingLaunchRom = romIdx;
+                                bootLog(("netplay_quick_join code=" + std::string(room.room_id) +
+                                         " system=" + std::string(room.system) +
+                                         " hash=" + std::string(room.fingerprint) +
+                                         " rom=" + library.roms[romIdx].path).c_str());
+                            }
+                        }
+                    }
+                } else if (netplayUiScreen == 4) {
+                    if (navTrigger & (VPAD_BUTTON_B | VPAD_BUTTON_A)) {
+                        netplayUiScreen = 0;
+                        netplayUiRow = 0;
+                        if (!netplayActive) {
+                            netplayNatService.stop();
+                            bootLog("netplay_nat_diag_stop");
+                        }
+                    }
+                } else if (netplayConfig.retronet) {
+                    // RetroNet: 0 usuario, 1 codigo de sala, 2 contrasena,
+                    // 3 ultima sala, 4 conectar, 5 volver.
+                    if (navTrigger & VPAD_BUTTON_B) {
+                        netplayUiScreen = 0;
+                    } else if (navTrigger & VPAD_BUTTON_UP) {
+                        netplayUiRow = (netplayUiRow + 5) % 6;
+                    } else if (navTrigger & VPAD_BUTTON_DOWN) {
+                        netplayUiRow = (netplayUiRow + 1) % 6;
+                    } else if (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) {
+                        if (netplayUiRow == 3) {
+                            netplayUiStatus = netplayConfig.retronetRoomCode.empty()
+                                ? "No hay salas recientes"
+                                : ("Ultima sala: " + netplayConfig.retronetRoomCode);
+                        }
+                    } else if (navTrigger & VPAD_BUTTON_A) {
+                        if (netplayUiRow == 0) {
+                            netplayUiEditField = 3;
+                            netplayUiKeyCursor = 0;
+                        } else if (netplayUiRow == 1) {
+                            netplayUiEditField = 0;
+                            netplayUiKeyCursor = 0;
+                        } else if (netplayUiRow == 2) {
+                            netplayUiEditField = 2;
+                            netplayUiKeyCursor = 0;
+                        } else if (netplayUiRow == 3) {
+                            if (!netplayConfig.retronetRoomCode.empty()) {
+                                netplayUiRoomCode = netplayConfig.retronetRoomCode;
+                                netplayUiStatus = "Ultima sala seleccionada";
+                            } else {
+                                netplayUiStatus = "No hay salas recientes";
+                            }
+                        } else if (netplayUiRow == 4) {
+                            std::string code;
+                            for (char c : netplayUiRoomCode) {
+                                if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+                                if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) code += c;
+                            }
+                            if (code.size() < 4 || code.size() > 12) {
+                                netplayUiStatus = "Codigo invalido (4-12 letras/numeros)";
+                            } else {
+                                commitNetplayUiUsername();
+                                const std::string username = netplayUiUsername;
                                 if (!netplayUiPassword.empty()) {
                                     netplayConfig.hasPassword = netplay_identity::sha256Digest(
                                         netplayUiPassword.data(), netplayUiPassword.size(),
@@ -5745,71 +6312,34 @@ core.setPortDevices(n64Devices, slotChannels);
                                     netplayConfig.passwordPlain.clear();
                                     memset(netplayConfig.passwordHash, 0, sizeof(netplayConfig.passwordHash));
                                 }
-                                netplayInvitePassword = netplayConfig.hasPassword
-                                                            ? netplayConfig.passwordPlain
-                                                            : std::string();
-                                netplayConfig.kickAt = 0;
-                                netplayConfig.joinAt = 0;
-                                saveNetplayConfig(library.sd_root, netplayConfig);
-                                netplayUiOpen = false;
-                                netplayNoticeBanner.clear();
-                                netplayNoticeUntil = 0;
-                                netplayUiBanner = "Sala creada (host). Elige un juego para iniciar. Manten X 3 s para cancelar.";
-                                bootLog(("netplay_ui_room_created port=" + std::to_string(port) +
-                                         " password=" + (netplayConfig.hasPassword ? "1" : "0") +
-                                         " username=" + netplayConfig.username +
-                                         " separate_save=" + (netplayConfig.separateSave ? "1" : "0") +
-                                         " upnp=" + (netplayConfig.natEnabled ? "1" : "0")).c_str());
+                                if (netplayConfig.hasPassword && netplayConfig.passwordPlain.empty()) {
+                                    netplayUiStatus = "Escribe la contrasena de la sala para RetroNet";
+                                } else {
+                                    netplayArmed = true;
+                                    netplayConfig.enabled = false;
+                                    netplayConfig.role = "guest";
+                                    netplayConfig.retronetRoomCode = code;
+                                    netplayConfig.separateSave = true;
+                                    netplayConfig.username = username;
+                                    netplayInvitePassword = netplayConfig.hasPassword
+                                                                ? netplayConfig.passwordPlain
+                                                                : std::string();
+                                    netplayConfig.kickAt = 0;
+                                    netplayConfig.joinAt = 0;
+                                    saveNetplayConfig(library.sd_root, netplayConfig);
+                                    netplayUiOpen = false;
+                                    netplayNoticeBanner.clear();
+                                    netplayNoticeUntil = 0;
+                                    netplayUiBanner = "Sala RetroNet configurada (guest). Elige un juego para conectar. Manten X 3 s para cancelar.";
+                                    bootLog(("netplay_ui_room_join mode=retronet code=" + code +
+                                             " lobby=" + netplayConfig.retronetLobby +
+                                             " password=" + (netplayConfig.hasPassword ? "1" : "0") +
+                                             " username=" + username +
+                                             " force_relay=" + (netplayConfig.retronetForceRelay ? "1" : "0")).c_str());
+                                }
                             }
                         } else {
                             netplayUiScreen = 0;
-                        }
-                    }
-                } else if (netplayUiScreen == 3) {
-                    if (navTrigger & VPAD_BUTTON_B) {
-                        netplayUiScreen = 1;
-                        netplayUiRow = 3;
-                    } else if (navTrigger & VPAD_BUTTON_UP) {
-                        netplayUiRow = (netplayUiRow + 3) % 4;
-                    } else if (navTrigger & VPAD_BUTTON_DOWN) {
-                        netplayUiRow = (netplayUiRow + 1) % 4;
-                    } else if (navTrigger & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) {
-                        if (netplayUiRow == 0) {
-                            int port = std::max(1, std::min(65535, std::atoi(netplayUiPort.c_str())));
-                            port += (navTrigger & VPAD_BUTTON_RIGHT) ? 1 : -1;
-                            port = std::max(1, std::min(65535, port));
-                            netplayUiPort = std::to_string(port);
-                        } else if (netplayUiRow == 1) {
-                            netplayConfig.separateSave = !netplayConfig.separateSave;
-                        } else if (netplayUiRow == 2) {
-                            netplayConfig.natEnabled = !netplayConfig.natEnabled;
-                            netplayUiStatus = netplayConfig.natEnabled
-                                                  ? "UPnP/NAT-PMP: se intentara al iniciar la sala"
-                                                  : "UPnP/NAT-PMP: abre el puerto TCP manualmente";
-                        }
-                    } else if (navTrigger & VPAD_BUTTON_A) {
-                        if (netplayUiRow == 0) {
-                            netplayUiEditField = 1;
-                            netplayUiKeyCursor = 0;
-                        } else if (netplayUiRow == 1) {
-                            netplayConfig.separateSave = !netplayConfig.separateSave;
-                        } else if (netplayUiRow == 2) {
-                            netplayConfig.natEnabled = !netplayConfig.natEnabled;
-                            netplayUiStatus = netplayConfig.natEnabled
-                                                  ? "UPnP/NAT-PMP: se intentara al iniciar la sala"
-                                                  : "UPnP/NAT-PMP: abre el puerto TCP manualmente";
-                        } else {
-                            netplayUiScreen = 1;
-                            netplayUiRow = 3;
-                        }
-                    }
-                } else if (netplayUiScreen == 4) {
-                    if (navTrigger & (VPAD_BUTTON_B | VPAD_BUTTON_A)) {
-                        netplayUiScreen = 0;
-                        netplayUiRow = 0;
-                        if (!netplayActive) {
-                            netplayNatService.stop();
-                            bootLog("netplay_nat_diag_stop");
                         }
                     }
                 } else {
@@ -6934,12 +7464,20 @@ core.setPortDevices(n64Devices, slotChannels);
                         retroCheatsOpen = true;
                     } else {
 #ifdef RETROU_NETPLAY
+                        netplaySelectedRom = retroMenuIndex;
                         retroMenuIndex = -1;
                         netplayUiOpen = true;
                         netplayUiScreen = 0;
                         netplayUiRow = 0;
                         netplayUiEditField = -1;
                         netplayUiStatus.clear();
+                        netplayUiRoomOpen = netplayConfig.retronetListed;
+                        netplayQuickRooms.clear();
+                        netplayQuickError.clear();
+                        netplayQuickIndex = 0;
+                        netplayQuickScroll = 0;
+                        netplayQuickSearchPending = false;
+                        netplay_retronet_search_cancel();
                         loadNetplayRooms(library.sd_root, netplayRecentRooms);
 #endif
                     }
@@ -7048,6 +7586,9 @@ core.setPortDevices(n64Devices, slotChannels);
                     changeAlphaFilter((alphaFilter + ((navTrigger & VPAD_BUTTON_R) ? 1 : 28)) % 29);
                 } else if (rc > 0) {
                     if (navTrigger & VPAD_BUTTON_A) {
+#ifdef RETROU_RETRONET
+                        launchLibraryRom(visible[focused]);
+#else
 #ifdef RETROU_NETPLAY
                         netplayUiBanner.clear();
                         bool guestPreflightOk = true;
@@ -7112,6 +7653,7 @@ core.setPortDevices(n64Devices, slotChannels);
 #ifdef RETROU_NETPLAY
                         }
 #endif
+#endif
                     } else if (navTrigger & VPAD_BUTTON_X) {
 #ifdef RETROU_N64_ENGINE
                         romMenuIndex = visible[focused];
@@ -7152,6 +7694,14 @@ core.setPortDevices(n64Devices, slotChannels);
                 }
             }
         }
+
+#ifdef RETROU_RETRONET
+        if (netplayPendingLaunchRom >= 0 && !inGame) {
+            const int quickRom = netplayPendingLaunchRom;
+            netplayPendingLaunchRom = -1;
+            launchLibraryRom(quickRom);
+        }
+#endif
 
 #ifdef RETROU_N64_ENGINE
         if (n64LaunchPending) {
@@ -8459,6 +9009,66 @@ core.setPortDevices(n64Devices, slotChannels);
 #else
             const bool inviteHost = netplaySession.local_peer == NETPLAY_PEER_HOST;
 #endif
+            const std::string invitePass = netplayConfig.hasPassword
+                ? (netplayInvitePassword.empty()
+                       ? std::string("(definida en netplay.conf)")
+                       : netplayInvitePassword)
+                : std::string("(sin contrasena)");
+            const std::string passLine = "Contrasena: " + invitePass;
+            bool inviteRetronet = false;
+#ifdef RETROU_RETRONET
+            inviteRetronet = netplay_retronet_is_active() || netplayConfig.retronet;
+#endif
+            if (inviteRetronet) {
+                const bool live = netplay_retronet_is_active();
+                std::string code = live ? std::string(netplay_retronet_room_code()) : std::string();
+                if (code.empty()) {
+                    code = inviteHost ? std::string("(creando sala...)")
+                                      : netplayConfig.retronetRoomCode;
+                }
+                const std::string pathKind = live ? std::string(netplay_retronet_path())
+                                                  : std::string("none");
+                const std::string statusText = live ? std::string(netplay_retronet_status())
+                                                    : std::string("Iniciando...");
+                std::string pathLine;
+                if (!inviteHost) {
+                    pathLine = "Sala RetroNet: " + netplayConfig.retronetRoomCode;
+                } else if (pathKind == "direct") {
+                    pathLine = "Ruta: directa (UDP)";
+                } else if (pathKind == "relay") {
+                    pathLine = "Ruta: relay WebSocket";
+                } else {
+                    pathLine = "Ruta: esperando invitado";
+                }
+                const std::string codeLine = "Codigo RetroNet: " + code;
+                const std::string statusLine = "Estado: " +
+                    (statusText.empty() ? std::string("-") : statusText);
+                drawRoundRect(300.0f, 224.0f, 680.0f, 60.0f, 10.0f, cardPanel);
+                text::drawText(text::fitText(codeLine.c_str(), 30, 640.0f).c_str(),
+                               326.0f, 236.0f, 30, accent);
+                drawRoundRect(300.0f, 296.0f, 680.0f, 50.0f, 10.0f, cardPanel);
+                text::drawText(text::fitText(pathLine.c_str(), 21, 640.0f).c_str(),
+                               326.0f, 309.0f, 21, white);
+                drawRoundRect(300.0f, 358.0f, 680.0f, 50.0f, 10.0f, cardPanel);
+                text::drawText(text::fitText(passLine.c_str(), 21, 640.0f).c_str(),
+                               326.0f, 371.0f, 21, white);
+                text::drawText(text::fitText(statusLine.c_str(), 18, 680.0f).c_str(),
+                               300.0f, 424.0f, 18, muted);
+                std::string errorLine = live ? std::string(netplay_retronet_error()) : std::string();
+                if (!errorLine.empty()) {
+                    errorLine = "Error: " + errorLine;
+                    text::drawText(text::fitText(errorLine.c_str(), 16, 680.0f).c_str(),
+                                   300.0f, 452.0f, 16, accent);
+                }
+                text::drawText(inviteHost
+                                   ? (netplayConfig.retronetListed
+                                          ? "Sala abierta: aparece en Partida rapida; o comparte el codigo."
+                                          : "Sala personalizada: comparte el codigo (y contrasena si tiene).")
+                                   : "Codigo de la sala del host; ya puedes jugar.",
+                               300.0f, 490.0f, 16, muted);
+                text::drawText(("Lobby: " + netplayConfig.retronetLobby).c_str(),
+                               300.0f, 512.0f, 13, muted);
+            } else {
             const auto inviteNat = netplayNatService.status();
             const bool natMapped = inviteHost &&
                 inviteNat.state == retrou::netplay_nat::State::Mapped &&
@@ -8468,11 +9078,6 @@ core.setPortDevices(n64Devices, slotChannels);
                              : (netplayLocalIp.empty() ? std::string("No disponible")
                                                        : netplayLocalIp))
                 : netplayConfig.host;
-            const std::string invitePass = netplayConfig.hasPassword
-                ? (netplayInvitePassword.empty()
-                       ? std::string("(definida en netplay.conf)")
-                       : netplayInvitePassword)
-                : std::string("(sin contrasena)");
             const std::string ipLine = std::string(natMapped ? "IP publica: " : "IP: ") +
                                        inviteIp;
             const int invitePort = (inviteHost && inviteNat.external_port > 0)
@@ -8524,6 +9129,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     text::drawText(("IP local: " + netplayLocalIp).c_str(),
                                    300.0f, 488.0f, 15, muted);
             }
+            }
             text::drawText("A / B  CERRAR", 300.0f, 552.0f, 16, accent);
         }
         if (netplaySramDialogOpen) {
@@ -8558,30 +9164,48 @@ core.setPortDevices(n64Devices, slotChannels);
         if (netplayUiOpen) {
             drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 185});
             drawRoundRect(140.0f, 64.0f, 1000.0f, 592.0f, 20.0f, panel);
-            text::drawText(netplayUiScreen == 4 ? "Diagnostico de red" : "Partida online",
-                           180.0f, 92.0f, 30, white);
+            const char *netplayTitle = netplayUiScreen == 4 ? "Diagnostico de red"
+                                      : netplayUiScreen == 5 ? "Partida rapida"
+                                                             : "Partida online";
+            text::drawText(netplayTitle, 180.0f, 92.0f, 30, white);
             if (netplayUiScreen == 0) {
-                const char *items[4] = {"Crear sala", "Unirse a sala",
-                                        "Diagnostico de red", "Salir"};
-                for (int i = 0; i < 4; ++i) {
-                    const float y = 220.0f + i * 84.0f;
-                    if (netplayUiRow == i) drawRoundRect(190.0f, y - 12.0f, 900.0f, 62.0f, 12.0f,
+                const char *itemsNet[5] = {"Crear sala", "Partida rapida",
+                                           "Partida personalizada",
+                                           "Diagnostico de red", "Salir"};
+                const char *itemsTcp[4] = {"Crear sala", "Unirse a sala",
+                                           "Diagnostico de red", "Salir"};
+                const bool retroMenu = netplayConfig.retronet;
+                const int itemCount = retroMenu ? 5 : 4;
+                for (int i = 0; i < itemCount; ++i) {
+                    const float y = 190.0f + i * 76.0f;
+                    if (netplayUiRow == i) drawRoundRect(190.0f, y - 12.0f, 900.0f, 58.0f, 12.0f,
                                                         Color{245, 217, 127, 40});
-                    text::drawText(items[i], 230.0f, y, 25, netplayUiRow == i ? white : muted);
+                    text::drawText(retroMenu ? itemsNet[i] : itemsTcp[i], 230.0f, y, 25,
+                                   netplayUiRow == i ? white : muted);
                 }
                 text::drawText("A  ELEGIR    B  VOLVER", 180.0f, 600.0f, 16, muted);
             } else if (netplayUiScreen == 1) {
-                const std::string passwordText = !netplayUiPassword.empty()
-                    ? std::string(netplayUiPassword.size(), '*')
-                    : (netplayUiKeepPassword ? "(configurada)" : "(sin contrasena)");
-                const std::string info = "IP: " +
-                    (netplayLocalIp.empty() ? std::string("No disponible") : netplayLocalIp) +
-                    "    Puerto: " + netplayUiPort;
+                const bool openRoom = netplayConfig.retronet && netplayUiRoomOpen;
+                const std::string passwordText = openRoom
+                    ? std::string("(sin contrasena: sala abierta)")
+                    : (!netplayUiPassword.empty()
+                           ? std::string(netplayUiPassword.size(), '*')
+                           : (netplayUiKeepPassword ? "(configurada)" : "(sin contrasena)"));
+                const std::string info = netplayConfig.retronet
+                    ? std::string("Conexion: RetroNet (lobby + STUN + relay)")
+                    : ("IP: " +
+                       (netplayLocalIp.empty() ? std::string("No disponible") : netplayLocalIp) +
+                       "    Puerto: " + netplayUiPort);
                 text::drawText(info.c_str(), 230.0f, 140.0f, 19, accent);
+                const std::string roomTypeText = netplayConfig.retronet
+                    ? (netplayUiRoomOpen
+                           ? std::string("Tipo: Abierta (visible en Partida rapida)")
+                           : std::string("Tipo: Personalizada (privada, solo codigo)"))
+                    : std::string("Maximo de jugadores: 2 (host + invitado)");
                 std::string rows[6] = {
                     "Usuario: " + netplayUiUsername,
                     "Contrasena: " + passwordText,
-                    "Maximo de jugadores: 2 (host + invitado)",
+                    roomTypeText,
                     "Avanzadas...",
                     "Iniciar sala",
                     "Volver"};
@@ -8589,8 +9213,25 @@ core.setPortDevices(n64Devices, slotChannels);
                     const float y = 180.0f + i * 51.0f;
                     if (netplayUiRow == i) drawRoundRect(190.0f, y - 9.0f, 900.0f, 43.0f, 10.0f,
                                                         Color{245, 217, 127, 40});
-                    text::drawText(rows[i].c_str(), 230.0f, y, 21, netplayUiRow == i ? white : muted);
+                    const bool dim = (i == 1 && openRoom);
+                    text::drawText(rows[i].c_str(), 230.0f, y, 21,
+                                   netplayUiRow == i ? white : (dim ? Color{150, 158, 172, 255} : muted));
                 }
+                if (netplayConfig.retronet) {
+                    text::drawText(netplayUiRoomOpen
+                                       ? "Abierta: cualquiera con esta ROM puede unirse por Partida rapida."
+                                       : "Personalizada: oculta del listado; se entra con el codigo.",
+                                   230.0f, 494.0f, 15, muted);
+                    text::drawText(netplayUiRoomOpen
+                                       ? "Las partidas abiertas no llevan contrasena."
+                                       : "La contrasena es opcional; si la dejas vacia solo se necesita el codigo.",
+                                   230.0f, 516.0f, 15, muted);
+                    text::drawText("El codigo aparece en Invitar al iniciar la partida.",
+                                   230.0f, 538.0f, 15, muted);
+                    const std::string lobbyLine = "Lobby: " + netplayConfig.retronetLobby;
+                    text::drawText(text::fitText(lobbyLine.c_str(), 13, 900.0f).c_str(),
+                                   230.0f, 566.0f, 13, muted);
+                } else {
                 text::drawText("La IP y el puerto se detectan automaticamente.", 230.0f, 494.0f, 16, muted);
                 text::drawText(netplayConfig.natEnabled
                                    ? "UPnP/NAT-PMP se intentara al iniciar la partida."
@@ -8601,14 +9242,26 @@ core.setPortDevices(n64Devices, slotChannels);
                                    : "Abre el puerto TCP en el router manualmente.",
                                230.0f, 540.0f, 16, muted);
                 text::drawText("Aviso: compartir tu IP expone la conexion en la red.", 230.0f, 566.0f, 16, accent);
+                }
                 text::drawText("A  EDITAR/ELEGIR    B  VOLVER", 190.0f, 624.0f, 15, muted);
             } else if (netplayUiScreen == 3) {
-                std::string rows[4] = {
-                    "Puerto: " + netplayUiPort,
-                    std::string("Partida aparte: ") + (netplayConfig.separateSave ? "Si" : "No"),
-                    std::string("UPnP/NAT-PMP: ") + (netplayConfig.natEnabled ? "Si" : "No"),
-                    "Volver"};
-                for (int i = 0; i < 4; ++i) {
+#ifdef RETROU_RETRONET
+                const int advanceRows = 5;
+                const int rowOffset = 1;
+#else
+                const int advanceRows = 4;
+                const int rowOffset = 0;
+#endif
+                std::string rows[5];
+#ifdef RETROU_RETRONET
+                rows[0] = std::string("Conexion: ") +
+                          (netplayConfig.retronet ? "RetroNet (lobby + relay)" : "Directa (TCP)");
+#endif
+                rows[rowOffset + 0] = "Puerto: " + netplayUiPort;
+                rows[rowOffset + 1] = std::string("Partida aparte: ") + (netplayConfig.separateSave ? "Si" : "No");
+                rows[rowOffset + 2] = std::string("UPnP/NAT-PMP: ") + (netplayConfig.natEnabled ? "Si" : "No");
+                rows[rowOffset + 3] = "Volver";
+                for (int i = 0; i < advanceRows; ++i) {
                     const float y = 210.0f + i * 64.0f;
                     if (netplayUiRow == i) drawRoundRect(190.0f, y - 10.0f, 900.0f, 52.0f, 10.0f,
                                                         Color{245, 217, 127, 40});
@@ -8617,12 +9270,124 @@ core.setPortDevices(n64Devices, slotChannels);
                 text::drawText("Avanzadas", 180.0f, 142.0f, 21, accent);
                 text::drawText("A  EDITAR/ELEGIR    IZQ/DER  CAMBIAR    B  VOLVER",
                                190.0f, 618.0f, 15, muted);
+            } else if (netplayUiScreen == 5) {
+                const int totalRooms = static_cast<int>(netplayQuickRooms.size());
+                std::string gameLabel = "(selecciona una ROM)";
+                if (netplaySelectedRom >= 0 &&
+                    netplaySelectedRom < static_cast<int>(library.roms.size())) {
+                    gameLabel = library.roms[netplaySelectedRom].title;
+                }
+                const std::string sub = std::string("Salas abiertas de ") + RETROU_CORE_LABEL +
+                                        " para: " + gameLabel;
+                text::drawText(text::fitText(sub.c_str(), 17, 900.0f).c_str(),
+                               230.0f, 134.0f, 17, accent);
+                if (netplayQuickSearchPending) {
+                    text::drawText("Buscando partidas abiertas...", 230.0f, 250.0f, 24, white);
+                    text::drawText("Consultando el lobby RetroNet...", 230.0f, 296.0f, 16, muted);
+                } else if (totalRooms == 0) {
+                    const std::string msg = !netplayQuickError.empty()
+                        ? ("Error: " + netplayQuickError)
+                        : std::string("No hay partidas abiertas para este juego.");
+                    text::drawText(text::fitText(msg.c_str(), 22, 900.0f).c_str(),
+                                   230.0f, 250.0f, 22, white);
+                    text::drawText("Crea una sala en modo Abierta e inicia el juego para que aparezca aqui.",
+                                   230.0f, 296.0f, 16, muted);
+                } else {
+                    if (netplayQuickIndex < 0) netplayQuickIndex = 0;
+                    if (netplayQuickIndex >= totalRooms) netplayQuickIndex = totalRooms - 1;
+                    if (netplayQuickIndex < netplayQuickScroll) netplayQuickScroll = netplayQuickIndex;
+                    if (netplayQuickIndex >= netplayQuickScroll + 6)
+                        netplayQuickScroll = netplayQuickIndex - 5;
+                    if (netplayQuickScroll < 0) netplayQuickScroll = 0;
+                    const int first = netplayQuickScroll;
+                    const int last = std::min(totalRooms, first + 6);
+                    for (int i = first; i < last; ++i) {
+                        const netplay_room_info &room = netplayQuickRooms[i];
+                        const float y = 176.0f + (i - first) * 64.0f;
+                        const bool selected = i == netplayQuickIndex;
+                        drawRoundRect(190.0f, y - 10.0f, 900.0f, 56.0f, 10.0f,
+                                      selected ? Color{245, 217, 127, 40} : cardPanel);
+                        std::string title = std::string(room.room_id) + "  " +
+                                            (room.game[0] ? std::string(room.game) : std::string("(sin titulo)"));
+                        text::drawText(text::fitText(title.c_str(), 20, 840.0f).c_str(),
+                                       214.0f, y, 20, selected ? white : muted);
+                        std::string detail = std::string("Host: ") +
+                                             (room.host_name[0] ? std::string(room.host_name) : std::string("-")) +
+                                             "   Jugadores: " + std::to_string(room.players) +
+                                             "/" + std::to_string(room.max_players) +
+                                             "   Sistema: " + room.system;
+                        text::drawText(text::fitText(detail.c_str(), 15, 840.0f).c_str(),
+                                       214.0f, y + 24.0f, 15, muted);
+                    }
+                    if (totalRooms > 6) {
+                        text::drawText(("Mostrando " + std::to_string(first + 1) + "-" +
+                                        std::to_string(last) + " de " + std::to_string(totalRooms)).c_str(),
+                                       230.0f, 566.0f, 15, muted);
+                    }
+                }
+                text::drawText(netplayQuickSearchPending
+                                   ? "Espera a que termine la busqueda..."
+                                   : "A  UNIRSE Y JUGAR    B  VOLVER",
+                               190.0f, 618.0f, 15, muted);
             } else if (netplayUiScreen == 4) {
                 const auto nat = netplayNatService.status();
                 const std::string localIp = netplayLocalIp.empty()
                                                 ? std::string("No disponible")
                                                 : netplayLocalIp;
                 std::string lines[10];
+                int accentLine = 3;
+                if (netplayConfig.retronet) {
+                    lines[0] = "Conexion: RetroNet (lobby + STUN + relay WS)";
+                    std::string lobbyText = netplayConfig.retronetLobby;
+                    if (lobbyText.size() > 70) lobbyText = lobbyText.substr(0, 67) + "...";
+                    lines[1] = "Lobby: " + lobbyText;
+                    const std::string room = netplay_retronet_is_active()
+                        ? std::string(netplay_retronet_room_code()) : std::string();
+                    lines[2] = std::string("Codigo de sala: ") +
+                               (room.empty()
+                                    ? (netplayConfig.role == "guest"
+                                           ? netplayConfig.retronetRoomCode
+                                           : std::string("(se genera al iniciar)"))
+                                    : room);
+                    lines[3] = std::string("Estado: ") +
+                               (netplay_retronet_is_active()
+                                    ? netplay_retronet_status()
+                                    : (netplayConfig.role == "guest" ? "En espera de partida"
+                                                                     : "En espera de partida"));
+                    const std::string path = netplay_retronet_is_active()
+                        ? std::string(netplay_retronet_path()) : std::string("none");
+                    lines[4] = std::string("Ruta: ") +
+                               (path == "direct" ? "directa (UDP)"
+                                                 : (path == "relay" ? "relay WebSocket"
+                                                                    : "sin conexion"));
+                    std::string err = netplay_retronet_is_active()
+                        ? std::string(netplay_retronet_error()) : std::string();
+                    if (err.size() > 80) err = err.substr(0, 77) + "...";
+                    lines[5] = "Error: " + (err.empty() ? std::string("-") : err);
+                    lines[6] = std::string("Sala: ") +
+                               (netplayConfig.role == "host"
+                                    ? (netplayConfig.retronetListed
+                                           ? "Abierta (Partida rapida)"
+                                           : "Personalizada (oculta)")
+                                    : (netplay_retronet_is_active()
+                                           ? "Invitado (codigo)"
+                                           : "Invitado"));
+                    if (netplayConfig.retronetForceRelay) {
+                        lines[6] += " (forzar relay)";
+                    }
+                    if (netplaySessionActive && netplaySession.last_rtt_valid) {
+                        lines[7] = "Sesion: ping " +
+                                   std::to_string((unsigned)netplaySession.last_rtt_ms) +
+                                   " ms, retardo " +
+                                   std::to_string(netplaySession.input_delay) + " frames";
+                    } else {
+                        lines[7] = "Sesion: " +
+                                   std::string(netplayActive ? "activa" : "sin partida");
+                    }
+                    lines[8] = "Abierta: Partida rapida. Personalizada: codigo.";
+                    lines[9] = "No requiere abrir puertos; UPnP solo en modo TCP.";
+                    accentLine = 3;
+                } else {
                 lines[0] = "IP local: " + localIp;
                 lines[1] = "Puerto TCP: " + std::to_string(netplayConfig.port);
                 lines[2] = std::string("Ajuste al crear sala: ") +
@@ -8655,6 +9420,8 @@ core.setPortDevices(n64Devices, slotChannels);
                                std::string(netplayActive ? "activa" : "sin partida");
                 }
                 lines[9] = "El invitado externo usa IP publica y puerto externo.";
+                }
+                (void)accentLine;
                 for (int i = 0; i < 10; ++i) {
                     text::drawText(lines[i].c_str(), 230.0f, 148.0f + i * 38.0f, 19,
                                    i == 3 ? accent : white);
@@ -8670,6 +9437,28 @@ core.setPortDevices(n64Devices, slotChannels);
                     : (netplayUiKeepPassword ? "(configurada)" : "(sin contrasena)");
                 const std::string lastRoom = netplayRecentRooms.empty()
                     ? "(ninguna)" : netplayRecentRooms.front();
+                if (netplayConfig.retronet) {
+                    const std::string lastCode = netplayConfig.retronetRoomCode.empty()
+                        ? std::string("(ninguna)") : netplayConfig.retronetRoomCode;
+                    std::string rows[6] = {
+                        "Usuario: " + (netplayUiUsername.empty() ? std::string("Invitado") : netplayUiUsername),
+                        "Codigo de sala: " + netplayUiRoomCode,
+                        "Contrasena: " + passwordText,
+                        "Ultima sala: " + lastCode,
+                        "Unirse",
+                        "Volver"};
+                    for (int i = 0; i < 6; ++i) {
+                        const float y = 158.0f + i * 52.0f;
+                        if (netplayUiRow == i) drawRoundRect(190.0f, y - 10.0f, 900.0f, 44.0f, 10.0f,
+                                                            Color{245, 217, 127, 40});
+                        text::drawText(rows[i].c_str(), 230.0f, y, 21, netplayUiRow == i ? white : muted);
+                    }
+                    text::drawText("Partida personalizada: usa el codigo que te compartio el host.",
+                                   230.0f, 470.0f, 15, muted);
+                    const std::string lobbyLine = "Lobby: " + netplayConfig.retronetLobby;
+                    text::drawText(text::fitText(lobbyLine.c_str(), 13, 900.0f).c_str(),
+                                   230.0f, 490.0f, 13, muted);
+                } else {
                 std::string rows[7] = {
                     "Usuario: " + (netplayUiUsername.empty() ? std::string("Invitado") : netplayUiUsername),
                     "IP / host: " + netplayUiHost,
@@ -8684,6 +9473,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                                         Color{245, 217, 127, 40});
                     text::drawText(rows[i].c_str(), 230.0f, y, 21, netplayUiRow == i ? white : muted);
                 }
+                }
                 text::drawText("A  EDITAR/ELEGIR    IZQ/DER  CAMBIAR    B  VOLVER",
                                190.0f, 618.0f, 15, muted);
             }
@@ -8693,11 +9483,12 @@ core.setPortDevices(n64Devices, slotChannels);
             if (netplayUiEditField >= 0) {
                 drawRect(0.0f, 0.0f, 1280.0f, 720.0f, Color{0, 0, 0, 170});
                 drawRoundRect(150.0f, 90.0f, 980.0f, 560.0f, 18.0f, panel);
-                const char *fieldLabel = netplayUiEditField == 0 ? "IP / host" :
+                const bool kbRoomCode = netplayUiEditField == 0 && netplayConfig.retronet && netplayUiScreen == 2;
+                const char *fieldLabel = netplayUiEditField == 0 ? (kbRoomCode ? "Codigo de sala" : "IP / host") :
                                          netplayUiEditField == 1 ? "Puerto" :
                                          netplayUiEditField == 2 ? "Contrasena" : "Usuario";
                 text::drawText(fieldLabel, 190.0f, 114.0f, 24, white);
-                const std::string value = netplayUiEditField == 0 ? netplayUiHost :
+                const std::string value = netplayUiEditField == 0 ? (kbRoomCode ? netplayUiRoomCode : netplayUiHost) :
                                           netplayUiEditField == 1 ? netplayUiPort :
                                           netplayUiEditField == 2 ? netplayUiPassword :
                                                                     netplayUiUsername;

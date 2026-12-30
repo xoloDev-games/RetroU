@@ -1,4 +1,4 @@
-# AGENTS.md — RetroU
+﻿# AGENTS.md — RetroU
 
 
 ## Reglas permanentes de contexto (obligatorias)
@@ -14,6 +14,58 @@
    surgió algún acoplamiento nuevo) y regenera `.context/deps.json` si cambiaron
    imports o firmas de funciones. Si falta el índice, ejecuta
    `scripts/gen-deps.sh` (o `python scripts/gen-deps.py`).
+
+## Integracion RetroNet en NES/SNES (NET-15) - 2026-12-29
+
+`netplay_retronet.{hpp,cpp}` (Bridge con hilo de red propio sobre
+`HostSession`/`GuestSession` + `probeRoom`) integrado en `netplay.cpp` y enlazado
+en `retrou_nes_gx2`/`retrou_snes_gx2` (`RETROU_RETRONET=1`, `retronet_client`).
+`netplay.conf`: `retronet=0/1`, `lobby=`, `room_code=`, `retronet_force_relay=`.
+Crear sala en modo RetroNet muestra el codigo en Invitar; Unirse a sala pide
+codigo y el preflight consulta el lobby; Invitar/Diagnostico muestran codigo,
+ruta directa/relay, estado y error. El modo TCP+UPnP clasico sigue disponible
+desde Avanzadas. `retrou_nes_gx2` y `retrou_snes_gx2` (UHB) compilan; suites
+host (incluido Bridge por relay WS simulado) en verde.
+
+Ampliacion 2026-12-29 (mismo NET-15): menu con Crear sala / Partida rapida /
+Partida personalizada / Diagnostico / Salir; Crear sala elige Abierta (sin
+contrasena, visible en Partida rapida) o Personalizada (oculta, contrasena
+opcional). La sala envia `fingerprint` = SHA-256 del contenido de la ROM y
+`system`; Partida rapida lista solo salas abiertas del mismo `system` y hash de
+la ROM seleccionada (filtro en Worker y cliente) y al elegir sala arma el guest
+y lanza la ROM automaticamente. El preflight rechaza sala de otro sistema/hash,
+llena o con contrasena no introducida. Lobby Cloudflare v0.2.1 desplegado
+(`listed`, migracion D1 `0003_listed.sql`) y verificado en vivo. Lobby por
+defecto en la app: `https://retronet.xolodev.dev` (custom domain en
+`xolodev.dev`; relay `wss://retronet.xolodev.dev/v1/relay`) con migracion
+automatica de `lobby=` antiguo. La consulta de Partida rapida corre en hilo
+propio (`netplay_retronet_search_start/pending/finish/cancel`). Para FBNeo
+(cuando se integre a RetroNet) el `system` de sala sera `neogeo`/`pocket`/`cps`.
+Pendiente validar en Cemu/Wii U contra `https://retronet.xolodev.dev`;
+no se declara validacion fisica. Sin commit/push/release.
+
+Cierre NET-14/NET-15 (2026-12-29): validado por el usuario en Cemu con dos
+instancias WUHB. NES y SNES conectan por Partida rapida y personalizada,
+expulsion correcta, cierre normal limpia la sala del listado, host
+desconectado abruptamente no congela la app, savestates OK y la sala huerfana
+se limpia por TTL 45 s. SNES tiene tirones por la carga de dos Cemus en el
+mismo PC (perf: run_avg 11-16 ms, max 33-66 ms; NES ~2.3 ms). Queda pendiente
+Wii U fisica y falsos cortes con red lenta. NET-14/NET-15 marcados ✅ en
+PENDIENTES.md (alcance Cemu). Proximo objetivo: online de FBNeo.
+
+## Cliente RetroNet C++/WUT (NET-14) - 2026-12-29
+
+Modulo aislado `native/src/retronet/` (sin enlazar aun en las apps): codec RN,
+STUN sobre el mismo socket UDP, cliente HTTP/JSON del lobby, capa fiable
+ordenada sobre DATA, y sesiones Host/Guest con hole punching y relay
+WebSocket de respaldo via libcurl+mbedTLS (`RETRONET_ENABLE_CURL`, CA del
+actualizador). `libretronet_client.a` se compila con el target CMake
+`retronet_client`; prueba host `native/tests/retronet_client_test.cpp`
+anadida a `run-host-tests.cmd`. El lobby online de referencia es
+`https://retronet.xolodev.dev` (Cloudflare Workers + D1 +
+Durable Object) y no usa servicios de RetroArch. Pendiente: integrar en
+motores/UI online y validar en Wii U/Cemu; no se declara compatibilidad
+RetroArch ni validacion fisica.
 
 ## Cierre online FBNeo y release v0.12.0 - 2026-12-24
 

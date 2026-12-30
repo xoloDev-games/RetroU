@@ -69,6 +69,16 @@ if not "%errorlevel%"=="0" exit /b 1
 native\build\netplay-nat-test.exe
 if not "%errorlevel%"=="0" exit /b 1
 
+rem RetroNet: cliente C++/WUT (protocolo, STUN, capa fiable, rendezvous y sesiones).
+set "RETRONET_SDKINC="
+for /d %%D in ("C:\Program Files (x86)\Windows Kits\10\Include\10.*") do set "RETRONET_SDKINC=%%~fD"
+set "RETRONET_SDKLIB="
+for /d %%D in ("C:\Program Files (x86)\Windows Kits\10\Lib\10.*") do set "RETRONET_SDKLIB=%%~fD\um\x64"
+cl /nologo /std:c++17 /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /I native\src /I "%RETRONET_SDKINC%\um" /I "%RETRONET_SDKINC%\shared" /I "%RETRONET_SDKINC%\winrt" native\tests\retronet_client_test.cpp native\src\netplay_retronet.cpp native\src\retronet\rn_protocol.cpp native\src\retronet\rn_net.cpp native\src\retronet\rn_stun.cpp native\src\retronet\rn_rendezvous.cpp native\src\retronet\rn_reliable.cpp native\src\retronet\rn_session.cpp /Fo:native\build\ /Fe:native\build\retronet-client-test.exe /link /LIBPATH:"%RETRONET_SDKLIB%" ws2_32.lib > native\build\retronet-client-test-build.log 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+native\build\retronet-client-test.exe
+if not "%errorlevel%"=="0" exit /b 1
+
 cl /nologo /std:c++17 /EHsc /W4 /I native\src /I native\cores native\tests\rom_settings_test.cpp native\src\rom_settings.cpp native\src\core_options.cpp native\src\msx_keyboard.cpp /Fo:native\build\ /Fe:native\build\rom-settings-native.exe > native\build\settings-test-build.log 2>&1
 if not "%errorlevel%"=="0" exit /b 1
 native\build\rom-settings-native.exe native/build/settings-native-data

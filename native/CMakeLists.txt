@@ -590,6 +590,12 @@ target_sources(retrou_nes_gx2 PRIVATE ${NES_NETPLAY_SOURCES})
 target_compile_definitions(retrou_nes_gx2 PRIVATE RETROU_NETPLAY=1)
 target_sources(retrou_snes_gx2 PRIVATE ${NES_NETPLAY_SOURCES})
 target_compile_definitions(retrou_snes_gx2 PRIVATE RETROU_NETPLAY=1)
+# RetroNet (NET-14/NET-15): descubrimiento, STUN/hole punching y relay WS para NES/SNES.
+foreach(RETRONET_TARGET retrou_nes_gx2 retrou_snes_gx2)
+    target_sources(${RETRONET_TARGET} PRIVATE src/netplay_retronet.cpp)
+    target_compile_definitions(${RETRONET_TARGET} PRIVATE RETROU_RETRONET=1)
+    target_link_libraries(${RETRONET_TARGET} PRIVATE retronet_client)
+endforeach()
 add_gx2_retrou(retrou_gba_gx2 gba "GBA" "RetroU GBA" "${MGBA_CORE}")
 add_gx2_retrou(retrou_msx_gx2 msx "MSX" "RetroU MSX" "${BLUEMSX_CORE}")
 target_sources(retrou_msx_gx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../.cores/bluemsx/libretro-common/file/retro_dirent.c")
@@ -656,3 +662,24 @@ foreach(prototype retrou_nes retrou_snes retrou_gba retrou_gx2_test retrou_gx2_d
         endif()
     endforeach()
 endforeach()
+
+# RetroNet: cliente C++/WUT aislado (descubrimiento HTTP, STUN/UDP, relay
+# WebSocket con libcurl+mbedTLS y capa fiable). No se enlaza aun en las apps;
+# se compila como biblioteca estatica para la integracion futura.
+add_library(retronet_client STATIC
+    src/retronet/rn_protocol.cpp
+    src/retronet/rn_net.cpp
+    src/retronet/rn_stun.cpp
+    src/retronet/rn_rendezvous.cpp
+    src/retronet/rn_reliable.cpp
+    src/retronet/rn_session.cpp
+    src/retronet/rn_curl.cpp
+)
+target_include_directories(retronet_client PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    /opt/devkitpro/wut/include
+    /opt/devkitpro/portlibs/wiiu/include
+    /opt/devkitpro/portlibs/ppc/include
+)
+target_compile_definitions(retronet_client PUBLIC RETRONET_ENABLE_CURL=1)
+target_link_libraries(retronet_client PUBLIC curl mbedtls mbedx509 mbedcrypto)
