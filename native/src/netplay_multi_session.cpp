@@ -81,6 +81,43 @@ bool Session::startGuest(const std::string &host, int port, const Config &cfg)
                              wrap(kWireHello, body, kHelloSize).size());
 }
 
+#ifdef RETROU_RETRONET
+bool Session::startHostRetronet(const netplay_retronet::Config &retronet, const Config &cfg)
+{
+    stop();
+    host_ = true;
+    maxPlayers_ = cfg.maxPlayers < 1 ? 1 : (cfg.maxPlayers > kMaxPlayers ? kMaxPlayers : cfg.maxPlayers);
+    own_.clear();
+    for (int i = 0; i < maxPlayers_; ++i) {
+        if (cfg.localSlotsMask & (1u << i)) own_.assignSlot(0, i);
+    }
+    peerId_ = 0;
+    slotMask_ = 0;
+    for (int i = 0; i < maxPlayers_; ++i) {
+        if (own_.owner[i] == 0) slotMask_ |= static_cast<uint8_t>(1u << i);
+    }
+    return transport_.startHostRetronet(retronet);
+}
+
+bool Session::startGuestRetronet(const netplay_retronet::Config &retronet, const Config &cfg)
+{
+    stop();
+    host_ = false;
+    own_.clear();
+    maxPlayers_ = 1;
+    if (!transport_.startGuestRetronet(retronet)) return false;
+    Hello hello;
+    hello.protocol = 1;
+    std::strncpy(hello.username, cfg.username.c_str(), sizeof(hello.username) - 1);
+    std::memcpy(hello.fingerprint, cfg.fingerprint, sizeof(hello.fingerprint));
+    std::memcpy(hello.auth, cfg.auth, sizeof(hello.auth));
+    uint8_t body[kHelloSize];
+    encodeHello(hello, body);
+    return transport_.sendTo(0, wrap(kWireHello, body, kHelloSize).data(),
+                             wrap(kWireHello, body, kHelloSize).size());
+}
+#endif
+
 void Session::stop()
 {
     transport_.stop();

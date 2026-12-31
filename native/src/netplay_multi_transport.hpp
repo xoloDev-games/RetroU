@@ -12,8 +12,13 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
+
+#ifdef RETROU_RETRONET
+#include "netplay_retronet.hpp"
+#endif
 
 namespace retrou {
 namespace netplay_multi {
@@ -35,6 +40,17 @@ public:
 
     bool startHost(int port = 0);
     bool startGuest(const std::string &host, int port);
+#ifdef RETROU_RETRONET
+    bool startHostRetronet(const netplay_retronet::Config &config);
+    bool startGuestRetronet(const netplay_retronet::Config &config);
+    bool retronetMode() const { return retronet_ != nullptr; }
+    std::string retronetRoomCode() const;
+    std::string retronetPathKind() const;
+    std::string retronetError() const;
+    std::string retronetStatus() const;
+    bool retronetRunning() const { return retronet_ && retronet_->running(); }
+    bool popDisconnected(uint8_t *peerId);
+#endif
     void stop();
 
     int boundPort() const { return boundPort_; }
@@ -67,6 +83,15 @@ private:
     Conn conns_[kMaxGuests];
     std::deque<Message> inbox_;
     uint8_t peerId_ = 0;
+#ifdef RETROU_RETRONET
+    std::unique_ptr<netplay_retronet::MultiBridge> retronet_;
+    struct PendingTx {
+        uint8_t peerId = 0;
+        std::vector<uint8_t> payload;
+    };
+    std::deque<PendingTx> pendingRetronetTx_;
+    std::deque<uint8_t> disconnectedPeers_;
+#endif
 
     Conn *findPeer(uint8_t peerId);
     void acceptNew();

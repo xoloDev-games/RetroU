@@ -18,7 +18,9 @@
   libcurl/mbedTLS (`libretronet_client.a`). Enlazado en NES/SNES via
   `netplay_retronet.{hpp,cpp}` (NET-15: Bridge con hilo de red, `probeRoom` y
   `listRooms` filtrado por sistema + hash de ROM; salas `listed` abiertas o
-  personalizadas ocultas).
+  personalizadas ocultas; NET-16: `MultiBridge` multi-peer para FBNeo via
+  `MultiTransport`/`netplay_multi_session` con `startHostRetronet`/
+  `startGuestRetronet`).
 - `native/src/netplay*`: transporte TCP/RetroNet (`netplay.cpp`), formato/protocolo v6,
   sesión rollback, identidad/huella, perfil online, persistencia SRAM online y
   Fase 5 NAT (`netplay_nat.{hpp,cpp}`: UPnP IGD/NAT-PMP en hilo propio).

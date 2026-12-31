@@ -1225,6 +1225,117 @@ static void testNetplayRetronetBridge() {
     ctx.stun.stop();
 }
 
+static void testNetplayRetronetMultiBridge() {
+    E2EContext ctx;
+    CHECK(ctx.init());
+    retrou::netplay_retronet::Deps deps;
+    deps.http = &ctx.lobby;
+    deps.wsFactory = ctx.wsFactory();
+
+    retrou::netplay_retronet::Config hostCfg;
+    hostCfg.host = true;
+    hostCfg.lobbyUrl = "http://lobby.test";
+    hostCfg.username = "anfitrion";
+    hostCfg.game = "Metal Slug";
+    hostCfg.system = "neogeo";
+    hostCfg.fingerprint = "hash-neogeo";
+    hostCfg.listed = true;
+    hostCfg.maxPlayers = 3;
+    hostCfg.pollIntervalMs = 50;
+    hostCfg.reliableMtu = 300;
+    retrou::netplay_retronet::MultiBridge host;
+    CHECK(host.start(hostCfg, &deps));
+    std::string code;
+    for (int i = 0; i < 600 && code.empty(); ++i) {
+        code = host.roomCode();
+        if (code.empty()) sleepMs(5);
+    }
+    CHECK(!code.empty());
+
+    retrou::netplay_retronet::Config guestCfg;
+    guestCfg.host = false;
+    guestCfg.lobbyUrl = "http://lobby.test";
+    guestCfg.roomCode = code;
+    guestCfg.reliableMtu = 300;
+    guestCfg.connectTimeoutMs = 4000;
+    guestCfg.forceRelay = true;
+    guestCfg.username = "g1";
+    retrou::netplay_retronet::MultiBridge g1;
+    CHECK(g1.start(guestCfg, &deps));
+    guestCfg.username = "g2";
+    retrou::netplay_retronet::MultiBridge g2;
+    CHECK(g2.start(guestCfg, &deps));
+
+    bool allConnected = false;
+    for (int i = 0; i < 2400 && !allConnected; ++i) {
+        allConnected = host.connectedGuests() == 2 && g1.connected() && g2.connected();
+        if (!allConnected) sleepMs(5);
+    }
+    CHECK(allConnected);
+
+    if (allConnected) {
+        const char *m1 = "hola-host-1";
+        const char *m2 = "hola-host-2";
+        CHECK(g1.sendTo(0, reinterpret_cast<const uint8_t *>(m1), strlen(m1)));
+        CHECK(g2.sendTo(0, reinterpret_cast<const uint8_t *>(m2), strlen(m2)));
+        uint8_t logical1 = 0, logical2 = 0;
+        std::vector<uint8_t> got;
+        bool got1 = false, got2 = false;
+        for (int i = 0; i < 1200 && (!got1 || !got2); ++i) {
+            uint8_t logical = 0;
+            std::vector<uint8_t> msg;
+            if (host.popMessage(&logical, msg)) {
+                const std::string text(msg.begin(), msg.end());
+                if (text == m1) { got1 = true; logical1 = logical; }
+                if (text == m2) { got2 = true; logical2 = logical; }
+            } else {
+                sleepMs(2);
+            }
+        }
+        CHECK(got1 && got2 && logical1 >= 1 && logical1 <= 5 && logical2 >= 1 &&
+              logical2 <= 5 && logical1 != logical2);
+
+        const char *reply = "respuesta-1";
+        CHECK(host.sendTo(logical1, reinterpret_cast<const uint8_t *>(reply), strlen(reply)));
+        bool g1Got = false;
+        for (int i = 0; i < 1200 && !g1Got; ++i) {
+            uint8_t peer = 0;
+            std::vector<uint8_t> msg;
+            if (g1.popMessage(&peer, msg)) {
+                if (peer == 0 && std::string(msg.begin(), msg.end()) == reply) g1Got = true;
+            } else {
+                sleepMs(2);
+            }
+        }
+        CHECK(g1Got);
+        CHECK(!g2.popMessage(nullptr, got));
+
+        const char *all = "difusion";
+        CHECK(host.broadcast(reinterpret_cast<const uint8_t *>(all), strlen(all)));
+        bool b1 = false, b2 = false;
+        for (int i = 0; i < 1600 && (!b1 || !b2); ++i) {
+            std::vector<uint8_t> msg;
+            if (!b1 && g1.popMessage(nullptr, msg) &&
+                std::string(msg.begin(), msg.end()) == all) b1 = true;
+            if (!b2 && g2.popMessage(nullptr, msg) &&
+                std::string(msg.begin(), msg.end()) == all) b2 = true;
+            if (!b1 || !b2) sleepMs(2);
+        }
+        CHECK(b1 && b2);
+    }
+    g1.stop();
+    g2.stop();
+    bool guestsGone = false;
+    for (int i = 0; i < 1600 && !guestsGone; ++i) {
+        guestsGone = host.connectedGuests() == 0;
+        if (!guestsGone) sleepMs(5);
+    }
+    CHECK(guestsGone);
+    host.stop();
+    CHECK(ctx.lobby.rooms.empty());
+    ctx.stun.stop();
+}
+
 int main() {
     testProtocol();
     testStunCodec();
@@ -1235,6 +1346,7 @@ int main() {
     e2eScenario(true);  /* relay WebSocket forzado (tipo Cloudflare/Durable Object) */
     e2eScenario(false); /* directo preferido aunque el relay este configurado */
     testNetplayRetronetBridge();
+    testNetplayRetronetMultiBridge();
 
     if (g_failures == 0) {
         std::printf("retronet_client_test: OK\n");

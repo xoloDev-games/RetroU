@@ -189,6 +189,14 @@ void MultiTransport::closeConn(Conn &c)
 
 void MultiTransport::stop()
 {
+#ifdef RETROU_RETRONET
+    if (retronet_) {
+        retronet_->stop();
+        retronet_.reset();
+    }
+    pendingRetronetTx_.clear();
+    disconnectedPeers_.clear();
+#endif
     if (listenFd_ >= 0) {
 #ifdef _WIN32
         MT_CLOSE(static_cast<mt_socket>(listenFd_));
@@ -208,8 +216,66 @@ void MultiTransport::stop()
     peerId_ = 0;
 }
 
+#ifdef RETROU_RETRONET
+bool MultiTransport::startHostRetronet(const netplay_retronet::Config &config)
+{
+    stop();
+    host_ = true;
+    retronet_.reset(new netplay_retronet::MultiBridge());
+    if (!retronet_->start(config, nullptr)) {
+        retronet_.reset();
+        host_ = false;
+        return false;
+    }
+    return true;
+}
+
+bool MultiTransport::startGuestRetronet(const netplay_retronet::Config &config)
+{
+    stop();
+    host_ = false;
+    retronet_.reset(new netplay_retronet::MultiBridge());
+    if (!retronet_->start(config, nullptr)) {
+        retronet_.reset();
+        return false;
+    }
+    return true;
+}
+
+std::string MultiTransport::retronetRoomCode() const
+{
+    return retronet_ ? retronet_->roomCode() : std::string();
+}
+
+std::string MultiTransport::retronetPathKind() const
+{
+    return retronet_ ? retronet_->pathKind() : std::string("none");
+}
+
+std::string MultiTransport::retronetError() const
+{
+    return retronet_ ? retronet_->lastError() : std::string();
+}
+
+std::string MultiTransport::retronetStatus() const
+{
+    return retronet_ ? retronet_->status() : std::string();
+}
+
+bool MultiTransport::popDisconnected(uint8_t *peerId)
+{
+    if (disconnectedPeers_.empty()) return false;
+    if (peerId) *peerId = disconnectedPeers_.front();
+    disconnectedPeers_.pop_front();
+    return true;
+}
+#endif
+
 int MultiTransport::connectedGuests() const
 {
+#ifdef RETROU_RETRONET
+    if (retronet_) return retronet_->connectedGuests();
+#endif
     int n = 0;
     for (int i = 0; i < kMaxGuests; ++i) {
         if (conns_[i].fd >= 0 && !conns_[i].connecting) ++n;
@@ -219,6 +285,9 @@ int MultiTransport::connectedGuests() const
 
 bool MultiTransport::guestConnected() const
 {
+#ifdef RETROU_RETRONET
+    if (retronet_) return retronet_->connected();
+#endif
     return !host_ && guestConn_.fd >= 0 && !guestConn_.connecting;
 }
 
@@ -331,6 +400,28 @@ void MultiTransport::serviceConn(Conn &c)
 
 void MultiTransport::update()
 {
+#ifdef RETROU_RETRONET
+    if (retronet_) {
+        while (!pendingRetronetTx_.empty()) {
+            PendingTx &msg = pendingRetronetTx_.front();
+            const bool ok = retronet_->sendTo(msg.peerId, msg.payload.data(), msg.payload.size());
+            if (!ok) break;
+            pendingRetronetTx_.pop_front();
+        }
+        uint8_t logical = 0;
+        std::vector<uint8_t> payload;
+        while (retronet_->popMessage(&logical, payload)) {
+            Message msg;
+            msg.peerId = logical;
+            msg.payload = std::move(payload);
+            inbox_.push_back(std::move(msg));
+        }
+        while (retronet_->popDisconnected(&logical)) {
+            disconnectedPeers_.push_back(logical);
+        }
+        return;
+    }
+#endif
     if (host_) {
         acceptNew();
         for (int i = 0; i < kMaxGuests; ++i) serviceConn(conns_[i]);
@@ -343,6 +434,25 @@ void MultiTransport::update()
 bool MultiTransport::sendTo(uint8_t peerId, const void *data, size_t len)
 {
     if (!data || len > kMaxPayload) return false;
+#ifdef RETROU_RETRONET
+    if (retronet_) {
+        if (host_) {
+            /* Host: no encolar para un peer logico inexistente (evita entregar
+             * un Reject/estado viejo a un invitado futuro que reutilice el id). */
+            return peerId == 0xFF
+                ? retronet_->broadcast(static_cast<const uint8_t *>(data), len)
+                : retronet_->sendTo(peerId, static_cast<const uint8_t *>(data), len);
+        }
+        if (peerId != 0 && peerId != 0xFF) return false;
+        if (pendingRetronetTx_.size() >= 512) return false;
+        PendingTx msg;
+        msg.peerId = peerId;
+        msg.payload.assign(static_cast<const uint8_t *>(data),
+                           static_cast<const uint8_t *>(data) + len);
+        pendingRetronetTx_.push_back(std::move(msg));
+        return true;
+    }
+#endif
     Conn *c = nullptr;
     if (host_) {
         if (peerId == 0) return false;
@@ -363,6 +473,12 @@ bool MultiTransport::sendTo(uint8_t peerId, const void *data, size_t len)
 
 bool MultiTransport::broadcast(const void *data, size_t len)
 {
+#ifdef RETROU_RETRONET
+    if (retronet_) {
+        if (!host_ || !data || len > kMaxPayload) return false;
+        return retronet_->broadcast(static_cast<const uint8_t *>(data), len);
+    }
+#endif
     if (!host_) return false;
     bool any = false;
     for (int i = 0; i < kMaxGuests; ++i) {

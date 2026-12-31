@@ -33,6 +33,7 @@ struct Config {
     std::string system;
     std::string fingerprint; /* hash de contenido de la ROM para filtrar salas */
     bool listed = true;      /* false = sala personalizada (oculta del listado) */
+    int maxPlayers = 2;      /* peers totales en el lobby (host incluido) */
     bool forceRelay = false;
     int connectTimeoutMs = 4500;
     int pollIntervalMs = 0;
@@ -79,6 +80,36 @@ public:
 
     std::string roomCode() const;
     std::string pathKind() const; /* direct | relay | none */
+    std::string lastError() const;
+    std::string status() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+/* Puente multi-peer para FBNeo (hasta 5 invitados): traduce entre los ids
+ * logicos 1..5 de netplay_multi y los peerId de 32 bits de RetroNet. */
+class MultiBridge {
+public:
+    MultiBridge();
+    ~MultiBridge();
+    MultiBridge(const MultiBridge &) = delete;
+    MultiBridge &operator=(const MultiBridge &) = delete;
+
+    bool start(const Config &config, const Deps *deps = nullptr);
+    void stop();
+
+    bool running() const;
+    bool connected() const; /* host: algun invitado conectado; guest: conectado al host */
+    int connectedGuests() const;
+    bool sendTo(uint8_t logicalPeer, const uint8_t *data, size_t len);
+    bool broadcast(const uint8_t *data, size_t len);
+    bool popMessage(uint8_t *logicalPeer, std::vector<uint8_t> &out);
+    bool popDisconnected(uint8_t *logicalPeer);
+
+    std::string roomCode() const;
+    std::string pathKind() const;
     std::string lastError() const;
     std::string status() const;
 

@@ -131,6 +131,31 @@ using namespace retrou::gx2;
 static std::string &bootLogDirectory = appLogDirectory();
 static std::string pendingBootLog;
 static std::mutex bootLogMutex;
+/* Rol de red de esta instancia: 0 = desconocido (aun en biblioteca/menu),
+ * 1 = anfitrion, 2 = invitado. Dos Cemu en el mismo PC comparten la SD, asi
+ * que en cuanto se conoce el rol todo lo que escribe la app va a archivos
+ * propios del rol con prefijo de tiempo y [H]/[G]; el log compartido
+ * retrou_rpx.log solo conserva el arranque previo al rol. */
+static std::atomic<int> g_logRole{0};
+
+static const char *roleTag(int role) { return role == 1 ? "[H]" : (role == 2 ? "[G]" : "[?]"); }
+
+static void setBootLogRole(bool host)
+{
+    const int role = host ? 1 : 2;
+    const int prev = g_logRole.exchange(role);
+    if (prev == role) return;
+    std::lock_guard<std::mutex> logLock(bootLogMutex);
+    if (bootLogDirectory.empty()) return;
+    const char *suffix = host ? "_host" : "_guest";
+    std::ofstream out(bootLogDirectory + "/retrou_rpx" + suffix + ".log", std::ios::app);
+    if (out) {
+        out << "t=" << SDL_GetTicks() << " " << roleTag(role)
+            << " ===== rol=" << (host ? "host" : "guest")
+            << " (logs separados: retronet" << suffix << ".log, retrou_rpx" << suffix
+            << ".log, retrou_ui" << suffix << ".log) =====\n";
+    }
+}
 
 static void bootLog(const char *stage)
 {
@@ -141,8 +166,16 @@ static void bootLog(const char *stage)
         OSReport("%s", line.c_str());
         return;
     }
-    std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
-    if (out) out << line;
+    const int role = g_logRole.load(std::memory_order_relaxed);
+    if (role == 0) {
+        std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
+        if (out) out << line;
+    } else {
+        std::ofstream out(bootLogDirectory + (role == 1 ? "/retrou_rpx_host.log"
+                                                        : "/retrou_rpx_guest.log"),
+                          std::ios::app);
+        if (out) out << "t=" << SDL_GetTicks() << " " << roleTag(role) << " " << line;
+    }
 }
 
 #ifdef RETROU_RETRONET
@@ -164,7 +197,9 @@ static void startAppLogs(const std::string &mount)
 {
     if (!ensureLogDirectory(mount, RETROU_CORE_SYSTEM)) return;
     bootLogDirectory = logDirectory(mount, RETROU_CORE_SYSTEM);
-    for (const char *name : {"retrou_rpx.log", "retrou_scan.log", "retrou_ui.log", "retrou_rpl.log"})
+    for (const char *name : {"retrou_rpx.log", "retrou_scan.log", "retrou_ui.log", "retrou_rpl.log",
+                             "retrou_rpx_host.log", "retrou_rpx_guest.log",
+                             "retrou_ui_host.log", "retrou_ui_guest.log"})
         retrou_rotate_log((bootLogDirectory + "/" + name).c_str());
     std::ofstream out(bootLogDirectory + "/retrou_rpx.log", std::ios::app);
     if (out) out << pendingBootLog;
@@ -636,6 +671,16 @@ static void saveVideoOptions(const std::string &sdRoot, int aspect, int scale, i
 }
 
 #ifdef RETROU_NETPLAY
+#ifdef RETROU_FBNEO
+static std::string fbneoRetronetSystemForPlatform(const std::string &platform)
+{
+    std::string p = platform;
+    for (char &c : p) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (p == "pocket" || p == "pocketcolor") return "pocket";
+    if (p.compare(0, 3, "cps") == 0) return "cps";
+    return "neogeo"; /* neogeo, arcade, neocd */
+}
+#endif
 // Fase 1.10: conexion de depuracion por IP y puerto escritos a mano en
 // sd:/retrou/config/<sistema>/netplay.conf. Desactivada por defecto.
 struct NetplayDebugConfig {
@@ -1847,8 +1892,25 @@ public:
                     g_uiVpadError.load(), g_uiButtons.load(), g_uiInputEvents.load(), int(g_downloading.load()),
                     int(g_downloadDone.load()), g_downloadProgress.load(), g_downloadTotal.load(), g_downloadFailures.load());
                 OSReport("%s", line); // Emit first, even if filesystem I/O is the blocked service.
-                if (!g_gameplayActive.load(std::memory_order_relaxed) && !bootLogDirectory.empty()) if (FILE *file = std::fopen((bootLogDirectory + "/retrou_ui.log").c_str(), "a")) {
-                    std::fputs(line, file); std::fclose(file);
+                if (!bootLogDirectory.empty()) {
+                    const int role = g_logRole.load(std::memory_order_relaxed);
+                    /* Con rol conocido se escribe siempre en el log del rol
+                     * (tambien en partida: es un aviso cada 5-10 s, imprescindible
+                     * para ver congelaciones del host). El log compartido solo se
+                     * escribe fuera de partida y sin rol. */
+                    if (role != 0 || !g_gameplayActive.load(std::memory_order_relaxed)) {
+                        const char *name = role == 1 ? "/retrou_ui_host.log"
+                                           : (role == 2 ? "/retrou_ui_guest.log" : "/retrou_ui.log");
+                        if (FILE *file = std::fopen((bootLogDirectory + name).c_str(), "a")) {
+                            if (role == 0) {
+                                std::fputs(line, file);
+                            } else {
+                                std::fprintf(file, "t=%u %s %s", static_cast<unsigned>(OSTicksToMilliseconds(now)),
+                                             roleTag(role), line);
+                            }
+                            std::fclose(file);
+                        }
+                    }
                 }
             }
         });
@@ -2533,6 +2595,7 @@ int main()
 #ifdef RETROU_NETPLAY
 #ifdef RETROU_RETRONET
     netplay_set_logger(&netplayBridgeLog);
+    netplay_retronet_set_role_hook(&setBootLogRole);
 #else
     netplay_set_logger(&bootLog);
 #endif
@@ -2592,6 +2655,7 @@ int main()
     int netplayQuickIndex = 0;
     int netplayQuickScroll = 0;
     std::string netplayQuickError;
+    std::string netplayQuickSystem; // sistema de la busqueda en curso (plataforma FBNeo)
     bool netplayQuickSearchPending = false; // consulta asincrona al lobby en curso
     int netplayPendingLaunchRom = -1; // Partida rapida: lanzar esta ROM automaticamente
     static const char *kNetplayKbChars =
@@ -3513,6 +3577,15 @@ core.setPortDevices(n64Devices, slotChannels);
             }
         }
     };
+    auto retronetSystemForRom = [&](int romIndex) -> std::string {
+#ifdef RETROU_FBNEO
+        if (romIndex >= 0 && romIndex < static_cast<int>(library.roms.size())) {
+            return fbneoRetronetSystemForPlatform(library.roms[romIndex].platform);
+        }
+#endif
+        (void)romIndex;
+        return RETROU_CORE_SYSTEM;
+    };
     auto buildNetplayFingerprintFor = [&](int romIndex) {
         g_netplayFingerprintValid = false;
         if (romIndex < 0 || romIndex >= static_cast<int>(library.roms.size())) {
@@ -3630,11 +3703,13 @@ core.setPortDevices(n64Devices, slotChannels);
                 snprintf(np.retronet_game, sizeof(np.retronet_game), "%s",
                          library.roms[romIndex].title.c_str());
             }
-            snprintf(np.retronet_system, sizeof(np.retronet_system), "%s", RETROU_CORE_SYSTEM);
+            const std::string expectedSystem = retronetSystemForRom(romIndex);
+            snprintf(np.retronet_system, sizeof(np.retronet_system), "%s", expectedSystem.c_str());
         }
 #endif
 #ifdef RETROU_RETRONET
         if (np.retronet) {
+            const std::string expectedSystem = retronetSystemForRom(romIndex);
             netplay_room_info roomInfo;
             char probeReason[160] = {};
             bool ok = netplay_retronet_probe_room(np.retronet_lobby, np.retronet_room,
@@ -3647,12 +3722,12 @@ core.setPortDevices(n64Devices, slotChannels);
                     }
                     return value;
                 };
-                if (lowerText(roomInfo.system) != lowerText(RETROU_CORE_SYSTEM)) {
+                if (lowerText(roomInfo.system) != lowerText(expectedSystem)) {
                     ok = false;
                     snprintf(probeReason, sizeof(probeReason),
                              "La sala es de %s, no de %s",
                              roomInfo.system[0] ? roomInfo.system : "otro sistema",
-                             RETROU_CORE_SYSTEM);
+                             expectedSystem.c_str());
                 } else if (!g_netplayContentHash.empty() && roomInfo.fingerprint[0] &&
                            g_netplayContentHash != roomInfo.fingerprint) {
                     ok = false;
@@ -3888,12 +3963,45 @@ core.setPortDevices(n64Devices, slotChannels);
     uint32_t fbneoSeedFrame = 0;
     uint8_t fbneoHostSyncPeer = 0;
     bool fbneoHostSyncStartSent = false;
+    bool fbneoHostSyncEndSent = false;
+    uint32_t fbneoHostSyncStartTick = 0;
     std::vector<uint8_t> fbneoHostSyncData;
     size_t fbneoHostSyncOffset = 0;
+
+    auto fbneoHandlePeerGone = [&](uint8_t peer, bool kicked) {
+        if (peer < 1 || peer > 5) return;
+        const std::string peerName = fbneoPeerNames[peer].empty()
+                                         ? std::string("Invitado") : fbneoPeerNames[peer];
+        fbneoPeerKnown[peer] = false;
+        fbneoPeerPorts[peer] = 0;
+        fbneoPeerNames[peer].clear();
+        fbneoGuestJoinFrame.erase(peer);
+        if (fbneoHostSyncing && fbneoHostSyncPeer == peer) {
+            fbneoHostSyncing = false;
+            fbneoHostSyncStartSent = false;
+            fbneoHostSyncEndSent = false;
+            fbneoHostSyncStartTick = 0;
+            fbneoHostSyncData.clear();
+            fbneoHostSyncOffset = 0;
+            fbneoSeedFrame = 0;
+        }
+        uint8_t dummy = 0;
+        if (fbneoRebalance(-1, &dummy))
+            fbneoMulti.broadcastRemap(fbneoOwners);
+        if (!kicked) {
+            netplayNoticeBanner = "<<" + peerName + ">> se ha desconectado";
+            netplayNoticeUntil = SDL_GetTicks() + 6000;
+            bootLog(("fbneo_multi_peer_lost peer=" + std::to_string(peer) +
+                     " name=" + peerName).c_str());
+        }
+    };
 
     auto fbneoStopMulti = [&]() {
         if (!fbneoMultiActive) return;
         fbneoMulti.stop();
+#ifdef RETROU_RETRONET
+        netplay_retronet_publish_external(false, "", "none", "", "");
+#endif
 #ifdef __WUT__
         if (fbneoMultiSocketAcquired) {
             fbneoMultiSocketAcquired = false;
@@ -3974,16 +4082,16 @@ core.setPortDevices(n64Devices, slotChannels);
         cfg.maxPlayers = fbneoMultiTotalPlayers;
         cfg.localSlotsMask = fbneoMultiHostMask;
         cfg.username = normalizeNetplayUsername(netplayConfig.username);
+        std::string fbneoContentHash;
         {
-            std::string contentHash;
             if (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size())) {
                 const auto &rom = library.roms[activeRom];
                 const std::string cachePath = library.sd_root + "/retrou/config/" RETROU_CORE_SYSTEM "/netplay-hash-cache.conf";
                 std::string hashErr;
-                netplay_identity::cachedContentHash(cachePath, rom.path, contentHash, hashErr);
+                netplay_identity::cachedContentHash(cachePath, rom.path, fbneoContentHash, hashErr);
                 const std::string ident = std::string(update::buildVersion) + "|" +
                     core.name() + "|" + core.libraryVersion() + "|" + RETROU_CORE_SYSTEM + "|" +
-                    rom.platform + "|" + rom.content_driver + "|" + contentHash;
+                    rom.platform + "|" + rom.content_driver + "|" + fbneoContentHash;
                 uint8_t digest[32] = {};
                 netplay_identity::sha256Digest(ident.data(), ident.size(), digest);
                 std::memcpy(cfg.fingerprint, digest, 16);
@@ -4001,8 +4109,37 @@ core.setPortDevices(n64Devices, slotChannels);
             fbneoMultiSocketAcquired = true;
         }
 #endif
-        bool ok = host ? fbneoMulti.startHost(netplayConfig.port, cfg)
-                       : fbneoMulti.startGuest(netplayConfig.host, netplayConfig.port, cfg);
+        bool ok = false;
+#ifdef RETROU_RETRONET
+        if (netplayConfig.retronet) {
+            retrou::netplay_retronet::Config rcfg;
+            rcfg.host = host;
+            rcfg.lobbyUrl = netplayConfig.retronetLobby;
+            rcfg.roomCode = host ? std::string() : netplayConfig.retronetRoomCode;
+            rcfg.password = (host && netplayConfig.retronetListed)
+                ? std::string() : netplayConfig.passwordPlain;
+            rcfg.username = cfg.username;
+            const std::string platform = (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()))
+                ? library.roms[activeRom].platform : std::string("neogeo");
+            rcfg.game = (activeRom >= 0 && activeRom < static_cast<int>(library.roms.size()))
+                ? library.roms[activeRom].title : std::string();
+            rcfg.system = fbneoRetronetSystemForPlatform(platform);
+            rcfg.fingerprint = fbneoContentHash;
+            rcfg.listed = host ? netplayConfig.retronetListed : false;
+            const int maxGuests = std::max(1, players - hostSlots);
+            rcfg.maxPlayers = host ? std::max(2, std::min(6, 1 + maxGuests)) : 2;
+            rcfg.forceRelay = netplayConfig.retronetForceRelay;
+            rcfg.connectTimeoutMs = 4500;
+            netplay_retronet_set_role(host);
+            rcfg.log = &netplay_retronet_log_line;
+            ok = host ? fbneoMulti.startHostRetronet(rcfg, cfg)
+                      : fbneoMulti.startGuestRetronet(rcfg, cfg);
+        } else
+#endif
+        {
+            ok = host ? fbneoMulti.startHost(netplayConfig.port, cfg)
+                      : fbneoMulti.startGuest(netplayConfig.host, netplayConfig.port, cfg);
+        }
         if (!ok) {
 #ifdef __WUT__
             if (fbneoMultiSocketAcquired) {
@@ -4030,6 +4167,14 @@ core.setPortDevices(n64Devices, slotChannels);
         if (!fbneoMultiActive) return;
         fbneoMulti.update();
         if (fbneoMulti.isHost()) {
+#ifdef RETROU_RETRONET
+            uint8_t gonePeer = 0;
+            while (fbneoMulti.popDisconnected(&gonePeer)) {
+                if (gonePeer >= 1 && gonePeer <= 5 &&
+                    (fbneoPeerKnown[gonePeer] || fbneoMulti.ownership().ownedCount(gonePeer) > 0))
+                    fbneoHandlePeerGone(gonePeer, false);
+            }
+#endif
             uint8_t peer = 0;
             retrou::netplay_room::Hello hello;
             while (fbneoMulti.popHello(&peer, &hello)) {
@@ -4061,7 +4206,10 @@ core.setPortDevices(n64Devices, slotChannels);
                 w.slotMask = slotMask;
                 w.players = static_cast<uint8_t>(fbneoMultiTotalPlayers);
                 w.frame = fbneoMultiFrame;
-                fbneoMulti.sendWelcome(peer, w);
+                if (!fbneoMulti.sendWelcome(peer, w)) {
+                    bootLog(("fbneo_multi_welcome_send_failed peer=" +
+                             std::to_string(peer)).c_str());
+                }
                 if (fbneoMultiStarted) {
                     bool changed = false;
                     for (int i = 0; i < 6; ++i) if (before[i] != fbneoOwners[i]) changed = true;
@@ -4080,6 +4228,8 @@ core.setPortDevices(n64Devices, slotChannels);
                 /* Hot-join sin reiniciar: capturar estado actual y enviarlo al guest. */
                 fbneoHostSyncPeer = peer;
                 fbneoHostSyncStartSent = false;
+                fbneoHostSyncEndSent = false;
+                fbneoHostSyncStartTick = 0;
                 fbneoSeedFrame = 0;
                 fbneoHostSyncOffset = 0;
                 fbneoHostSyncData.clear();
@@ -4098,47 +4248,73 @@ core.setPortDevices(n64Devices, slotChannels);
                 }
             }
             if (fbneoMultiStarted && fbneoHostSyncing) {
-                if (!fbneoHostSyncStartSent) {
-                    if (!fbneoMulti.sendStateStart(fbneoHostSyncPeer, fbneoMultiFrame,
-                                                   (uint32_t)fbneoHostSyncData.size()))
-                        return;
-                    fbneoHostSyncStartSent = true;
-                }
-                for (int n = 0; n < 2 && fbneoHostSyncOffset < fbneoHostSyncData.size(); ++n) {
-                    const size_t chunk = std::min<size_t>(1024, fbneoHostSyncData.size() - fbneoHostSyncOffset);
-                    if (!fbneoMulti.sendStateChunk(fbneoHostSyncPeer, (uint32_t)fbneoHostSyncOffset,
-                                                   fbneoHostSyncData.data() + fbneoHostSyncOffset, chunk))
-                        break;
-                    fbneoHostSyncOffset += chunk;
-                }
-                if (fbneoHostSyncOffset >= fbneoHostSyncData.size()) {
-                    fbneoMulti.sendStateEnd(fbneoHostSyncPeer);
-                }
-                fbneoSeedFrame++;
-                if (fbneoSeedFrame > 1200u) {
-                    bootLog("fbneo_multi_sync_timeout");
-                    fbneoMulti.sendReject(fbneoHostSyncPeer, "Timeout sincronizacion");
+                const uint32_t syncNow = SDL_GetTicks();
+                const bool syncExpired = fbneoHostSyncStartTick != 0 &&
+                                         syncNow - fbneoHostSyncStartTick > 10000u;
+                if (syncExpired) {
+                    /* Deadline por reloj real (no por frames): si el invitado no
+                     * recibe/completa el estado en 10 s, liberar su slot y seguir. */
+                    const uint8_t timeoutPeer = fbneoHostSyncPeer;
+                    bootLog(("fbneo_multi_sync_timeout peer=" + std::to_string(timeoutPeer) +
+                             " offset=" + std::to_string(fbneoHostSyncOffset) + "/" +
+                             std::to_string(fbneoHostSyncData.size()) +
+                             " start_sent=" + (fbneoHostSyncStartSent ? "1" : "0") +
+                             " end_sent=" + (fbneoHostSyncEndSent ? "1" : "0")).c_str());
                     fbneoHostSyncing = false;
+                    fbneoHostSyncStartSent = false;
+                    fbneoHostSyncEndSent = false;
+                    fbneoHostSyncStartTick = 0;
                     fbneoHostSyncData.clear();
+                    fbneoHostSyncOffset = 0;
                     fbneoSeedFrame = 0;
+                    fbneoMulti.sendReject(timeoutPeer, "Timeout sincronizacion");
+                    fbneoHandlePeerGone(timeoutPeer, true);
                     bool anySlots = false;
                     for (int i = 0; i < 6; ++i)
-                        if (fbneoOwners[i] != 0xFF && fbneoOwners[i] != 0) anySlots = true;
+                        if (fbneoOwners[i] >= 1 && fbneoOwners[i] <= 5) anySlots = true;
                     if (!anySlots) {
                         fbneoMultiStarted = false;
                         core.setNetplayActive(false);
                     }
                     return;
                 }
+                if (!fbneoHostSyncStartSent) {
+                    if (!fbneoMulti.sendStateStart(fbneoHostSyncPeer, fbneoMultiFrame,
+                                                   (uint32_t)fbneoHostSyncData.size())) {
+                        if (fbneoHostSyncStartTick == 0) fbneoHostSyncStartTick = syncNow;
+                        return;
+                    }
+                    fbneoHostSyncStartSent = true;
+                    fbneoHostSyncStartTick = SDL_GetTicks();
+                    fbneoHostSyncEndSent = false;
+                }
+                /* Varios bloques por frame (8 KB): el estado ronda 400 KB y con
+                 * 2 KB/frame el invitado tardaba mas de 3 s en reanudar. */
+                for (int n = 0; n < 8 && fbneoHostSyncOffset < fbneoHostSyncData.size(); ++n) {
+                    const size_t chunk = std::min<size_t>(1024, fbneoHostSyncData.size() - fbneoHostSyncOffset);
+                    if (!fbneoMulti.sendStateChunk(fbneoHostSyncPeer, (uint32_t)fbneoHostSyncOffset,
+                                                   fbneoHostSyncData.data() + fbneoHostSyncOffset, chunk))
+                        break;
+                    fbneoHostSyncOffset += chunk;
+                }
+                if (fbneoHostSyncOffset >= fbneoHostSyncData.size() && !fbneoHostSyncEndSent) {
+                    if (fbneoMulti.sendStateEnd(fbneoHostSyncPeer)) fbneoHostSyncEndSent = true;
+                }
+                ++fbneoSeedFrame;
                 uint8_t readyPeer = 0;
                 while (fbneoMulti.popReady(&readyPeer)) {
                     if (readyPeer == fbneoHostSyncPeer) {
                         fbneoGuestJoinFrame[readyPeer] = fbneoMultiFrame;
                         fbneoHostSyncing = false;
+                        fbneoHostSyncStartSent = false;
+                        fbneoHostSyncEndSent = false;
+                        fbneoHostSyncStartTick = 0;
                         fbneoHostSyncData.clear();
+                        fbneoHostSyncOffset = 0;
                         fbneoGuestSeen.clear();
                         bootLog(("fbneo_multi_sync_done peer=" + std::to_string(readyPeer) +
-                                 " frame=" + std::to_string(fbneoMultiFrame)).c_str());
+                                 " frame=" + std::to_string(fbneoMultiFrame) +
+                                 " ticks=" + std::to_string(fbneoSeedFrame)).c_str());
                     }
                 }
                 return;
@@ -4246,6 +4422,29 @@ core.setPortDevices(n64Devices, slotChannels);
             return;
         }
         /* Guest */
+#ifdef RETROU_RETRONET
+        if (fbneoMulti.retronetMode()) {
+            const bool hadPeer = fbneoMulti.localPeerId() != 0;
+            if (hadPeer && !fbneoMulti.running()) {
+                netplayErrorBanner = "Se perdio la conexion con el anfitrion";
+                netplayErrorUntil = SDL_GetTicks() + 8000;
+                bootLog("fbneo_multi_retronet_disconnected");
+                fbneoStopMulti();
+                fbneoReturnToLibrary = true;
+                return;
+            }
+            if (!hadPeer && !fbneoMulti.retronetRunning() &&
+                !fbneoMulti.retronetError().empty()) {
+                const std::string reason = fbneoMulti.retronetError();
+                netplayErrorBanner = reason;
+                netplayErrorUntil = SDL_GetTicks() + 8000;
+                bootLog(("fbneo_multi_retronet_connect_failed reason=" + reason).c_str());
+                fbneoStopMulti();
+                fbneoReturnToLibrary = true;
+                return;
+            }
+        }
+#endif
         uint8_t remap[6];
         if (fbneoMulti.popRemap(remap)) {
             fbneoMulti.setOwnership(remap);
@@ -4782,7 +4981,12 @@ core.setPortDevices(n64Devices, slotChannels);
         if (romIndex < 0 || romIndex >= static_cast<int>(library.roms.size())) return;
         netplayUiBanner.clear();
         bool guestPreflightOk = true;
+#ifdef RETROU_FBNEO
+        /* FBNeo TCP clasico (retronet=false) no usa el preflight del netplay v6. */
+        if (netplayConfig.retronet && netplayArmed && netplayConfig.role == "guest") {
+#else
         if (netplayArmed && netplayConfig.role == "guest") {
+#endif
             beginFrame(kThemes[themeIndex].bgBottom);
             text::drawText("Buscando sala...", 430.0f, 330.0f, 28,
                            Color{255, 255, 255, 255});
@@ -5787,11 +5991,7 @@ core.setPortDevices(n64Devices, slotChannels);
                     } else {
                         const uint8_t target = peers[std::min<size_t>(fbneoKickIndex, peers.size() - 1)];
                         fbneoMulti.sendReject(target, "Expulsado por el host");
-                        fbneoPeerKnown[target] = false;
-                        fbneoPeerPorts[target] = 0;
-                        uint8_t dummy = 0;
-                        if (fbneoRebalance(-1, &dummy))
-                            fbneoMulti.broadcastRemap(fbneoOwners);
+                        fbneoHandlePeerGone(target, true);
                         bootLog(("fbneo_multi_kick peer=" + std::to_string(target)).c_str());
                         fbneoKickMenuOpen = false;
                     }
@@ -5967,6 +6167,7 @@ core.setPortDevices(n64Devices, slotChannels);
                              * de la ROM seleccionada (hash de contenido). */
                             netplayQuickRooms.clear();
                             netplayQuickError.clear();
+                            netplayQuickSystem.clear();
                             netplayQuickIndex = 0;
                             netplayQuickScroll = 0;
                             const int romIdx = netplaySelectedRom;
@@ -5977,22 +6178,27 @@ core.setPortDevices(n64Devices, slotChannels);
                                 buildNetplayFingerprintFor(romIdx);
                                 if (!g_netplayFingerprintValid || g_netplayContentHash.empty()) {
                                     netplayUiStatus = "No se pudo calcular el hash de la ROM";
-                                } else if (netplay_retronet_search_start(
-                                               netplayConfig.retronetLobby.c_str(),
-                                               RETROU_CORE_SYSTEM,
-                                               g_netplayContentHash.c_str())) {
-                                    /* La consulta al lobby corre en su propio hilo;
-                                     * el resultado se recoge en la pantalla 5. */
-                                    netplayQuickSearchPending = true;
-                                    netplayUiScreen = 5;
-                                    netplayUiRow = 0;
-                                    netplayUiStatus = "Buscando partidas abiertas...";
-                                    bootLog(("netplay_quick_search_start system=" +
-                                             std::string(RETROU_CORE_SYSTEM) +
-                                             " hash=" + g_netplayContentHash +
-                                             " lobby=" + netplayConfig.retronetLobby).c_str());
                                 } else {
-                                    netplayUiStatus = "No se pudo iniciar la busqueda de partidas";
+                                    netplayQuickSystem = retronetSystemForRom(romIdx);
+                                    if (netplayQuickSystem.empty()) {
+                                        netplayUiStatus = "No se pudo determinar el sistema de la ROM";
+                                    } else if (netplay_retronet_search_start(
+                                                   netplayConfig.retronetLobby.c_str(),
+                                                   netplayQuickSystem.c_str(),
+                                                   g_netplayContentHash.c_str())) {
+                                        /* La consulta al lobby corre en su propio hilo;
+                                         * el resultado se recoge en la pantalla 5. */
+                                        netplayQuickSearchPending = true;
+                                        netplayUiScreen = 5;
+                                        netplayUiRow = 0;
+                                        netplayUiStatus = "Buscando partidas abiertas...";
+                                        bootLog(("netplay_quick_search_start system=" +
+                                                 netplayQuickSystem +
+                                                 " hash=" + g_netplayContentHash +
+                                                 " lobby=" + netplayConfig.retronetLobby).c_str());
+                                    } else {
+                                        netplayUiStatus = "No se pudo iniciar la busqueda de partidas";
+                                    }
                                 }
                             }
                         } else if (netplayUiRow == joinRow) {
@@ -6089,6 +6295,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                     netplayArmed = true;
                                     netplayConfig.enabled = false;
                                     netplayConfig.role = "host";
+                                    setBootLogRole(true);
                                     netplayConfig.host = "127.0.0.1";
                                     if (!useRetronet) netplayConfig.port = port;
                                     netplayConfig.retronetListed = useRetronet ? openRoom : true;
@@ -6193,7 +6400,9 @@ core.setPortDevices(n64Devices, slotChannels);
                                     : std::string("No hay partidas abiertas para esta ROM");
                             }
                             bootLog(("netplay_quick_search_done system=" +
-                                     std::string(RETROU_CORE_SYSTEM) +
+                                     (netplayQuickSystem.empty()
+                                          ? retronetSystemForRom(netplaySelectedRom)
+                                          : netplayQuickSystem) +
                                      " hash=" + g_netplayContentHash +
                                      " rooms=" + std::to_string(count) +
                                      " reason=" + netplayQuickError).c_str());
@@ -6227,6 +6436,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 netplayConfig.enabled = false;
                                 netplayConfig.retronet = true;
                                 netplayConfig.role = "guest";
+                                setBootLogRole(false);
                                 netplayConfig.retronetRoomCode = room.room_id;
                                 netplayConfig.hasPassword = false;
                                 netplayConfig.passwordPlain.clear();
@@ -6318,6 +6528,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                     netplayArmed = true;
                                     netplayConfig.enabled = false;
                                     netplayConfig.role = "guest";
+                                    setBootLogRole(false);
                                     netplayConfig.retronetRoomCode = code;
                                     netplayConfig.separateSave = true;
                                     netplayConfig.username = username;
@@ -6400,6 +6611,7 @@ core.setPortDevices(n64Devices, slotChannels);
                                 netplayArmed = true;
                                 netplayConfig.enabled = false;
                                 netplayConfig.role = "guest";
+                                setBootLogRole(false);
                                 netplayConfig.host = netplayUiHost;
                                 netplayConfig.port = port;
                                 netplayConfig.separateSave = true;
@@ -7780,6 +7992,16 @@ core.setPortDevices(n64Devices, slotChannels);
         if (inGame && fbneoMultiActive) {
             uiStage(UiStage::Core);
             fbneoMultiTick(coreMenu && fbneoMulti.isHost(), coreMenu);
+#ifdef RETROU_RETRONET
+            if (fbneoMultiActive) {
+                netplay_retronet_publish_external(
+                    fbneoMulti.retronetMode(),
+                    fbneoMulti.retronetRoomCode().c_str(),
+                    fbneoMulti.retronetPathKind().c_str(),
+                    fbneoMulti.retronetError().c_str(),
+                    fbneoMulti.retronetStatus().c_str());
+            }
+#endif
             if (fbneoReturnToLibrary) {
                 fbneoReturnToLibrary = false;
                 fbneoStopMulti();

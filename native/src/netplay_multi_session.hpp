@@ -35,6 +35,17 @@ class Session {
 public:
     bool startHost(int port, const Config &cfg);
     bool startGuest(const std::string &host, int port, const Config &cfg);
+#ifdef RETROU_RETRONET
+    bool startHostRetronet(const netplay_retronet::Config &retronet, const Config &cfg);
+    bool startGuestRetronet(const netplay_retronet::Config &retronet, const Config &cfg);
+    bool retronetMode() const { return transport_.retronetMode(); }
+    std::string retronetRoomCode() const { return transport_.retronetRoomCode(); }
+    std::string retronetPathKind() const { return transport_.retronetPathKind(); }
+    std::string retronetError() const { return transport_.retronetError(); }
+    std::string retronetStatus() const { return transport_.retronetStatus(); }
+    bool retronetRunning() const { return transport_.retronetRunning(); }
+    bool popDisconnected(uint8_t *peerId) { return transport_.popDisconnected(peerId); }
+#endif
     void stop();
 
     void update();

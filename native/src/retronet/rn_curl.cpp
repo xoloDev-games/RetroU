@@ -4,6 +4,17 @@
 
 #include <curl/curl.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/socket.h>
+#endif
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -123,8 +134,10 @@ public:
         curl_easy_setopt(curl, CURLOPT_CONNECT_ONLY, 2L); /* handshake WebSocket y devolver control */
         curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https,ws,wss");
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 15000L);
+        /* Reconectar el WS ocurre dentro del bucle de red: acotar el tiempo
+         * para no superar el timeout de peer (10 s) si el relay no responde. */
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 4000L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 6000L);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, "RetroU-RetroNet/0.2");
         curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errorBuffer);
 
@@ -135,6 +148,22 @@ public:
             curl_easy_cleanup(curl);
             closed_ = true;
             return false;
+        }
+        /* Tras el handshake, curl_ws_recv/curl_ws_send deben devolver
+         * CURLE_AGAIN en vez de bloquear el hilo de red si el socket sigue en
+         * modo bloqueante. */
+        {
+            curl_socket_t sock = CURL_SOCKET_BAD;
+            if (curl_easy_getinfo(curl, CURLINFO_ACTIVESOCKET, &sock) == CURLE_OK &&
+                sock != CURL_SOCKET_BAD) {
+#ifdef _WIN32
+                u_long mode = 1;
+                ioctlsocket(sock, FIONBIO, &mode);
+#else
+                const int flags = fcntl(sock, F_GETFL, 0);
+                if (flags >= 0) fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+#endif
+            }
         }
         curl_ = curl;
         open_ = true;

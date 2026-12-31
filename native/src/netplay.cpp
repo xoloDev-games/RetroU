@@ -136,6 +136,26 @@ static struct {
 
 static netplay_log_fn g_netplay_logger = nullptr;
 
+static bool g_retronet_external_active = false;
+static char g_retronet_external_room[32] = {};
+static char g_retronet_external_path[16] = "none";
+static char g_retronet_external_error[160] = {};
+static char g_retronet_external_status[160] = {};
+
+void netplay_retronet_publish_external(bool active, const char *room, const char *path,
+                                       const char *error, const char *status)
+{
+    g_retronet_external_active = active;
+    snprintf(g_retronet_external_room, sizeof(g_retronet_external_room), "%s",
+             room && room[0] ? room : "");
+    snprintf(g_retronet_external_path, sizeof(g_retronet_external_path), "%s",
+             path && path[0] ? path : "none");
+    snprintf(g_retronet_external_error, sizeof(g_retronet_external_error), "%s",
+             error ? error : "");
+    snprintf(g_retronet_external_status, sizeof(g_retronet_external_status), "%s",
+             status ? status : "");
+}
+
 #ifdef RETROU_RETRONET
 static bool g_retronet_is_host = true;
 static std::unique_ptr<retrou::netplay_retronet::Bridge> retronet_bridge;
@@ -180,6 +200,32 @@ static void retronet_log_cb(const char *message) {
     g_netplay_logger(line);
 }
 #endif
+
+static void (*g_retronet_role_hook)(bool host) = nullptr;
+
+void netplay_retronet_set_role_hook(void (*hook)(bool host))
+{
+    g_retronet_role_hook = hook;
+}
+
+void netplay_retronet_set_role(bool host)
+{
+#ifdef RETROU_RETRONET
+    g_retronet_is_host = host;
+#else
+    (void)host;
+#endif
+    if (g_retronet_role_hook) g_retronet_role_hook(host);
+}
+
+void netplay_retronet_log_line(const char *message)
+{
+#ifdef RETROU_RETRONET
+    retronet_log_cb(message);
+#else
+    (void)message;
+#endif
+}
 
 void netplay_set_logger(netplay_log_fn logger)
 {
@@ -712,7 +758,7 @@ bool netplay_init(const netplay_config *config)
 
 #ifdef RETROU_RETRONET
     if (netplay.config.retronet && netplay.config.retronet_lobby[0] != '\0') {
-        g_retronet_is_host = netplay.config.peer_id == NETPLAY_PEER_HOST;
+        netplay_retronet_set_role(netplay.config.peer_id == NETPLAY_PEER_HOST);
         retrou::netplay_retronet::Config rcfg;
         rcfg.host = netplay.config.peer_id == NETPLAY_PEER_HOST;
         rcfg.lobbyUrl = netplay.config.retronet_lobby;
@@ -1157,50 +1203,55 @@ void netplay_set_input_delay(int delay)
 bool netplay_retronet_is_active(void)
 {
 #ifdef RETROU_RETRONET
+    if (g_retronet_external_active) return true;
     return netplay.initialized && netplay.retronet && retronet_bridge != nullptr;
 #else
-    return false;
+    return g_retronet_external_active;
 #endif
 }
 
 const char *netplay_retronet_room_code(void)
 {
 #ifdef RETROU_RETRONET
+    if (g_retronet_external_active) return g_retronet_external_room;
     if (retronet_bridge) {
         return retronet_cstr(retronet_bridge->roomCode());
     }
 #endif
-    return "";
+    return g_retronet_external_active ? g_retronet_external_room : "";
 }
 
 const char *netplay_retronet_path(void)
 {
 #ifdef RETROU_RETRONET
+    if (g_retronet_external_active) return g_retronet_external_path;
     if (retronet_bridge) {
         return retronet_cstr(retronet_bridge->pathKind());
     }
 #endif
-    return "none";
+    return g_retronet_external_active ? g_retronet_external_path : "none";
 }
 
 const char *netplay_retronet_error(void)
 {
 #ifdef RETROU_RETRONET
+    if (g_retronet_external_active) return g_retronet_external_error;
     if (retronet_bridge) {
         return retronet_cstr(retronet_bridge->lastError());
     }
 #endif
-    return "";
+    return g_retronet_external_active ? g_retronet_external_error : "";
 }
 
 const char *netplay_retronet_status(void)
 {
 #ifdef RETROU_RETRONET
+    if (g_retronet_external_active) return g_retronet_external_status;
     if (retronet_bridge) {
         return retronet_cstr(retronet_bridge->status());
     }
 #endif
-    return "";
+    return g_retronet_external_active ? g_retronet_external_status : "";
 }
 
 #ifdef RETROU_RETRONET

@@ -235,6 +235,29 @@ Cabecera fiable (16 bytes, big-endian):
   causar un tirón breve si el lobby tarda; el relay WebSocket y los punches
   directos no dependen de esas peticiones.
 
+## Integracion FBNeo multi-peer (NET-16, 2026-12-30)
+
+- `netplay_retronet::MultiBridge`: host sobre `HostSession` multi-peer con
+  hasta 5 invitados (mapa id logico 1..5 <-> peerId RetroNet, difusion,
+  `connectedGuests`) y guest sobre `GuestSession`. Los mensajes del host usan
+  los `peerId` logicos de `netplay_multi_session`; el guest siempre envia al
+  host (logico 0). El Hello inicial del guest se encola hasta que el puente
+  conecta.
+- `netplay_multi::MultiTransport` / `netplay_multi_session::Session`:
+  `startHostRetronet`/`startGuestRetronet`; el TCP/UPnP clasico se conserva y
+  se elige desde Avanzadas (`retronet=0`).
+- `retrou_fbneo_gx2` compila con `RETROU_RETRONET=1` y enlaza
+  `retronet_client`. UI compartida: Crear sala Abierta/Personalizada, Partida
+  rapida, Partida personalizada, Diagnostico y Avanzadas. `system` de sala =
+  plataforma FBNeo (`neogeo`/`pocket`/`cps`; `fbneoRetronetSystemForPlatform`)
+  y Partida rapida filtra por ese sistema + hash de contenido de la ROM; el
+  preflight valida sistema, hash, hueco y contrasena, y lanza la ROM
+  automaticamente. El estado del multi-peer se publica a Invitar/Diagnostico
+  con `netplay_retronet_publish_external`.
+- Prueba host `testNetplayRetronetMultiBridge` (host + 2 guests por relay WS
+  simulado, mensajes directos/difusion, salida de guests). Pendiente de
+  validar en Cemu/Wii U con ROMs FBNeo reales.
+
 ## Pendiente (no cubierto por NET-14/NET-15)
 
 Validado en Cemu (dos instancias WUHB) el 2026-12-29: Partida rapida y
@@ -252,3 +275,51 @@ Queda pendiente:
    hoy FBNeo sigue con su online multi-peer TCP y no usa RetroNet.
 4. Reconexion automatica del guest tras corte y mostrar RTT/retardo RetroNet en
    el HUD.
+
+## Endurecimiento tras pruebas Cemu FBNeo (2026-12-30)
+
+- `SessionOptions::asyncLobby` (activo en produccion, `netplay_retronet` con
+  libcurl real): `HostSession` crea un hilo de lobby propio para
+  `pollPeers`/`heartbeatRoom`/`leaveRoom` y `GuestSession` otro para
+  `heartbeatPeer`. El bucle de red (`update`) ya no hace HTTP bloqueante
+  durante la partida; `close()` une el hilo antes de borrar la sala.
+- `CurlWebSocketTransport`: tras el handshake el socket se fuerza a no
+  bloqueante (`CURLINFO_ACTIVESOCKET`) y la reconexion acota
+  `CONNECTTIMEOUT_MS=4000`/`TIMEOUT_MS=6000` para no superar el timeout de
+  peer (10 s).
+- `MultiBridge`: instala `setCurlWsLogger` (logs `ws_connect_ok`, `ws_tx`,
+  `ws_rx`, `ws_fail`), registra cambios de ruta (`multi_host_path logical=N
+  path=direct|relay|none`, `multi_guest_path`), saca el logging de debajo del
+  mutex y lanza un watchdog (`multi_loop_stalled role=host|guest stage=...
+  age_ms=... iter=...`) que delata cualquier bloqueo del bucle de red.
+- Sync de FBNeo: deadline por reloj real (10 s) tambien si falla
+  `sendStateStart`, 8 KB de estado por frame, un unico `StateEnd`; al expirar
+  envia `Reject` y libera el slot del guest con `fbneoHandlePeerGone`.
+- Las pruebas host existentes siguen usando HTTP inyectado (modo sincrono).
+
+## Aislamiento hilo juego/red y logs por rol (3.ª prueba Cemu FBNeo, 2026-12-30)
+
+- Tercera prueba (build 15:58): `multi_loop_stalled role=host stage=2
+  iter=3386` desde `t=46622` mientras el hilo de lobby HTTP del host seguia
+  vivo; el guest nunca recibio `Welcome` y el hilo principal del host tampoco
+  llego al deadline de sync. Ambos hilos de la app quedaban bloqueados en el
+  `std::mutex` compartido de `MultiBridge`.
+- `retronet::SpinLock` (`native/src/retronet/rn_spinlock.hpp`, `atomic_flag`)
+  sustituye a `std::mutex` en `MultiBridge`/`Bridge` (`mutex_`),
+  `HostSession::lobbyMutex_` y `GuestSession::peerHeartbeatMutex_`. Las
+  secciones criticas solo tocan contenedores en memoria; `hostLoop` saca la
+  cola de envio bajo lock y la envia fuera (si la capa fiable esta llena
+  devuelve el resto al frente de `outQueue_`).
+- Watchdog: `multi_loop_stalled ... stage=<red> iter=<n> main_stage=<110..142>
+  main_age_ms=<ms>`. `stage`: 1=session.update, 21=peers(), 22=esperando lock,
+  3=dentro del lock, 4=fin lock, 41/42=envio fuera del lock, 5=pollMessage,
+  6=sleep. `main_stage`: 110/111/112=queueSend (antes/dentro/despues),
+  120/121/122=popIncoming, 130/131=popDisconnected, 140/141/142=getString.
+- Logs divididos por instancia/rol: al conocerse el rol (`setBootLogRole`, hook
+  `netplay_retronet_set_role_hook` desde `netplay.cpp` y llamadas de la UI de
+  FBNeo) `bootLog` escribe en `retrou_rpx_host.log` / `retrou_rpx_guest.log` y
+  `UiWatchdog` en `retrou_ui_host.log` / `retrou_ui_guest.log` (prefijo
+  `t=<ms> [H]`/`[G]`, tambien durante la partida); se rotan al arrancar y
+  `retrou_rpx.log`/`retrou_ui.log` solo conservan el arranque sin rol.
+  `retronet_host.log` / `retronet_guest.log` siguen siendo el log de red.
+  `multi_bridge=20261230-fbneo-spinlog` identifica el build.

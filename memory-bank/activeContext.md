@@ -1,6 +1,99 @@
 ﻿# Contexto activo
 
-## Integracion RetroNet NES/SNES — NET-15 (2026-12-29)
+## RetroNet multi-peer en FBNeo — NET-16 (2026-12-30)
+- `netplay_retronet::MultiBridge`: host con hasta 5 invitados sobre
+  `HostSession` (ids logicos 1..5 ↔ peerId RetroNet) y guest sobre
+  `GuestSession`; colas de envio/recepcion con id logico, difusion host,
+  `connectedGuests`, `roomCode/pathKind/error/status`.
+- `netplay_multi::MultiTransport` y `netplay_multi_session::Session`:
+  `startHostRetronet`/`startGuestRetronet`, cola pendiente para el Hello del
+  guest antes de conectar; TCP/UPnP clasico intacto como fallback.
+- `retrou_fbneo_gx2`: `RETROU_RETRONET=1` + `retronet_client`; UI compartida
+  con Partida rapida/personalizada, salas abiertas/personalizadas; `system`
+  FBNeo = plataforma `neogeo`/`pocket`/`cps` (`fbneoRetronetSystemForPlatform`)
+  y filtro por sistema + hash de contenido; preflight valida
+  sistema/hash/lleno/contrasena; auto-lanzamiento de ROM via `launchLibraryRom`
+  (el preflight FBNeo TCP clasico se omite).
+- Invitar/Diagnostico de FBNeo usan estado externo publicado cada frame
+  (`netplay_retronet_publish_external`) desde `fbneoMulti.retronet*()`.
+- `testNetplayRetronetMultiBridge` en `retronet_client_test.cpp` (host + 2
+  guests por relay WS simulado, mensajes directos y difusion, salida de
+  guests) en verde; `RetroFBNeoU.wuhb` compilado/staged en `dist` 30/12 11:16.
+  Pendiente validar en Cemu/Wii U con ROMs FBNeo reales (salas por plataforma,
+  partida rapida, multi-peer/slots/sync, expulsion, fallback TCP).
+- 2026-12-30 (prueba Cemu NET-16): conexion/sync funcionan; tirones por carga
+  de dos Cemus (log FBNeo `run_avg` 11-13 ms, max 33 ms, audio_wait 2.2-2.7 s
+  por 300 frames). Fallos corregidos: (1) host se congelaba al desconectarse
+  guest porque FBNeo esperaba sus inputs hasta expulsion manual; nuevo
+  `popDisconnected` desde `MultiBridge`->`MultiTransport`->`Session`, FBNeo
+  limpia peer/puertos/slots, cancela `fbneoHostSyncing` y hace rebalance/remap;
+  (2) segunda conexion fallaba porque `MultiTransport` encolaba `Reject` para
+  un id logico ya libre y se entregaba al guest nuevo al reutilizar el id;
+  ahora host envia directo a `MultiBridge` sin cola y se purgan mensajes del
+  peer al desconectarse; (3) guest detecta caida (`host_timeout/host_closed`)
+  o fallo de conexion RetroNet y vuelve a biblioteca con aviso. WUHB en `dist`
+  30/12 15:33.
+- 2026-12-30 (segunda prueba Cemu NET-16): el guest ya vuelve solo con
+  "Se perdio la conexion", pero el host queda congelado tras el Welcome
+  (`fbneo_multi_sync_begin`) y el fallback relay del guest no llega a
+  procesarse (`host_timeout` a los 10 s; sin `host direct_fallback`,
+  `host_relay_switch_on_rx` ni `multi_host_peer_lost`). Diagnostico: el hilo
+  de red del host deja de completar `HostSession::update()`; los heartbeats
+  HTTP bloqueantes (`heartbeatRoom` cada 15 s, `pollPeers`, `heartbeatPeer`
+  del guest cada 40 s y `leaveRoom`) corrian dentro del bucle de red y el
+  relay WS reabria con timeout 10-15 s (> `kPeerTimeoutMs`). Correcciones:
+  (a) `SessionOptions::asyncLobby`: hilo de lobby propio en `HostSession`
+  (poll/heartbeat/leaveRoom) y en `GuestSession` (heartbeat de peer); en
+  produccion (`!injectedDeps_`) el bucle de red no hace HTTP durante la
+  partida (tambien elimina tirones periodicos); (b) `MultiBridge` activa
+  `setCurlWsLogger` (logs `ws_tx/ws_rx/ws_fail`), registra cambios de ruta
+  (`multi_host_path`/`multi_guest_path`), saca el logging de debajo del
+  mutex y lanza un watchdog (`multi_loop_stalled role/stage/age_ms`) con
+  etapas del bucle; (c) el WS tras el handshake se pasa a no bloqueante
+  (`CURLINFO_ACTIVESOCKET`) y reconecta con 4 s/6 s; (d) sync FBNeo: deadline
+  real de 10 s (tambien si falla `sendStateStart`), 8 KB/frame, `StateEnd`
+  unico, y al expirar envia Reject y libera slot con `fbneoHandlePeerGone`;
+  (e) `fbneo_multi_welcome_send_failed` si falla el Welcome. Builds 30/12
+  15:58 en `dist` (FBNeo/NES/SNES); `retronet_client_test: OK` y resto de
+  suites netplay en verde (`netplay-session-test` flaky TCP ya conocido,
+  paso al reintentar).
+- 2026-12-30 (tercera prueba Cemu NET-16, build 15:58): el watchdog nuevo lo
+  localiza: `multi_loop_stalled role=host stage=2 age_ms=... iter=3386
+  main_stage=...` repetido cada 3 s desde `t=46622` (justo tras
+  `multi_host_peer_connected`), mientras el hilo de lobby del host sigue
+  haciendo HTTP cada 5/15 s y el monitor escribe. El host no envia ni
+  `Welcome` (el guest nunca completa el sync) y su hilo principal tampoco
+  llega al deadline de 10 s: ambos hilos de la app quedan bloqueados en el
+  `std::mutex` compartido de `MultiBridge` (hilo principal empujando ~8
+  mensajes/frame y hostLoop sacando la cola cada 5 ms; en Cemu/WUT el mutex
+  de sistema puede perder el despertar). Correcciones: `retronet::SpinLock`
+  (`native/src/retronet/rn_spinlock.hpp`, atomic_flag) sustituye a
+  `std::mutex` en `MultiBridge`/`Bridge` y en `lobbyMutex_`/
+  `peerHeartbeatMutex_` de `HostSession`/`GuestSession`; hostLoop saca la cola
+  de envio bajo lock y envia fuera (si la capa fiable esta llena devuelve el
+  resto al frente); watchdog registra `main_stage` (110-142) y `main_age_ms`
+  para saber si el hilo principal esta atascado dentro de `MultiBridge` y en
+  que metodo, y etapas 21/22/3/41/42 en hostLoop. Logs divididos por rol:
+  al conocerse el rol (`setBootLogRole`, hook `netplay_retronet_set_role_hook`
+  desde `netplay.cpp` y llamadas en la UI de FBNeo) `bootLog` escribe en
+  `retrou_rpx_host.log`/`retrou_rpx_guest.log` y `UiWatchdog` en
+  `retrou_ui_host.log`/`retrou_ui_guest.log` (con `t=` y `[H]`/`[G]`, tambien
+  en partida), rotados al arrancar; `retrou_rpx.log` solo conserva el arranque
+  previo al rol. Tag `multi_bridge=20261230-fbneo-spinlog`. Builds 30/12 20:32
+  en `dist` (FBNeo/NES/SNES); `retronet_client_test: OK`. Pendiente nueva
+  prueba Cemu.
+- 2026-12-30 (cierre NET-16): el usuario valida en Cemu con dos instancias
+  WUHB varias pruebas de FBNeo online (Partida rapida, host+guest): todo
+  funciona y ya no aparecen tirones. Ademas prueba con 4 jugadores: funciona
+  perfecto (sin congelaciones ni desconexiones) y la autoasignacion de
+  puertos/slots tambien funciona perfecto. NET-16 marcado ✅ en
+  `PENDIENTES.md`
+  (alcance Cemu; prueba fisica Wii U pendiente, igual que NET-14/NET-15).
+  Commit local en `main` (sin push ni release). Suite host completa en
+  verde; `RetroFBNeoU.wuhb`, `RetroNESU.wuhb` y `RetroSNESU.wuhb` en `dist`
+  30/12 20:32.
+
+## Integracion RetroNet NES/SNES - NET-15 (2026-12-29)
 - `native/src/netplay_retronet.{hpp,cpp}`: `Bridge` (hilo de red propio con
   `HostSession`/`GuestSession`, colas fiables, estado/codigo/ruta/error) y
   `probeRoom()` (`GET /v1/rooms/:id` para preflight).

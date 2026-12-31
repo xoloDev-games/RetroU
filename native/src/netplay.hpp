@@ -218,6 +218,14 @@ const char *netplay_retronet_path(void);
 const char *netplay_retronet_error(void);
 const char *netplay_retronet_status(void);
 
+/* Estado RetroNet publicado por el stack multi-peer de FBNeo (fbneoMulti) para
+ * que Invitar/Diagnostico muestren codigo, ruta, estado y error. */
+void netplay_retronet_publish_external(bool active, const char *room, const char *path,
+                                       const char *error, const char *status);
+void netplay_retronet_set_role(bool host);
+void netplay_retronet_set_role_hook(void (*hook)(bool host));
+void netplay_retronet_log_line(const char *message);
+
 /* Preflight RetroNet: consulta el lobby (bloqueante) y devuelve los metadatos
  * de la sala. Devuelve false con motivo legible si no existe o falla la red. */
 bool netplay_retronet_probe_room(const char *lobby_url, const char *room_code,

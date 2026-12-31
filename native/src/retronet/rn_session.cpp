@@ -72,9 +72,11 @@ bool HostSession::start(const HostOptions &options, HttpTransport *http, WebSock
                         std::string *error) {
     close();
     lastError_.clear();
+    http_ = http;
     auto fail = [&](const std::string &message) {
         lastError_ = message;
         if (error) *error = message;
+        stopLobbyThread();
         socket_.close();
         ws_.reset();
         relayIsWs_ = false;
@@ -186,7 +188,144 @@ bool HostSession::start(const HostOptions &options, HttpTransport *http, WebSock
         }
     }
     sendRelayBind();
+    if (options_.asyncLobby) startLobbyThread();
     return true;
+}
+
+void HostSession::startLobbyThread() {
+    stopLobbyThread();
+    if (!http_) return;
+    lobbyRoomId_ = room_.roomId;
+    lobbyHostToken_ = room_.hostToken;
+    lobbySeq_ = 0;
+    lobbyPollEveryMs_ = uint64_t(pollIntervalMs_ > 0 ? pollIntervalMs_ : 5000);
+    lobbyHeartbeatEveryMs_ = heartbeatEveryMs_ > 0 ? heartbeatEveryMs_ : 15000;
+    lobbyClient_.reset(new RendezvousClient(options_.rendezvousUrl, http_));
+    lobbyRoomGone_.store(false);
+    {
+        std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+        lobbyPollQueue_.clear();
+        lobbyLeaveQueue_.clear();
+        lobbyError_.clear();
+    }
+    lobbyLeftPeers_.clear();
+    lobbyStop_.store(false);
+    lobbyThread_ = std::thread([this]() { lobbyLoop(); });
+}
+
+void HostSession::stopLobbyThread() {
+    lobbyStop_.store(true);
+    if (lobbyThread_.joinable() && lobbyThread_.get_id() != std::this_thread::get_id()) {
+        lobbyThread_.join();
+    }
+    lobbyClient_.reset();
+    std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+    lobbyPollQueue_.clear();
+    lobbyLeaveQueue_.clear();
+}
+
+void HostSession::lobbyLoop() {
+    /* Poll de peers, heartbeat de sala y leaveRoom se hacen aqui, fuera del
+     * bucle de red, para que una peticion HTTPS lenta no detenga keepalives,
+     * relay WS ni reenvios fiables durante la partida. */
+    uint64_t nextPoll = nowMs() + lobbyPollEveryMs_;
+    uint64_t nextHeartbeat = nowMs() + lobbyHeartbeatEveryMs_;
+    while (!lobbyStop_.load()) {
+        for (int i = 0; i < 10 && !lobbyStop_.load(); ++i) sleepMs(50);
+        if (lobbyStop_.load()) break;
+        if (!lobbyClient_) break;
+
+        /* leaveRoom pendientes (peers limpiados por timeout). */
+        for (;;) {
+            uint32_t staleId = 0;
+            {
+                std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+                if (lobbyLeaveQueue_.empty()) break;
+                staleId = lobbyLeaveQueue_.front();
+                lobbyLeaveQueue_.pop_front();
+            }
+            if (staleId == 0) continue;
+            const int64_t leaveAt = int64_t(nowMs());
+            lobbyLeftPeers_.push_back({staleId, leaveAt});
+            const ApiResult leave = lobbyClient_->leaveRoom(lobbyRoomId_, staleId);
+            if (!leave.ok && isRoomGone(leave)) {
+                lobbyRoomGone_.store(true);
+            }
+        }
+        if (lobbyStop_.load()) break;
+
+        const uint64_t now = nowMs();
+        if (now >= nextPoll) {
+            nextPoll = now + lobbyPollEveryMs_;
+            PollPeersResponse response;
+            const ApiResult result =
+                lobbyClient_->hostPollPeers(lobbyRoomId_, lobbyHostToken_, lobbySeq_, 0, response);
+            if (!result.ok) {
+                if (isRoomGone(result)) {
+                    lobbyRoomGone_.store(true);
+                    break;
+                }
+                std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+                lobbyError_ = "poll: " + describeError(result);
+            } else {
+                if (response.seq > lobbySeq_) lobbySeq_ = response.seq;
+                /* Descartar filas de peers ya limpiados hace poco (la respuesta
+                 * pudo leerse antes de que el lobby procesara su leaveRoom). */
+                const int64_t nowLeft = int64_t(nowMs());
+                for (auto it = lobbyLeftPeers_.begin(); it != lobbyLeftPeers_.end();) {
+                    if (nowLeft - it->second > 30000) it = lobbyLeftPeers_.erase(it);
+                    else ++it;
+                }
+                std::vector<HostPeer> filtered;
+                for (HostPeer &info : response.peers) {
+                    bool left = false;
+                    for (const auto &entry : lobbyLeftPeers_) {
+                        if (entry.first == info.peerId) { left = true; break; }
+                    }
+                    if (!left) filtered.push_back(std::move(info));
+                }
+                response.peers = std::move(filtered);
+                std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+                lobbyPollQueue_.push_back(std::move(response));
+            }
+        }
+        if (lobbyStop_.load()) break;
+        const uint64_t afterPoll = nowMs();
+        if (afterPoll >= nextHeartbeat) {
+            nextHeartbeat = afterPoll + lobbyHeartbeatEveryMs_;
+            int64_t expiresAt = 0;
+            double ttlSeconds = 0;
+            const ApiResult result =
+                lobbyClient_->heartbeatRoom(lobbyRoomId_, lobbyHostToken_, &expiresAt, &ttlSeconds);
+            if (!result.ok) {
+                if (isRoomGone(result)) {
+                    lobbyRoomGone_.store(true);
+                    break;
+                }
+                std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+                lobbyError_ = "heartbeat: " + describeError(result);
+            }
+        }
+    }
+}
+
+void HostSession::drainLobbyResults() {
+    for (;;) {
+        PollPeersResponse response;
+        {
+            std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+            if (lobbyPollQueue_.empty()) break;
+            response = std::move(lobbyPollQueue_.front());
+            lobbyPollQueue_.pop_front();
+        }
+        if (response.seq > lastSeq_) lastSeq_ = response.seq;
+        for (const HostPeer &info : response.peers) mergePeerInfo(info);
+    }
+    std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+    if (!lobbyError_.empty()) {
+        lastError_ = lobbyError_;
+        lobbyError_.clear();
+    }
 }
 
 std::vector<uint8_t> HostSession::makePacket(uint8_t type, uint32_t targetId, const uint8_t *payload,
@@ -543,15 +682,25 @@ void HostSession::update() {
             break;
         }
     }
-    if (!anyPeerConnected && liveNow >= nextPollMs_) {
-        nextPollMs_ = liveNow + uint64_t(pollIntervalMs_);
-        pollPeers(liveNow);
-        if (!active_) return;
-    }
-    if (liveNow >= nextHeartbeatMs_) {
-        nextHeartbeatMs_ = liveNow + heartbeatEveryMs_;
-        heartbeatRoom(liveNow);
-        if (!active_) return;
+    (void)anyPeerConnected;
+    if (options_.asyncLobby) {
+        if (lobbyRoomGone_.exchange(false)) {
+            lastError_ = "room_expired";
+            close();
+            return;
+        }
+        drainLobbyResults();
+    } else {
+        if (!anyPeerConnected && liveNow >= nextPollMs_) {
+            nextPollMs_ = liveNow + uint64_t(pollIntervalMs_);
+            pollPeers(liveNow);
+            if (!active_) return;
+        }
+        if (liveNow >= nextHeartbeatMs_) {
+            nextHeartbeatMs_ = liveNow + heartbeatEveryMs_;
+            heartbeatRoom(liveNow);
+            if (!active_) return;
+        }
     }
 
     for (auto it = peers_.begin(); it != peers_.end();) {
@@ -564,7 +713,12 @@ void HostSession::update() {
             lastError_ = "peer_timeout";
             emitLog(options_.log, "host peer_timeout peer=" + std::to_string(staleId));
             it = peers_.erase(it);
-            client_->leaveRoom(room_.roomId, staleId);
+            if (options_.asyncLobby) {
+                std::lock_guard<retronet::SpinLock> lock(lobbyMutex_);
+                lobbyLeaveQueue_.push_back(staleId);
+            } else {
+                client_->leaveRoom(room_.roomId, staleId);
+            }
             continue;
         }
         if (!peer.pathKind.empty()) peer.reliable.update(liveNow);
@@ -627,6 +781,7 @@ bool HostSession::publicEndpoint(StunMapped *out) const {
 }
 
 void HostSession::close() {
+    stopLobbyThread();
     if (!active_ && room_.roomId.empty() && !socket_.isOpen() && !ws_ && peers_.empty()) {
         active_ = false;
         return;
@@ -942,7 +1097,18 @@ void GuestSession::step(uint64_t now, bool connecting) {
         close();
         return;
     }
-    if (!connecting && peerRegistered_ && now - lastPeerHeartbeatMs_ >= peerHeartbeatMs) {
+    if (options_.asyncLobby) {
+        if (peerRoomGone_.exchange(false)) {
+            lastError_ = "room_closed";
+            close();
+            return;
+        }
+        std::lock_guard<retronet::SpinLock> lock(peerHeartbeatMutex_);
+        if (!peerHeartbeatError_.empty()) {
+            lastError_ = peerHeartbeatError_;
+            peerHeartbeatError_.clear();
+        }
+    } else if (!connecting && peerRegistered_ && now - lastPeerHeartbeatMs_ >= peerHeartbeatMs) {
         lastPeerHeartbeatMs_ = now;
         const ApiResult result = client_->heartbeatPeer(join_.roomId, peerId_);
         if (!result.ok) {
@@ -952,6 +1118,55 @@ void GuestSession::step(uint64_t now, bool connecting) {
             } else {
                 lastError_ = "peer_heartbeat: " + describeError(result);
             }
+        }
+    }
+}
+
+void GuestSession::startPeerHeartbeatThread() {
+    stopPeerHeartbeatThread();
+    if (!http_ || !peerRegistered_ || peerId_ == 0) return;
+    peerHeartbeatEveryMs_ = uint64_t(options_.peerHeartbeatMs > 0
+                                         ? options_.peerHeartbeatMs : kPeerHeartbeatMs);
+    peerHeartbeatRoomId_ = join_.roomId;
+    peerHeartbeatPeerId_ = peerId_;
+    peerHeartbeatClient_.reset(new RendezvousClient(options_.rendezvousUrl, http_));
+    peerRoomGone_.store(false);
+    {
+        std::lock_guard<retronet::SpinLock> lock(peerHeartbeatMutex_);
+        peerHeartbeatError_.clear();
+    }
+    peerHeartbeatStop_.store(false);
+    peerHeartbeatThread_ = std::thread([this]() { peerHeartbeatLoop(); });
+}
+
+void GuestSession::stopPeerHeartbeatThread() {
+    peerHeartbeatStop_.store(true);
+    if (peerHeartbeatThread_.joinable() &&
+        peerHeartbeatThread_.get_id() != std::this_thread::get_id()) {
+        peerHeartbeatThread_.join();
+    }
+    peerHeartbeatClient_.reset();
+}
+
+void GuestSession::peerHeartbeatLoop() {
+    uint64_t next = nowMs() + peerHeartbeatEveryMs_;
+    while (!peerHeartbeatStop_.load()) {
+        for (int i = 0; i < 10 && !peerHeartbeatStop_.load(); ++i) sleepMs(50);
+        if (peerHeartbeatStop_.load()) break;
+        if (!peerHeartbeatClient_) break;
+        const uint64_t now = nowMs();
+        if (now < next) continue;
+        next = now + peerHeartbeatEveryMs_;
+        int64_t expiresAt = 0;
+        const ApiResult result =
+            peerHeartbeatClient_->heartbeatPeer(peerHeartbeatRoomId_, peerHeartbeatPeerId_, &expiresAt);
+        if (!result.ok) {
+            if (isRoomGone(result)) {
+                peerRoomGone_.store(true);
+                break;
+            }
+            std::lock_guard<retronet::SpinLock> lock(peerHeartbeatMutex_);
+            peerHeartbeatError_ = "peer_heartbeat: " + describeError(result);
         }
     }
 }
@@ -970,6 +1185,7 @@ bool GuestSession::connect(const GuestOptions &options, HttpTransport *http, Web
     if (options.rendezvousUrl.empty() || options.roomId.empty()) return fail("rendezvousUrl/roomId vacios");
     if (options.relayMode != "auto" && options.relayMode != "never") return fail("relayMode invalido");
     options_ = options;
+    http_ = http;
     wsFactory_ = std::move(wsFactory);
     client_.reset(new RendezvousClient(options_.rendezvousUrl, http));
     inbox_.clear();
@@ -1115,6 +1331,7 @@ bool GuestSession::connect(const GuestOptions &options, HttpTransport *http, Web
     lastKeepaliveMs_ = connectedAtMs_;
     lastPeerHeartbeatMs_ = connectedAtMs_;
     lastTickMs_ = connectedAtMs_;
+    if (options_.asyncLobby) startPeerHeartbeatThread();
     return true;
 }
 
@@ -1136,6 +1353,7 @@ bool GuestSession::pollMessage(std::vector<uint8_t> &out) {
 }
 
 void GuestSession::close() {
+    stopPeerHeartbeatThread();
     if (!active_ && !peerRegistered_ && !socket_.isOpen() && !ws_ && !reliable_) {
         active_ = false;
         return;

@@ -17,12 +17,15 @@
 #ifndef RETROU_RETRONET_SESSION_HPP
 #define RETROU_RETRONET_SESSION_HPP
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -30,6 +33,7 @@
 #include "rn_protocol.hpp"
 #include "rn_reliable.hpp"
 #include "rn_rendezvous.hpp"
+#include "rn_spinlock.hpp"
 #include "rn_stun.hpp"
 #include "rn_ws.hpp"
 
@@ -46,6 +50,10 @@ struct SessionOptions {
     int pollIntervalMs = 0; /* 0 = usar pollIntervalMs del lobby */
     int peerHeartbeatMs = 0; /* guest: 0 = 15000; max util < peerTtlSeconds del lobby */
     void (*log)(const char *message) = nullptr; /* diagnostico opcional */
+    /* true: host hace poll/heartbeat al lobby y guest hace heartbeat de peer en
+     * un hilo propio, para que una peticion HTTPS lenta/colgada no bloquee el
+     * bucle de red (keepalives, relay, reenvios) durante la partida. */
+    bool asyncLobby = false;
     ReliableConfig reliable;
 };
 
@@ -133,9 +141,14 @@ private:
     void tick(uint64_t now);
     void pollPeers(uint64_t now);
     void heartbeatRoom(uint64_t now);
+    void startLobbyThread();
+    void stopLobbyThread();
+    void lobbyLoop();
+    void drainLobbyResults();
 
     HostOptions options_;
     ServiceConfig cfg_;
+    HttpTransport *http_ = nullptr;
     std::unique_ptr<RendezvousClient> client_;
     WebSocketFactory wsFactory_;
     UdpSocket socket_;
@@ -164,6 +177,22 @@ private:
     uint64_t heartbeatEveryMs_ = 15000;
     uint64_t lastWsBindMs_ = 0;
     int tickCount_ = 0;
+
+    /* Hilo auxiliar de lobby (solo con options_.asyncLobby). */
+    std::thread lobbyThread_;
+    std::atomic<bool> lobbyStop_{false};
+    std::atomic<bool> lobbyRoomGone_{false};
+    mutable retronet::SpinLock lobbyMutex_;
+    std::deque<PollPeersResponse> lobbyPollQueue_;
+    std::deque<uint32_t> lobbyLeaveQueue_;
+    std::string lobbyError_;
+    uint64_t lobbyPollEveryMs_ = 5000;
+    uint64_t lobbyHeartbeatEveryMs_ = 15000;
+    std::string lobbyRoomId_;
+    std::string lobbyHostToken_;
+    std::unique_ptr<RendezvousClient> lobbyClient_;
+    int lobbySeq_ = 0;
+    std::vector<std::pair<uint32_t, uint64_t>> lobbyLeftPeers_; /* ids expulsados/limpiados recientemente */
 };
 
 struct GuestOptions : SessionOptions {
@@ -218,9 +247,13 @@ private:
     void serviceWs(uint64_t now);
     void step(uint64_t now, bool connecting);
     void drainReliable();
+    void startPeerHeartbeatThread();
+    void stopPeerHeartbeatThread();
+    void peerHeartbeatLoop();
 
     GuestOptions options_;
     ServiceConfig cfg_;
+    HttpTransport *http_ = nullptr;
     std::unique_ptr<RendezvousClient> client_;
     WebSocketFactory wsFactory_;
     UdpSocket socket_;
@@ -253,6 +286,17 @@ private:
     uint64_t lastDirectHostSeenMs_ = 0;
     bool peerRegistered_ = false;
     bool directFailed_ = false; /* el directo dejo de responder; usar relay */
+
+    /* Hilo auxiliar de heartbeat de peer (solo con options_.asyncLobby). */
+    std::thread peerHeartbeatThread_;
+    std::atomic<bool> peerHeartbeatStop_{false};
+    std::atomic<bool> peerRoomGone_{false};
+    mutable retronet::SpinLock peerHeartbeatMutex_;
+    std::string peerHeartbeatError_;
+    uint64_t peerHeartbeatEveryMs_ = 40000;
+    std::string peerHeartbeatRoomId_;
+    uint32_t peerHeartbeatPeerId_ = 0;
+    std::unique_ptr<RendezvousClient> peerHeartbeatClient_;
 };
 
 } /* namespace retronet */
