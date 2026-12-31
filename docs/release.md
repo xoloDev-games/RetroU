@@ -1,4 +1,22 @@
-# RetroU v0.12.0 — juego online NES/SNES/FBNeo
+# RetroU v0.13.0 — RetroNet: juego online con descubrimiento de salas
+
+Release estable con **RetroNet** (retronet.xolodev.dev): lobby HTTPS con
+descubrimiento de salas, Crear sala (abierta o personalizada con código y
+contraseña opcional), Partida rápida por sistema + hash de ROM con
+auto-lanzamiento, Partida personalizada, preflight, Diagnóstico e Invitar, y
+relay WebSocket de respaldo. Disponible en **NES, SNES y FBNeo**; el TCP/UPnP
+clásico (NES/SNES) y el TCP multi-peer (FBNeo) siguen en Avanzadas. En FBNeo,
+multi-peer RetroNet con filtro `neogeo`/`pocket`/`cps`, autoasignación de
+puertos/slots, unión en caliente, expulsión con remap y detección de desync.
+Validado por el usuario en Cemu con dos instancias WUHB (NES/SNES y FBNeo:
+Partida rápida, 2 y 4 jugadores, sin tirones); sin prueba física Wii U
+todavía. Compilar con `bash native/build-retrou.sh` (más
+`bash native/build-retrou-n64.sh` para N64) y empaquetar con
+`python tools/package_release.py --version v0.13.0 --stable`.
+[Validación](netplay-validation.md) · [Registro](hardware-release-v0.13.0.md) ·
+[Notas](release-notes-v0.13.0.md).
+
+# RetroU v0.12.0 — juego online NES/SNES/FBNeo (histórico)
 
 Release estable con juego online para NES, SNES y FBNeo. Conserva el netplay v6
 de NES/SNES de v0.11.0 (salas 2P, unión en caliente, savestates compartidos,

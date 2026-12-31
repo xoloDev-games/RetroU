@@ -622,6 +622,22 @@ app ya en v0.10.1, actualizar RetroU GBA.
 | REL-101 | Publicar v0.10.1 con la corrección de autoactualización | ✅ 2026-12-17; 18 assets y hashes remotos verificados |
 | UPDATE-SELF-1 | Probar en Wii U que la app en uso se omite y que se actualiza desde otra app | 🔧 pendiente usuario |
 
+## Liberación v0.13.0 — RetroNet: juego online con descubrimiento de salas — 2026-12-30
+
+Release estable que incluye NET-14/NET-15 (RetroNet en NES/SNES) y NET-16
+(RetroNet multi-peer en FBNeo): lobby `https://retronet.xolodev.dev`,
+descubrimiento de salas (Crear sala abierta/personalizada, Partida rapida
+por sistema + hash de ROM con auto-lanzamiento, Partida personalizada con
+codigo y contrasena opcional, Diagnostico, Invitar, Avanzadas RetroNet/TCP),
+hole punching UDP y relay WebSocket de respaldo. En FBNeo: sistema de sala
+`neogeo`/`pocket`/`cps`, multi-peer hasta 6 slots/driver, autoasignacion de
+puertos/slots, union en caliente con sync de estado, expulsion con remap y
+deteccion de desync. Validado por el usuario en Cemu (dos instancias WUHB):
+NES/SNES y FBNeo con Partida rapida, 2 y 4 jugadores, autoasignacion de
+puertos y sin tirones. Pendiente prueba fisica Wii U (NET-14/15/16 siguen
+con alcance Cemu). Registro: `docs/hardware-release-v0.13.0.md`; notas:
+`docs/release-notes-v0.13.0.md`; validacion: `docs/netplay-validation.md`.
+
 ## Liberación v0.12.0 — online NES/SNES/FBNeo — 2026-12-24
 
 Publicada en `main` (tag `v0.12.0`) bajo xoloDev-games. Añade el online
@@ -637,4 +653,5 @@ Registro: `docs/hardware-release-v0.12.0.md`, notas
 | ID | Actividad | Estado |
 |---|---|---|
 | REL-120 | Publicar v0.12.0 con online NES/SNES/FBNeo | ✅ 2026-12-24; paquete estable, 18 assets y hashes remotos verificados |
+| REL-130 | Publicar v0.13.0 con RetroNet y juego online con descubrimiento de salas (NES/SNES/FBNeo) | 🔧 2026-12-30; paquete y publicacion en curso (validacion Cemu del usuario; Wii U fisica pendiente) |
 | NET-11-U | Probar FBNeo online en Wii U física↔Wii U | ⬜ No realizada por el usuario (sin segunda consola); se deja documentada como limitación |

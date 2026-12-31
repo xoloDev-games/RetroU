@@ -753,3 +753,51 @@ caliente y sincronización de estado raw para mismo endianness). Se integra en
   NES/SNES (`netplay_init`), no del multi-peer FBNeo.
 - Release `v0.12.0` empaquetado con `python tools/package_release.py --version
   v0.12.0 --stable`; siete pares WUHB/RPX y fuentes incluidas.
+
+
+## RetroNet y release v0.13.0 (2026-12-30)
+
+Sistema online con descubrimiento de salas (`https://retronet.xolodev.dev`,
+relay `wss://retronet.xolodev.dev/v1/relay`):
+
+- **NET-14**: cliente RetroNet C++/WUT (`native/src/retronet/`): protocolo RN,
+  STUN sobre el mismo socket UDP, cliente HTTP/JSON del lobby, capa fiable
+  ordenada sobre DATA, sesiones Host/Guest con hole punching y relay
+  WebSocket de respaldo (libcurl+mbedTLS, CA del actualizador).
+- **NET-15** (NES/SNES): `netplay_retronet::Bridge` en `netplay.cpp`; UI
+  comun de salas (Crear sala abierta/personalizada, Partida rapida por
+  sistema + hash de ROM con auto-lanzamiento, Partida personalizada con codigo
+  y contraseña opcional, Diagnostico, Invitar, Avanzadas RetroNet/TCP).
+  Validado por el usuario en Cemu (dos WUHB): Partida rapida/personalizada,
+  expulsion, cierre normal que elimina la sala, host caido abruptamente sin
+  congelar, savestates y limpieza de sala huerfana por TTL 45 s. SNES con
+  tirones por carga de dos Cemus (`run_avg` 11-16 ms vs ~2,3 ms NES).
+- **NET-16** (FBNeo): `netplay_retronet::MultiBridge` (hasta 5 invitados,
+  ids logicos 1..5 <-> peerId RetroNet) sobre `HostSession` multi-peer;
+  `MultiTransport`/`Session` con backend RetroNet; `system` de sala segun
+  plataforma (`neogeo`/`pocket`/`cps`) + hash de contenido para creacion,
+  Partida rapida y preflight; estado externo publicado a Invitar/Diagnostico.
+  Validado por el usuario en Cemu (varias pruebas con dos WUHB):
+  - host + invitado con Partida rapida, sin congelaciones ni desconexiones;
+  - partida con **4 jugadores**;
+  - **autoasignacion de puertos/slots**;
+  - **sin tirones** tras pasar poll/heartbeat del lobby a hilos propios
+    (`SessionOptions::asyncLobby`) y el cruce hilo de juego/red de
+    `MultiBridge`/`Bridge` a `retronet::SpinLock` (en Cemu/WUT el
+    `std::mutex` compartido perdia el despertar con alta contencion; el
+    watchdog `multi_loop_stalled role=host stage=2 iter=3386` lo localizo);
+  - invitado caido: el host limpia peer/slots y sigue (`popDisconnected`);
+    nuevo invitado sin recibir Reject viejo; el guest detecta `host_timeout`
+    y vuelve a biblioteca con aviso.
+- Diagnostico: WS no bloqueante tras handshake y reconexion 4/6 s; sync de
+  FBNeo con deadline real de 10 s (tambien si falla `sendStateStart`), 8 KB
+  por frame y `StateEnd` unico; watchdog `multi_loop_stalled` con `stage` y
+  `main_stage`/`main_age_ms`; logs por rol (`retronet_host.log`/`_guest.log`,
+  `retrou_rpx_host.log`/`_guest.log`, `retrou_ui_host.log`/`_guest.log`) para
+  no mezclar las dos instancias que comparten SD en Cemu.
+- Commits: `7626f96` (NET-14/NET-15) y `c3d0382` (NET-16).
+- **Pendiente**: prueba en Wii U fisica (TLS/WSS con CA del actualizador,
+  relay del Durable Object, red real/CGNAT y falsos cortes con timeout de
+  10 s). No se declara validacion fisica.
+- Release `v0.13.0` empaquetado con `python tools/package_release.py --version
+  v0.13.0 --stable`; siete pares WUHB/RPX y fuentes incluidas.

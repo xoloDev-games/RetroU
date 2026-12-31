@@ -1,5 +1,23 @@
 ﻿# AGENTS.md — RetroU
 
+## Release v0.13.0 — RetroNet (2026-12-30)
+
+El usuario valida FBNeo online en Cemu (Partida rapida, 4 jugadores,
+autoasignacion de puertos/slots, sin tirones) y pide liberar todo lo
+relacionado con RetroNet y juego online con descubrimiento de salas,
+indicando que aun no ha probado en Wii U fisica. Release estable v0.13.0
+(`buildVersion` 0.13.0): incluye NET-14/NET-15 (RetroNet en NES/SNES) y
+NET-16 (RetroNet multi-peer en FBNeo, lobby `https://retronet.xolodev.dev`,
+Crear sala abierta/personalizada, Partida rapida por sistema + hash, Partida
+personalizada, Diagnostico, Invitar, relay WebSocket de respaldo; TCP/UPnP
+clasico como alternativa). Registro `docs/hardware-release-v0.13.0.md`, notas
+`docs/release-notes-v0.13.0.md`. Validacion en Cemu con dos WUHB; la prueba
+en Wii U fisica queda pendiente y asi se documenta. RPX incluido sin prueba
+fisica (REL-4 descartado). Siete pares WUHB/RPX compilados con
+`bash native/build-retrou.sh`, empaquetados con
+`python tools/package_release.py --version v0.13.0 --stable`, commit de
+release + tag `v0.13.0` y publicacion en GitHub bajo xoloDev-games.
+
 
 ## Reglas permanentes de contexto (obligatorias)
 

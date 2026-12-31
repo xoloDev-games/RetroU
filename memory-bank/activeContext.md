@@ -1,5 +1,20 @@
 ﻿# Contexto activo
 
+## Release v0.13.0 — RetroNet (2026-12-30, en curso)
+- El usuario pide liberar todo lo de RetroNet y juego online con
+  descubrimiento de salas; Wii U fisica aun no probada (se documenta como
+  pendiente, alcance Cemu como NET-14/15/16).
+- `buildVersion` 0.13.0 (`native/src/updater.hpp`); notas
+  `docs/release-notes-v0.13.0.md`, registro `docs/hardware-release-v0.13.0.md`,
+  `docs/release.md`, `README.md`, `docs/netplay-validation.md`,
+  `PENDIENTES.md` (REL-130) y `tools/package_release.py` (manifiesto,
+  release_date 20261230, docs incluidos) actualizados.
+- Siete apps recompiladas/stageadas con `bash native/build-retrou.sh`
+  (incluye N64 RetroU64) y empaquetado con
+  `python tools/package_release.py --version v0.13.0 --stable`; commit de
+  release + tag `v0.13.0` + push a `main` y publicacion en GitHub bajo
+  xoloDev-games (18 assets, release estable con limitaciones Wii U fisica).
+
 ## RetroNet multi-peer en FBNeo — NET-16 (2026-12-30)
 - `netplay_retronet::MultiBridge`: host con hasta 5 invitados sobre
   `HostSession` (ids logicos 1..5 ↔ peerId RetroNet) y guest sobre
