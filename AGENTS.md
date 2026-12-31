@@ -17,6 +17,9 @@ fisica (REL-4 descartado). Siete pares WUHB/RPX compilados con
 `bash native/build-retrou.sh`, empaquetados con
 `python tools/package_release.py --version v0.13.0 --stable`, commit de
 release + tag `v0.13.0` y publicacion en GitHub bajo xoloDev-games.
+Publicado y verificado el 2026-12-30: commit de release `420f477`, tag
+`v0.13.0`, 18 assets, release estable/latest, `SHA256SUMS.txt` y
+`build-manifest.json` remotos coinciden con los locales; REL-130 ✅.
 
 
 ## Reglas permanentes de contexto (obligatorias)

@@ -624,7 +624,7 @@ app ya en v0.10.1, actualizar RetroU GBA.
 
 ## Liberación v0.13.0 — RetroNet: juego online con descubrimiento de salas — 2026-12-30
 
-Release estable que incluye NET-14/NET-15 (RetroNet en NES/SNES) y NET-16
+Publicada en `main` (tag `v0.13.0`, commit de release `420f477`) bajo xoloDev-games con 18 assets (ZIP, fuentes, 14 binarios WUHB/RPX, manifiesto y SHA256SUMS) y hashes remotos verificados. Release estable que incluye NET-14/NET-15 (RetroNet en NES/SNES) y NET-16
 (RetroNet multi-peer en FBNeo): lobby `https://retronet.xolodev.dev`,
 descubrimiento de salas (Crear sala abierta/personalizada, Partida rapida
 por sistema + hash de ROM con auto-lanzamiento, Partida personalizada con
@@ -653,5 +653,5 @@ Registro: `docs/hardware-release-v0.12.0.md`, notas
 | ID | Actividad | Estado |
 |---|---|---|
 | REL-120 | Publicar v0.12.0 con online NES/SNES/FBNeo | ✅ 2026-12-24; paquete estable, 18 assets y hashes remotos verificados |
-| REL-130 | Publicar v0.13.0 con RetroNet y juego online con descubrimiento de salas (NES/SNES/FBNeo) | 🔧 2026-12-30; paquete y publicacion en curso (validacion Cemu del usuario; Wii U fisica pendiente) |
+| REL-130 | Publicar v0.13.0 con RetroNet y juego online con descubrimiento de salas (NES/SNES/FBNeo) | ✅ 2026-12-30; paquete estable, 18 assets y hashes remotos verificados (validacion Cemu del usuario; Wii U fisica pendiente) |
 | NET-11-U | Probar FBNeo online en Wii U física↔Wii U | ⬜ No realizada por el usuario (sin segunda consola); se deja documentada como limitación |
